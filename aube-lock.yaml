@@ -244,8 +244,8 @@ importers:
         specifier: 0.20.1
         version: 0.20.1(@pulumi/kubernetes@4.35.0(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(@pulumi/random@4.21.6(typescript@7.0.2))(zod@4.6.7)
       '@radiosilence/slsk-mcp-pulumi':
-        specifier: 0.30.6
-        version: 0.30.6(@pulumi/kubernetes@4.35.0(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)
+        specifier: 0.30.7
+        version: 0.30.7(@pulumi/kubernetes@4.35.0(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)
       '@radiosilence/transmet-pulumi':
         specifier: 0.3.4
         version: 0.3.4(@pulumi/kubernetes@4.35.0(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))
@@ -906,8 +906,8 @@ packages:
       '@pulumi/random': ^4
       zod: ^4
 
-  '@radiosilence/slsk-mcp-pulumi@0.30.6':
-    resolution: {integrity: sha512-VP69H/ZogToz+Dt8Pk9Lf5FIC5T8F+yGwKrFaMNlR1lhN4wdRfeflf5DByOY1I451BLPWxKWkcQ7UiUILbTjvQ==, tarball: https://npm.pkg.github.com/download/@radiosilence/slsk-mcp-pulumi/0.30.6/61649558da64010849176087e00319109f38da3c}
+  '@radiosilence/slsk-mcp-pulumi@0.30.7':
+    resolution: {integrity: sha512-EDye3Ou8NQqxwtL1cq09uUrdHdlyk2tQKE0DfUEwijRSTQ8ERSwcMrEAhdrZzJkSl3lQTzxdDWUBDdQfiTp9uw==, tarball: https://npm.pkg.github.com/download/@radiosilence/slsk-mcp-pulumi/0.30.7/9971e772b26e103ab644fd23961a6beac1352d8f}
     peerDependencies:
       '@pulumi/kubernetes': ^4
       '@pulumi/pulumi': ^3
@@ -2333,7 +2333,7 @@ snapshots:
       yaml: 2.9.1
       zod: 4.6.7
 
-  '@radiosilence/slsk-mcp-pulumi@0.30.6(@pulumi/kubernetes@4.35.0(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)':
+  '@radiosilence/slsk-mcp-pulumi@0.30.7(@pulumi/kubernetes@4.35.0(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)':
     dependencies:
       '@pulumi/kubernetes': 4.35.0(typescript@7.0.2)
       '@pulumi/pulumi': 3.278.0(typescript@7.0.2)
