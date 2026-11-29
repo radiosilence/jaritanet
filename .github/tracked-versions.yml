@@ -100,10 +100,10 @@
 
 # Same shape as mariastew: the repository publishes the component, at the
 # image's version.
-- app: slsk-mcp
-  repo: radiosilence/slsk-mcp
+- app: seanced
+  repo: radiosilence/seanced
   manifest: packages/infra/package.json
-  package: "@radiosilence/slsk-mcp-pulumi"
+  package: "@radiosilence/seanced-pulumi"
   value: "{version}"
 
 - app: tubele
@@ -293,7 +293,7 @@
   package: "@radiosilence/koan-pulumi"
   value: "{version}"
 
-# kōan's push relay. Same shape as slsk-mcp: the repository publishes the
+# kōan's push relay. Same shape as séanced: the repository publishes the
 # component at the release's version, before the release itself.
 - app: koan-push-relay
   repo: radiosilence/koan-push-relay
