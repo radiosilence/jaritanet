@@ -703,7 +703,7 @@ const soulseek = dashboard(
     {
       title: "Why albums did not land",
       description:
-        "Outcomes other than a clean import, by cause. A cause that keeps recurring is a fix to make in slsk-mcp; its triage query lists examples and the version that produced them.",
+        "Outcomes other than a clean import, by cause. A cause that keeps recurring is a fix to make in séanced; its triage query lists examples and the version that produced them.",
       targets: [
         [
           'sum by (cause) (increase(max without (pod, instance) (slsk_job_outcomes_total{cause!=""})[1h:]))',

@@ -35,7 +35,7 @@ import {
   VERSIONS as KOAN_VERSIONS,
 } from "@radiosilence/koan-pulumi";
 import { createPushRelay } from "@radiosilence/koan-relay-pulumi";
-import { createSlsk } from "@radiosilence/slsk-mcp-pulumi";
+import { createSeanced } from "@radiosilence/seanced-pulumi";
 import { createTransmet } from "@radiosilence/transmet-pulumi";
 import { createTubele } from "@radiosilence/tubele-pulumi";
 import { readFileSync } from "node:fs";
@@ -684,7 +684,7 @@ export function createServices(ctx: EstateContext) {
   if (hostnames.slsk && ctx.authHostname) {
     const secret = oidcSecret("slsk");
     add(
-      createSlsk(
+      createSeanced(
         provider,
         ns,
         {
