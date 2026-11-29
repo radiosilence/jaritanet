@@ -125,7 +125,7 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "auth"
-version = "0.2.18"
+version = "0.2.19"
 dependencies = [
  "anyhow",
  "askama",
@@ -856,9 +856,9 @@ dependencies = [
 
 [[package]]
 name = "koan-kit-web"
-version = "0.11.2"
+version = "0.11.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ca734f4707a166b5163b8cb253f2f5320ab6e7f10fbf5b9a868e34ad1d3c706"
+checksum = "e9460bbdb829b09a43dc13e7fc13124c897707619fa65028a7aad94e1cf35139"
 dependencies = [
  "askama",
  "askama_datastar",
