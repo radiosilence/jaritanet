@@ -8,7 +8,7 @@
  * Rewritten in place by the version updater; see `.github/tracked-versions.yml`.
  */
 export const VERSIONS = {
-  auth: "ghcr.io/radiosilence/auth:0.2.18",
+  auth: "ghcr.io/radiosilence/auth:0.2.19",
 } as const;
 
 /**
