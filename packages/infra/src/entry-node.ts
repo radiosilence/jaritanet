@@ -1,5 +1,6 @@
 import {
   createAdminSshAccess,
+  createAppArmorStackingWorkaround,
   createAutomaticPatching,
   createExistingBox,
   createHostFirewall,
@@ -83,6 +84,8 @@ export function createEntryNode(
 
   createNetworkTuning(name, connection, server);
   createNetworkHardening(name, connection, server);
+  // Ubuntu's kernel only; it skips itself where the sysctl does not exist.
+  createAppArmorStackingWorkaround(name, connection, server);
   createJournalLimit(name, connection, server);
   // No Ubuntu Pro: the box may be Debian, and a seat is not worth spending on
   // a machine this stack does not own.

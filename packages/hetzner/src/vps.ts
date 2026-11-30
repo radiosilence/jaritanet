@@ -415,7 +415,7 @@ test "$(sysctl -n net.mptcp.enabled)" = 0`,
 export function createAppArmorStackingWorkaround(
   name: string,
   connection: SshConnection,
-  server: hcloud.Server,
+  server: pulumi.CustomResource,
 ) {
   return new command.remote.Command(
     `${name}-apparmor-stacking`,
@@ -956,9 +956,11 @@ systemctl is-active --quiet ssh.service && systemctl reload ssh.service || true`
  * A cluster node needs two more things, and `cluster` says what they are. Its
  * pods reach the node from the pod and service ranges, so those are trusted
  * like the tailnet; and with Cilium's legacy host routing every packet to or
- * from a pod crosses the kernel's forward path, so forwarding stays open, as
- * it is on every node with no host firewall at all. Nothing reaches a pod
- * address from outside: the pod range is routed only over the tailnet.
+ * from a pod crosses the kernel's forward path, so forwarding stays open. Both
+ * are refused on the interface holding the default route, which is the only
+ * one a stranger can reach: a packet claiming a pod address arriving there is
+ * spoofed, and nothing new is forwarded from it. Replies to what the node's
+ * pods opened still pass, by ufw's established-connection rule.
  */
 export function createHostFirewall(
   name: string,
@@ -984,6 +986,9 @@ ufw --force reset >/dev/null
 ufw default deny incoming
 ufw default allow outgoing
 ufw default ${routed} routed
+public_if="$(ip -o route show default | awk '{print $5; exit}')"
+${trusted.map((cidr) => `ufw deny in on "$public_if" from ${cidr}`).join("\n")}
+${open.cluster ? 'ufw route deny in on "$public_if"' : ""}
 ${allow.map((a) => `ufw allow ${a}`).join("\n")}
 ufw allow in on tailscale0
 ${trusted.map((cidr) => `ufw allow from ${cidr}`).join("\n")}
@@ -994,7 +999,7 @@ ufw status | grep -q '^Status: active'`,
         ...allow,
         ...trusted,
         routed,
-        "host-firewall-v2",
+        "host-firewall-v3",
       ),
     },
     { dependsOn: [server] },

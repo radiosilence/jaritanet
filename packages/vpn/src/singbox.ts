@@ -152,11 +152,11 @@ const reality = (n: ResolvedNode, uuid: string, sni: string) => ({
 // VLESS over XHTTP through a CDN. `xhttp` is an sbr extension, not a sing-box
 // transport, so only the sbr variant of a profile carries this. The server is
 // the CDN hostname, which resolves to the CDN's edge rather than the node, and
-// it resolves through `cdn-doh`, DoH straight out of the network: every other
-// resolver detours through the tunnel, and this outbound may be the only way
-// into it. Encrypted rather than the network's own resolver, so the network
-// neither sees the name nor answers for it. No `flow`, since Vision needs the
-// raw TLS stream.
+// it resolves through `local`, the network's own resolver: every other resolver
+// detours through the tunnel, and this outbound may be the only way into it.
+// Not DoH to a public resolver: a network hostile enough to leave only this
+// path open is one that blocks those, and then the last resort could not
+// resolve at all. No `flow`, since Vision needs the raw TLS stream.
 const xhttpTag = (n: ResolvedNode) => `xhttp-${n.name}`;
 const xhttp = (
   cdn: NonNullable<ResolvedNode["xhttp"]>,
@@ -168,7 +168,7 @@ const xhttp = (
   server: cdn.host,
   server_port: 443,
   uuid,
-  domain_resolver: "cdn-doh",
+  domain_resolver: "local",
   tls: { enabled: true, server_name: cdn.host },
   transport: {
     type: "xhttp",
@@ -232,7 +232,7 @@ const selector = (tag: string, outbounds: string[], def: string) => ({
  *
  * `client` picks the dialect. `sing-box` (the default, and what every device
  * is handed) is plain sing-box. `sbr` adds each node's CDN-fronted XHTTP leaf,
- * last in its urltest as the slowest path, and the `cdn-doh` resolver it needs;
+ * last in its urltest as the slowest path, and the `local` resolver it needs;
  * a sing-box core rejects that profile outright, which is why it is a separate
  * variant rather than an extra leaf in the one everyone fetches. Guests get the
  * leaf too: it is the same Xray, matching the same per-user guest rule.
@@ -383,9 +383,7 @@ export function buildProfile(
         },
         // For the XHTTP leaf's CDN hostname only: nothing else names it, and it
         // must not need the tunnel to resolve.
-        ...(xhttpNodes.length
-          ? [{ type: "https", tag: "cdn-doh", server: "1.1.1.1" }]
-          : []),
+        ...(xhttpNodes.length ? [{ type: "local", tag: "local" }] : []),
       ],
       rules: [{ domain_suffix: [magicdnsSuffix], server: "ts-dns" }],
       final: resolver,

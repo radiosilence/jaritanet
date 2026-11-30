@@ -315,7 +315,10 @@ export function createXray(
             labels: { app },
             // A mounted Secret changing does not restart xray, which reads its
             // config once at exec. Without this a rotated UUID would be in the
-            // Secret and not in the running process.
+            // Secret and not in the running process. One hash over every
+            // node's config, so a change to one node's identity rolls them all,
+            // one at a time; they share credentials, so most changes are to all
+            // of them anyway.
             annotations: {
               "jaritanet/config": sha256hex(
                 configs.apply((c) => JSON.stringify(c)),

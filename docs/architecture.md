@@ -725,9 +725,12 @@ SSH it:
   one: 22, 443/tcp, the Hysteria2 UDP ports and tailscaled's 41641/udp from
   anywhere; the tailnet interface and the pod and service ranges in full; and
   forwarding left open, because Cilium's legacy host routing sends every pod
-  packet through the kernel's forward path;
-- applies the gateway's network tuning, MPTCP off, the journal cap and automatic
-  patching with reboots, without Ubuntu Pro;
+  packet through the kernel's forward path. Neither the pod ranges nor new
+  forwarded traffic are accepted on the public interface, where a packet
+  claiming a pod address can only be spoofed;
+- applies the gateway's network tuning, MPTCP off, the AppArmor stacking
+  workaround (on Ubuntu's kernel), the journal cap and automatic patching with
+  reboots, without Ubuntu Pro;
 - stops any systemd Xray or Hysteria2 left by an earlier life as an edge, which
   would hold the ports the DaemonSets need;
 - runs tailscaled under the gateway's tag, which is the tag whose podCIDR routes
@@ -736,7 +739,8 @@ SSH it:
 - joins the k3s agent at the server's version, with the tailnet address as
   `node-ip`, `node-name` set (a provider names the box), 1.1.1.1 as the
   `resolv-conf` for `Default`-DNS pods, the token read off the server over the
-  gateway's connection, and a node password held in Pulumi state.
+  gateway's connection, and a node password held in Pulumi state. After that
+  the agent upgrade Plan owns its k3s version, as for seeded nodes.
 
 Then, over the Kubernetes API, it labels the node as an entry, and the Xray,
 Hysteria2 and unbound DaemonSets land on it. An `exits` entry naming the node

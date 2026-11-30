@@ -295,16 +295,12 @@ describe("buildProfile XHTTP variant", () => {
   });
 
   // Every other resolver detours through the tunnel, which this leaf may be
-  // the only way into; encrypted, so the network neither sees nor answers it.
-  it("resolves the CDN hostname over DoH outside the tunnel", () => {
+  // the only way into.
+  it("resolves the CDN hostname outside the tunnel", () => {
     const p = buildProfile(guest, [cdnNode], "ts.net", [], "sbr");
     const out = outs(p).find((o) => o.tag === "xhttp-primary");
-    expect(out?.domain_resolver).toBe("cdn-doh");
-    expect(p.dns.servers).toContainEqual({
-      type: "https",
-      tag: "cdn-doh",
-      server: "1.1.1.1",
-    });
+    expect(out?.domain_resolver).toBe("local");
+    expect(p.dns.servers).toContainEqual({ type: "local", tag: "local" });
   });
 
   it("puts XHTTP last in the urltest, for admins and guests alike", () => {

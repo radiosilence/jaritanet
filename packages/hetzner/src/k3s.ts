@@ -345,7 +345,10 @@ mkdir -p /opt/cni/bin
 for plugin in /var/lib/rancher/k3s/data/cni/*; do
   ln -sfn "$plugin" "/opt/cni/bin/$(basename "$plugin")"
 done`),
-      triggers: [k3s.version, pulumi.output(join.url), ...taints, "agent-v1"],
+      // Not the version: once joined, the agent Plan upgrades the node, as it
+      // does seeded ones, and a re-run here would race it. Not the taints:
+      // k3s applies them only at registration.
+      triggers: [pulumi.output(join.url), "agent-v1"],
     },
     { dependsOn: [server, ...dependsOn], replaceWith: [server] },
   );

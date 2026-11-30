@@ -1,6 +1,11 @@
 import * as z from "zod";
 import { LabelKey, Port } from "@jaritanet/k8s";
 
+/** An ISO 3166-1 alpha-2 country code, e.g. `GB`. */
+export const CountryCode = z
+  .string()
+  .regex(/^[A-Z]{2}$/, "must be an ISO 3166-1 alpha-2 code, e.g. GB");
+
 /**
  * A selectable egress exit node: an ss-rust server whose IP the traffic leaves
  * from. The whole point is the address it presents, so an exit is pinned to a
@@ -64,11 +69,6 @@ import { LabelKey, Port } from "@jaritanet/k8s";
  * derived deterministically from the name at deploy time. Only set it to
  * resolve a rare name-hash collision.
  */
-/** An ISO 3166-1 alpha-2 country code, e.g. `GB`. */
-export const CountryCode = z
-  .string()
-  .regex(/^[A-Z]{2}$/, "must be an ISO 3166-1 alpha-2 code, e.g. GB");
-
 export const ExitConfSchema = z.object({
   country: CountryCode.optional(),
   method: z.string().default("aes-256-gcm"),

@@ -99,11 +99,11 @@ export default async function () {
     port: e.port ?? deriveExitPort(e.name),
     server: e.server,
   }));
-  const exitBinds = resolvedExits.map((e) => `${e.node}:${e.port}`);
-  if (new Set(exitBinds).size !== exitBinds.length) {
-    throw new Error(
-      "two exits share a node and a port — set an explicit `port` on the clashing exit",
-    );
+  // An exit presents its machine's address, so a machine has one; the label
+  // that places it carries the exit's name and cannot hold two.
+  const exitNodes = resolvedExits.map((e) => e.node);
+  if (new Set(exitNodes).size !== exitNodes.length) {
+    throw new Error("two exits share a node: a machine hosts one exit");
   }
   // Exits are reached over the tailnet, and every entry's membership is gated on
   // this key (see createEdge). Without it the profile still offers every

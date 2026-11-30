@@ -158,7 +158,8 @@ ${userpassBlock}
           spec: {
             // Real client source addresses, and the host's own UDP ports.
             hostNetwork: true,
-            // The host's resolver is unbound on this same box, not the cluster.
+            // The node's resolver (k3s's `--resolv-conf`), not the cluster's:
+            // client destinations resolve where the traffic leaves.
             dnsPolicy: "Default",
             automountServiceAccountToken: false,
             // Entries are chosen per node, not per cluster: `lady` is a node
