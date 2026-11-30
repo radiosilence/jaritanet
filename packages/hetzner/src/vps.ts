@@ -1009,7 +1009,7 @@ ufw status | grep -q '^Status: active'`,
 /**
  * Redirects a UDP port range to one port on the host, for Hysteria2's port
  * hopping: the client moves its QUIC connection across the range and the
- * server, listening on `to` alone, sees every hop arrive there. The redirect
+ * server, listening on `port` alone, sees every hop arrive there. The redirect
  * Hysteria's documentation gives, as an nftables table of its own.
  *
  * Its own table and its own unit, so nothing else that writes rules can take
@@ -1022,8 +1022,12 @@ ufw status | grep -q '^Status: active'`,
  * range must reach that port. The tailnet interface is left alone, since
  * tailscaled binds ports in the range there. The range is reserved as well,
  * so the kernel never picks a port in it as the source of the box's own
- * connections, whose replies or peers would otherwise land on Hysteria. The
- * firewall sees the redirected port, which it already admits.
+ * connections, whose replies or peers would otherwise land on Hysteria. That
+ * covers the host's own sockets only: a pod has its own network namespace, so
+ * a pod's UDP that the node masquerades from a port in the range can still
+ * have an unsolicited reply redirected. Nothing in the cluster depends on
+ * unsolicited inbound UDP. The firewall sees the redirected port, which it
+ * already admits.
  *
  * Deleting the resource takes it all away again.
  */
@@ -1050,8 +1054,8 @@ command -v nft >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -
 cat > /etc/sysctl.d/99-jaritanet-udp-port-hop.conf << 'EOF'
 net.ipv4.ip_local_reserved_ports = ${hop.from}-${hop.to}
 EOF
-sysctl --system >/dev/null
-test "$(sysctl -n net.ipv4.ip_local_reserved_ports)" = "${hop.from}-${hop.to}"
+sysctl -p /etc/sysctl.d/99-jaritanet-udp-port-hop.conf >/dev/null
+sysctl -n net.ipv4.ip_local_reserved_ports | tr ',' '\n' | grep -qx "${hop.from}-${hop.to}"
 nft delete table ip jaritanet_hop 2>/dev/null || true
 mkdir -p /etc/jaritanet
 cat > /etc/jaritanet/udp-port-hop.nft << 'EOF'
@@ -1080,11 +1084,15 @@ systemctl disable --now jaritanet-udp-port-hop.service 2>/dev/null || true
 nft delete table inet jaritanet_hop 2>/dev/null || true
 rm -f /etc/systemd/system/jaritanet-udp-port-hop.service /etc/jaritanet/udp-port-hop.nft /etc/sysctl.d/99-jaritanet-udp-port-hop.conf
 systemctl daemon-reload
-sysctl -w net.ipv4.ip_local_reserved_ports= >/dev/null`,
+# Only this range out of the reservation, which other things may share.
+sysctl -n net.ipv4.ip_local_reserved_ports | tr ',' '\n' \
+  | grep -vx "${hop.from}-${hop.to}" | paste -sd, - \
+  > /proc/sys/net/ipv4/ip_local_reserved_ports || true`,
       triggers: serverTriggers(server, rules, "udp-port-hop-v2"),
     },
-    // The old one's cleanup first: created first, the new redirect would be
-    // installed and then removed by the replacement it replaced.
+    // Create-before-delete would run the old resource's delete after the new
+    // one's create, and that delete removes the same table, unit and sysctl
+    // file the new one has just installed.
     { dependsOn: [server], deleteBeforeReplace: true },
   );
 }
