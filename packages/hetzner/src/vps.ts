@@ -1016,11 +1016,16 @@ ufw status | grep -q '^Status: active'`,
  * it away and it comes back at boot: not /etc/nftables.conf, whose service
  * flushes the whole ruleset (tailscaled's, Cilium's and ufw's with it) when it
  * starts. The table is replaced on every load, so a changed range leaves no
- * old rule behind. Only packets arriving from outside are redirected: the
- * tailnet interface keeps every port in the range, which tailscaled binds
- * there. A redirect is decided on a flow's first packet, so replies to the
- * box's own outgoing traffic on a port in the range are untouched, and the
+ * old rule behind. Both address families, and only packets addressed to the
+ * box itself: with Cilium's legacy host routing a pod's own outgoing traffic
+ * crosses this hook on its way out, and a pod talking to a remote port in the
+ * range must reach that port. The tailnet interface is left alone, since
+ * tailscaled binds ports in the range there. The range is reserved as well,
+ * so the kernel never picks a port in it as the source of the box's own
+ * connections, whose replies or peers would otherwise land on Hysteria. The
  * firewall sees the redirected port, which it already admits.
+ *
+ * Deleting the resource takes it all away again.
  */
 export function createUdpPortHop(
   name: string,
@@ -1028,12 +1033,12 @@ export function createUdpPortHop(
   server: pulumi.CustomResource,
   hop: { from: number; to: number; port: number },
 ) {
-  const rules = `table ip jaritanet_hop
-delete table ip jaritanet_hop
-table ip jaritanet_hop {
+  const rules = `table inet jaritanet_hop
+delete table inet jaritanet_hop
+table inet jaritanet_hop {
   chain prerouting {
     type nat hook prerouting priority dstnat; policy accept;
-    iifname != { "lo", "tailscale0" } udp dport ${hop.from}-${hop.to} redirect to :${hop.port}
+    iifname != { "lo", "tailscale0" } fib daddr type local udp dport ${hop.from}-${hop.to} redirect to :${hop.port}
   }
 }`;
   return new command.remote.Command(
@@ -1042,6 +1047,12 @@ table ip jaritanet_hop {
       connection,
       create: `${remotePreamble}
 command -v nft >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nftables
+cat > /etc/sysctl.d/99-jaritanet-udp-port-hop.conf << 'EOF'
+net.ipv4.ip_local_reserved_ports = ${hop.from}-${hop.to}
+EOF
+sysctl --system >/dev/null
+test "$(sysctl -n net.ipv4.ip_local_reserved_ports)" = "${hop.from}-${hop.to}"
+nft delete table ip jaritanet_hop 2>/dev/null || true
 mkdir -p /etc/jaritanet
 cat > /etc/jaritanet/udp-port-hop.nft << 'EOF'
 ${rules}
@@ -1063,8 +1074,14 @@ EOF
 systemctl daemon-reload
 systemctl enable jaritanet-udp-port-hop.service
 systemctl restart jaritanet-udp-port-hop.service
-nft list chain ip jaritanet_hop prerouting | grep -q "redirect to :${hop.port}"`,
-      triggers: serverTriggers(server, rules, "udp-port-hop-v1"),
+nft list chain inet jaritanet_hop prerouting | grep -q "redirect to :${hop.port}"`,
+      delete: `set -euo pipefail
+systemctl disable --now jaritanet-udp-port-hop.service 2>/dev/null || true
+nft delete table inet jaritanet_hop 2>/dev/null || true
+rm -f /etc/systemd/system/jaritanet-udp-port-hop.service /etc/jaritanet/udp-port-hop.nft /etc/sysctl.d/99-jaritanet-udp-port-hop.conf
+systemctl daemon-reload
+sysctl -w net.ipv4.ip_local_reserved_ports= >/dev/null`,
+      triggers: serverTriggers(server, rules, "udp-port-hop-v2"),
     },
     { dependsOn: [server] },
   );

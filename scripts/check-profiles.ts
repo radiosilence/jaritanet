@@ -48,12 +48,14 @@ ZTqenf+jPBJI0jkCOqYPAI4woxswGTAXBgNVHREEEDAOggx3d3cuYmluZy5jb20w
 CgYIKoZIzj0EAwIDSAAwRQIhAMcWK5G+jfX0oRLFHoMy2SHjMPDYgOo/8O37eeNV
 hQ2uAiARvbMllWO/lUT1EV3lKn/SLI2+hROeHL6EGKFHgosE0w==
 -----END CERTIFICATE-----`,
+    hop: { from: 50000, to: 59999 },
     obfsPassword: "obfs-password",
     passwords: { guest1: "guest-pw", jc: "admin-pw" },
     port: 443,
     sni: "www.bing.com",
   },
   reality: {
+    altPorts: [2083],
     publicKey: "VQw0Oi7DtJ4Ck_-cPdrjma1wlbCzpkQe_AE3UzjmY5Y",
     serverNames: ["www.google.co.uk", "www.bing.com", "www.apple.com"],
     shortId: "0123456789abcdef",

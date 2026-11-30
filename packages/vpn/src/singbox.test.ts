@@ -38,6 +38,9 @@ const outs = (p: ReturnType<typeof buildProfile>) =>
     server?: string;
     uuid?: string;
     domain_resolver?: string;
+    hop_interval?: string;
+    server_port?: number;
+    server_ports?: string[];
     tls?: { server_name?: string };
     transport?: Record<string, string>;
   }[];
@@ -337,15 +340,8 @@ describe("buildProfile hopping and extra ports", () => {
     hysteria: { ...node.hysteria, hop: { from: 50000, to: 59999 } },
     reality: { ...node.reality, altPorts: [2083] },
   };
-  type Leaf = {
-    tag: string;
-    server_port?: number;
-    server_ports?: string[];
-    hop_interval?: string;
-    tls?: { server_name?: string };
-  };
   const leaf = (p: ReturnType<typeof buildProfile>, tag: string) =>
-    (p.outbounds as Leaf[]).find((o) => o.tag === tag);
+    outs(p).find((o) => o.tag === tag);
 
   it("hops one QUIC connection across the range, beside the fixed ports", () => {
     const p = buildProfile(admin, [wide], "ts.net");
