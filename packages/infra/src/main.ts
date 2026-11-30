@@ -134,6 +134,7 @@ export default async function () {
       edgeAuthKey,
       ADMIN_SSH_KEY,
       secrets.ubuntuProToken,
+      gw.sshKey,
     );
     const hostname = `${edge.name}.${edge.zone}`;
     const zone = zones.find((z) => z.name === edge.zone);
