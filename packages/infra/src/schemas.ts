@@ -160,6 +160,13 @@ export const EdgeConfSchema = z.object({
     port: 443,
     sni: "www.bing.com",
   }),
+  /**
+   * An Ubuntu box that already exists at another provider, by IPv4 address,
+   * in place of a Hetzner server made here; `image`, `location` and
+   * `serverType` then do not apply. Its root `authorized_keys` must hold the
+   * gateway's public key before the deploy that adds it.
+   */
+  host: z.ipv4().optional(),
   image: z.string().default("ubuntu-26.04"),
   location: z.string().default("hel1"),
   name: z.string(),

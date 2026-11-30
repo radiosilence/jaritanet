@@ -631,22 +631,30 @@ dependency worth keeping.)
 
 ## Edge nodes (multi-location)
 
-Beyond the primary gateway, `edges` in config spins up standalone VPN boxes in
-other locations — each a Hetzner VPS running hy2 + REALITY + a tailnet relay,
-and nothing else (no reverse proxy). Adding one is a config change:
+Beyond the primary gateway, `edges` in `packages/infra/src/stack.ts` adds
+standalone VPN boxes in other locations, each running hy2 + REALITY + a tailnet
+relay and nothing else (no reverse proxy). Adding one is a change to that list:
 
-```yaml
-jaritanet:edges:
-  - name: helsinki
-    location: hel1
-  - name: singapore
-    location: sin
-    serverType: cx23
+```ts
+export const edges = [
+  { name: "helsinki", location: "hel1" },
+  { name: "tallinn", host: "203.0.113.7" },
+];
 ```
 
-On the next deploy each edge gets a server, a firewall (22 + 443 only), a
-`<name>.<zone>` A record (default zone `radiosilence.dev`), and joins the
-tailnet as `jaritanet-<name>`. Every node — primary + edges — feeds Pulumi's
+An edge without `host` is a Hetzner VPS made by the deploy, behind an hcloud
+firewall. An edge with `host` is an Ubuntu box already running at another
+provider: one whose network is not Hetzner's, so an address range blocked or
+throttled as a whole (Russia's datacentre freeze lists Hetzner by name) does
+not take every entry with it. The deploy reaches it as root with the gateway's
+SSH key, so that public key has to be in the box's `authorized_keys` first,
+usually pasted into the provider's order form; it is the gateway's
+`gateway-ssh-key` in Pulumi state. Such a box gets a ufw firewall with the same
+openings in place of the hcloud one, password login turned off, and keeps its
+own kernel rather than the mainline one.
+
+On the next deploy each edge is set up, gets a `<name>.<zone>` A record
+(default zone `radiosilence.dev`), and joins the tailnet as `jaritanet-<name>`. Every node — primary + edges — feeds Pulumi's
 `buildProfile`, which renders a per-user profile with a **location picker**;
 Pulumi writes each to the file server (change-detected by content hash) and
 pushes every user's URL to Telegram. So: edit config, push, get a working URL.

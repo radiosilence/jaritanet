@@ -4,7 +4,7 @@ import type * as hcloud from "@pulumi/hcloud";
 import * as pulumi from "@pulumi/pulumi";
 import { createHash } from "node:crypto";
 
-/** SSH connection to a provisioned Hetzner VPS. */
+/** SSH connection to a box: a Hetzner VPS made here, or one provisioned elsewhere. */
 export type SshConnection = {
   host: pulumi.Output<string>;
   privateKey: pulumi.Output<string>;
@@ -45,7 +45,7 @@ export const inboundRule = (
  * triggers and re-run them on the next deploy, for no change in behaviour.
  */
 const serverTriggers = (
-  server: hcloud.Server,
+  server: pulumi.CustomResource,
   ...rest: pulumi.Input<unknown>[]
 ) => [server.id, ...rest];
 
@@ -72,7 +72,7 @@ const serverTriggers = (
 export function createAdminSshAccess(
   name: string,
   connection: SshConnection,
-  server: hcloud.Server,
+  server: pulumi.CustomResource,
   publicKey: string,
 ) {
   const dropIn = "/etc/ssh/sshd_config.d/60-jaritanet-admin.conf";
@@ -187,7 +187,7 @@ ${reload}`,
 export function createAutomaticPatching(
   name: string,
   connection: SshConnection,
-  server: hcloud.Server,
+  server: pulumi.CustomResource,
   proToken?: pulumi.Input<string>,
 ) {
   const upgradeMinute =
@@ -319,7 +319,7 @@ fi`),
 export function createNetworkTuning(
   name: string,
   connection: SshConnection,
-  server: hcloud.Server,
+  server: pulumi.CustomResource,
 ) {
   return new command.remote.Command(
     `${name}-network-tuning`,
@@ -359,7 +359,7 @@ test "$(sysctl -n net.core.wmem_max)" = 16777216`,
 export function createNetworkHardening(
   name: string,
   connection: SshConnection,
-  server: hcloud.Server,
+  server: pulumi.CustomResource,
 ) {
   return new command.remote.Command(
     `${name}-network-hardening`,
@@ -825,6 +825,127 @@ EOF
 systemctl restart systemd-journald
 journalctl --vacuum-size=1G >/dev/null`,
       triggers: serverTriggers(server, "journal-1g-v1"),
+    },
+    { dependsOn: [server] },
+  );
+}
+
+/**
+ * A box provisioned outside this stack, at another provider, reached as root
+ * with a key Pulumi already holds. The key has to be in root's
+ * `authorized_keys` before the first deploy, which is the one manual step.
+ *
+ * Nothing is created at the provider, so this command stands in for the
+ * server resource: it proves the key works before anything else runs, and
+ * because it is keyed on the address, a new box at a new address replaces it
+ * and re-runs everything tied to it, as a replaced hcloud server does.
+ */
+export function createExistingBox(
+  name: string,
+  host: string,
+  privateKey: pulumi.Output<string>,
+) {
+  const connection: SshConnection = {
+    host: pulumi.output(host),
+    privateKey,
+    user: "root",
+  };
+  const server = new command.remote.Command(`${name}-box`, {
+    connection,
+    create: `${remotePreamble}
+. /etc/os-release
+test "$ID" = ubuntu || { echo "expected Ubuntu, found $ID" >&2; exit 1; }`,
+    triggers: [host],
+  });
+  return { connection, server };
+}
+
+/**
+ * Key-only SSH for a box whose provider image may allow passwords. Hetzner's
+ * images do not once a key is supplied; other providers' often set a root
+ * password and leave password login on.
+ *
+ * sshd keeps the first value it obtains for each keyword and reads drop-ins in
+ * name order, so this sorts before cloud-init's `50-cloud-init.conf`, where
+ * `PasswordAuthentication yes` usually comes from. The resolved values are
+ * asserted, as in createAdminSshAccess, so a directive that loses to another
+ * fails the deploy instead of reading as applied.
+ */
+export function createKeyOnlySsh(
+  name: string,
+  connection: SshConnection,
+  server: pulumi.CustomResource,
+) {
+  const dropIn = "/etc/ssh/sshd_config.d/10-jaritanet-key-only.conf";
+  return new command.remote.Command(
+    `${name}-key-only-ssh`,
+    {
+      connection,
+      create: `set -euo pipefail
+cat > ${dropIn} << 'EOF'
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password
+EOF
+if ! sshd -t; then
+  rm -f ${dropIn}
+  echo "sshd rejected the key-only drop-in; rolled back" >&2
+  exit 1
+fi
+resolved=$(sshd -T)
+for want in "passwordauthentication no" "kbdinteractiveauthentication no" "permitrootlogin without-password"; do
+  case "$resolved" in
+    *"$want"*) ;;
+    *)
+      rm -f ${dropIn}
+      echo "sshd did not resolve '$want'; rolled back" >&2
+      exit 1
+      ;;
+  esac
+done
+systemctl is-active --quiet ssh.service && systemctl reload ssh.service || true`,
+      triggers: serverTriggers(server, "key-only-ssh-v1"),
+    },
+    { dependsOn: [server] },
+  );
+}
+
+/**
+ * A host firewall for a box with no cloud firewall in front of it: SSH, the
+ * given TCP and UDP ports, tailscaled's WireGuard port and the tailnet
+ * interface in, everything else dropped. ufw because Ubuntu ships it and
+ * tailscaled's own rules coexist with it.
+ *
+ * Reset first so the rules are exactly these rather than these plus whatever
+ * an earlier port list left. Reset leaves the firewall off until `enable`, so
+ * the SSH session this runs over is never cut.
+ */
+export function createHostFirewall(
+  name: string,
+  connection: SshConnection,
+  server: pulumi.CustomResource,
+  ports: { tcp: number[]; udp: number[] },
+) {
+  const allow = [
+    "22/tcp",
+    ...ports.tcp.map((p) => `${p}/tcp`),
+    ...ports.udp.map((p) => `${p}/udp`),
+    "41641/udp",
+  ];
+  return new command.remote.Command(
+    `${name}-host-firewall`,
+    {
+      connection,
+      create: `${remotePreamble}
+command -v ufw >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y ufw
+ufw --force reset >/dev/null
+ufw default deny incoming
+ufw default allow outgoing
+${allow.map((a) => `ufw allow ${a}`).join("\n")}
+ufw allow in on tailscale0
+ufw --force enable
+ufw status | grep -q '^Status: active'`,
+      triggers: serverTriggers(server, ...allow, "host-firewall-v1"),
     },
     { dependsOn: [server] },
   );
