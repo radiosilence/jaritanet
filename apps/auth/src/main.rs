@@ -140,3 +140,9 @@ async fn main() -> Result<()> {
     .context("serving")?;
     Ok(())
 }
+
+/// The image is a static musl binary, whose own allocator is slow and
+/// serialises threads that allocate at once. mimalloc is fast under
+/// concurrent load and returns freed memory to the system.
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
