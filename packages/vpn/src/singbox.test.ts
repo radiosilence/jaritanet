@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildProfile } from "./singbox.ts";
+import { buildProfile, flag } from "./singbox.ts";
 
 const node = {
   name: "primary",
@@ -316,9 +316,42 @@ describe("buildProfile XHTTP variant", () => {
     ]);
   });
 
-  it("adds nothing for a node without XHTTP", () => {
-    expect(buildProfile(admin, [node], "ts.net", [], "sbr")).toEqual(
-      buildProfile(admin, [node], "ts.net"),
-    );
+  // sbr binds its own sockets to the physical interface whatever the profile
+  // says, and warns about a key it ignores.
+  it("differs only by auto_detect_interface for a node without XHTTP", () => {
+    const singBox = buildProfile(admin, [node], "ts.net");
+    expect(singBox.route.auto_detect_interface).toBe(true);
+    const { auto_detect_interface: _, ...route } = singBox.route;
+    expect(buildProfile(admin, [node], "ts.net", [], "sbr")).toEqual({
+      ...singBox,
+      route,
+    });
+  });
+});
+
+describe("buildProfile flags", () => {
+  const admin = { name: "jc", role: "admin" } as const;
+
+  it("renders a country code as its flag", () => {
+    expect(flag("GB")).toBe("🇬🇧");
+    expect(flag("ee")).toBe("🇪🇪");
+  });
+
+  it("flags each location group and exit, and no leaf", () => {
+    const de = { ...node, name: "sympathy", country: "DE" };
+    const ee = { ...node, name: "kratt", country: "EE" };
+    const gb = [{ ...exits[0], country: "GB" }];
+    const p = buildProfile(admin, [de, ee], "ts.net", gb);
+    const entry = outs(p).find((o) => o.tag === "entry-select");
+    expect(entry?.outbounds).toEqual(["auto-all", "sympathy 🇩🇪", "kratt 🇪🇪"]);
+    const exit = outs(p).find((o) => o.tag === "exit-select");
+    expect(exit?.outbounds).toEqual(["exit-direct", "exit-home 🇬🇧"]);
+    expect(tags(p)).toContain("hy2-kratt-443");
+    expect(tags(p)).toContain("auto-kratt");
+  });
+
+  it("leaves a location without a country unflagged", () => {
+    const p = buildProfile(admin, [node], "ts.net", exits);
+    expect(tags(p)).toContain("exit-home");
   });
 });

@@ -16,6 +16,7 @@ import {
   createTailnetRoutes,
   createTailnetRule,
   POD_CIDR,
+  readK3sAgentToken,
 } from "@jaritanet/hetzner";
 import {
   createIngress,
@@ -28,6 +29,7 @@ import {
   createUnbound,
   createXray,
   deriveExitPort,
+  type EntryPlacement,
   parseVpnUsers,
   type SingboxNode,
   type VpnUser,
@@ -43,6 +45,7 @@ import {
   bluesky,
   cloudflare,
   edges,
+  entryNodes,
   exits as exitConfs,
   fastmail,
   gateway as gatewayConf,
@@ -53,9 +56,11 @@ import {
   telegram,
   traefik,
   VPN_ENTRY_LABEL,
+  VPN_RESERVED_TAINT,
   zones as zoneConfs,
 } from "./stack.ts";
 import { createEdge, EDGE_TAILNET_TAG } from "./edge.ts";
+import { createEntryNode } from "./entry-node.ts";
 import { createGateway } from "./gateway.ts";
 import type { Route } from "@jaritanet/k8s";
 import {
@@ -70,8 +75,8 @@ export default async function () {
   warnUnlessCleanMain();
   const zones = resolveZones(zoneConfs, cloudflare.accountId);
 
-  // sing-box nodes for the edges. The primary is prepended once its transports
-  // are known, so it leads the picker.
+  // sing-box nodes for the edges. The gateway and the entry nodes are prepended
+  // once their transports are known, so the gateway leads the picker.
   const edgeNodes: SingboxNode[] = [];
 
   // The VPN roster. No `vpnUsers` → a single implicit owner-admin, so the
@@ -86,6 +91,7 @@ export default async function () {
   // Uniqueness is asserted per node, not globally: the port is bound on the
   // exit's own host, so two exits only clash when they share a machine.
   const resolvedExits = exitConfs.map((e) => ({
+    country: e.country,
     method: e.method,
     name: e.name,
     node: e.node,
@@ -93,11 +99,11 @@ export default async function () {
     port: e.port ?? deriveExitPort(e.name),
     server: e.server,
   }));
-  const exitBinds = resolvedExits.map((e) => `${e.node}:${e.port}`);
-  if (new Set(exitBinds).size !== exitBinds.length) {
-    throw new Error(
-      "two exits share a node and a port — set an explicit `port` on the clashing exit",
-    );
+  // An exit presents its machine's address, so a machine has one; the label
+  // that places it carries the exit's name and cannot hold two.
+  const exitNodes = resolvedExits.map((e) => e.node);
+  if (new Set(exitNodes).size !== exitNodes.length) {
+    throw new Error("two exits share a node: a machine hosts one exit");
   }
   // Exits are reached over the tailnet, and every entry's membership is gated on
   // this key (see createEdge). Without it the profile still offers every
@@ -109,6 +115,11 @@ export default async function () {
     );
   }
 
+  const tailnetApi = tailnet.oauth && {
+    clientId: tailnet.oauth.clientId,
+    clientSecret: pulumi.secret(tailnet.oauth.clientSecret),
+  };
+
   // The gateway is unconditional: it is the box that provides the cluster, and
   // its token is a required secret.
   const gw = createGateway(gatewayConf, {
@@ -117,11 +128,53 @@ export default async function () {
     proToken: secrets.ubuntuProToken,
     magicdnsSuffix: tailnet.magicdnsSuffix,
     tailnetAuthKey: tailnet.authKey,
-    tailnetApi: tailnet.oauth && {
-      clientId: tailnet.oauth.clientId,
-      clientSecret: pulumi.secret(tailnet.oauth.clientSecret),
-    },
+    tailnetApi,
   });
+
+  // Entry nodes: boxes at other providers made into cluster nodes over SSH.
+  // Each gets a <name>.<zone> A record; its transports, DNS cache and exit are
+  // the cluster's DaemonSets, which the labels further down put on it once it
+  // has joined.
+  const hysteriaPorts = gatewayConf.hysteria
+    ? [gatewayConf.hysteria.port, ...gatewayConf.hysteria.altPorts]
+    : [];
+  const joined: Record<string, pulumi.Resource> = {};
+  if (entryNodes.length) {
+    // The node's address is its tailnet address, and the pod network rides the
+    // tailnet under the gateway's tag, so a node joins only with both.
+    if (!tailnet.authKey || !gatewayConf.tailnet) {
+      throw new Error(
+        "entry nodes join the cluster over the tailnet: they need `tailnet.authKey` and the gateway's `tailnet`",
+      );
+    }
+    const join = {
+      url: pulumi.interpolate`https://${gw.apiHost}:6443`,
+      token: readK3sAgentToken(gw.connection, gw.server, gw.k3s.install),
+    };
+    for (const node of entryNodes) {
+      const { agent } = createEntryNode(node, {
+        adminSshKey: ADMIN_SSH_KEY,
+        authKey: pulumi.secret(tailnet.authKey),
+        gatewaySshKey: gw.sshKey,
+        hysteriaPorts,
+        join,
+        k3s: gatewayConf.k3s,
+        reservedTaint: VPN_RESERVED_TAINT,
+        tailnetApi,
+        tailnetTag: gatewayConf.tailnet.tag,
+      });
+      joined[node.name] = agent;
+      const zone = zones.find((z) => z.name === node.zone);
+      if (zone) {
+        createServiceRecord(
+          pulumi.output(node.host),
+          zone,
+          `${node.name}.${node.zone}`,
+        );
+      }
+    }
+  }
+
   // Edge boxes — pure VPN nodes. Each gets a <name>.<zone> A record and a
   // picker entry. Tailnet relay only when `tailnet.authKey` is present.
   const edgeAuthKey = tailnet.authKey
@@ -254,8 +307,8 @@ export default async function () {
   // marks collide with tailscaled's routing rules — see createTailnetRule.
   createTailnetRule(provider, [cilium]);
 
-  // Marks the gateway as a node that serves VPN entries; the transport
-  // DaemonSets select on it, and must come after it or have nowhere to
+  // Marks the gateway and each entry node as nodes that serve VPN entries; the
+  // transport DaemonSets select on it, and must come after it or have nowhere to
   // schedule. A patch rather than a Node: k3s owns the object, and this owns
   // one label on it. It fails rather than creating anything when the node is
   // absent, so a node registered under another name is a red deploy instead of
@@ -275,7 +328,25 @@ export default async function () {
       },
       { provider, dependsOn: [gw.k3s.install] },
     ),
+    ...entryNodes.map(
+      (node) =>
+        new k8s.core.v1.NodePatch(
+          `${node.name}-vpn-entry-label`,
+          {
+            metadata: {
+              annotations: { "pulumi.com/patchForce": "true" },
+              labels: { [VPN_ENTRY_LABEL]: "true" },
+              name: node.name,
+            },
+          },
+          { provider, dependsOn: [joined[node.name]] },
+        ),
+    ),
   ];
+  const entryPlacement: EntryPlacement = {
+    label: VPN_ENTRY_LABEL,
+    taint: VPN_RESERVED_TAINT,
+  };
 
   // Every resource below takes its namespace from this output rather than the
   // bare string, so Pulumi orders them after it. With a literal there is no
@@ -306,7 +377,15 @@ export default async function () {
 
   // Egress exit nodes: ss-rust pinned by node label, hostNetwork, dialled at
   // that node's tailnet address by whichever entry the client picked.
-  const exits = resolvedExits.map((e) => createExit(provider, nsName, e));
+  const exits = resolvedExits.map((e) =>
+    createExit(
+      provider,
+      nsName,
+      e,
+      VPN_RESERVED_TAINT,
+      joined[e.node] ? [joined[e.node]] : [],
+    ),
+  );
 
   // --- Ingress: Traefik. The cluster runs on the gateway, so xray relays
   // straight to Traefik's hostPort rather than through a tunnel.
@@ -331,28 +410,33 @@ export default async function () {
   //
   // All DaemonSets selecting the entry label, so which node carries an entry is
   // a property of the node — see transportDeps for the ordering they need.
-  createUnbound(provider, nsName, VPN_ENTRY_LABEL, transportDeps);
+  createUnbound(provider, nsName, entryPlacement, transportDeps);
 
-  // The primary gateway's transport parameters, from its pods.
+  // The transports' parameters, from their pods. One Xray for every entry
+  // node, each presenting its own identity with the shared credentials.
   const xrayConf = gatewayConf.xray;
   const xray =
     xrayConf &&
     createXray(
       provider,
       nsName,
-      xrayConf,
+      [
+        { node: gatewayConf.name, xray: xrayConf },
+        ...entryNodes.map((node) => ({ node: node.name, xray: node.reality })),
+      ],
       users,
-      VPN_ENTRY_LABEL,
+      entryPlacement,
       gatewayConf.credentialRotation,
       transportDeps,
     );
-  const reality: SingboxNode["reality"] | undefined = xrayConf &&
+  const realityFor = (serverNames: string[]) =>
     xray && {
       publicKey: xray.publicKey,
-      serverNames: xrayConf.serverNames,
+      serverNames,
       shortId: xray.shortId,
       uuids: xray.uuids,
     };
+  const reality = xrayConf && realityFor(xrayConf.serverNames);
 
   // The CDN-fronted entry: a proxied record, so the name resolves to the CDN's
   // edge, and a route on the secret path to the XHTTP inbound. The CDN reaches
@@ -394,7 +478,7 @@ export default async function () {
       nsName,
       hysteriaConf,
       users,
-      VPN_ENTRY_LABEL,
+      entryPlacement,
       gatewayConf.credentialRotation,
       transportDeps,
     );
@@ -416,13 +500,38 @@ export default async function () {
   // no matching node schedules nothing rather than landing somewhere it would
   // fight the transports for a host port.
   //
-  // The primary is a sing-box node too: clients connect by IP, and its REALITY
-  // decoy is its own reverse-proxied site (unlike edges, which use an external
-  // one). It leads the list so it heads the entry picker.
+  // The gateway is a sing-box node too: clients connect by IP, and its REALITY
+  // decoy is its own reverse-proxied site (unlike the other entries, which use
+  // an external one). It leads the list so it heads the entry picker. The entry
+  // nodes follow, by IP for the reason edges are, with the shared hy2 and
+  // REALITY credentials and their own server names.
   const singboxNodes: SingboxNode[] = [
     ...(reality && hysteria
-      ? [{ name: "primary", server: gw.vpsIp, hysteria, reality, xhttp }]
+      ? [
+          {
+            name: gatewayConf.name,
+            country: gatewayConf.country,
+            server: gw.vpsIp,
+            hysteria,
+            reality,
+            xhttp,
+          },
+        ]
       : []),
+    ...entryNodes.flatMap((node) => {
+      const nodeReality = realityFor(node.reality.serverNames);
+      return nodeReality && hysteria
+        ? [
+            {
+              name: node.name,
+              country: node.country,
+              server: node.host,
+              hysteria,
+              reality: nodeReality,
+            },
+          ]
+        : [];
+    }),
     ...edgeNodes,
   ];
 

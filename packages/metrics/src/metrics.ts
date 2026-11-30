@@ -379,6 +379,10 @@ export function createMetrics(
           },
           spec: {
             serviceAccountName: agentAccount.metadata.name,
+            // Wherever node-exporter runs, since each agent scrapes only its
+            // own node: a tainted node without one keeps an exporter nobody
+            // reads.
+            tolerations: [{ operator: "Exists" }],
             containers: [
               {
                 name: "vmagent",

@@ -20,6 +20,7 @@ import { AuthConfSchema as AuthComponentConfSchema } from "@jaritanet/auth";
 import { K3sConfSchema } from "@jaritanet/hetzner";
 import { TraefikConfSchema } from "@jaritanet/ingress";
 import {
+  CountryCode,
   ExitConfSchema,
   HysteriaConfSchema,
   TailnetConfSchema,
@@ -127,6 +128,8 @@ export const GatewayConfSchema = z.object({
    * until the secrets behind them are reissued, which is what this does.
    */
   credentialRotation: z.string().default("1"),
+  /** Where the box is, as a flag on its entry in the picker. */
+  country: CountryCode.optional(),
   hysteria: HysteriaConfSchema.optional(),
   /**
    * What the box is called — in Hetzner, and by default on the tailnet.
@@ -143,6 +146,49 @@ export const GatewayConfSchema = z.object({
   serverType: z.string().default("cx23"),
   tailnet: TailnetConfSchema.optional(),
   xray: XrayConfSchema.optional(),
+});
+
+/**
+ * A VPN entry on a box at another provider, joined to the cluster as a k3s
+ * agent over SSH.
+ *
+ * Unlike an edge it is a node: its transports are the cluster's own DaemonSets,
+ * labelled onto it like the gateway's, it can host an exit, it reports to the
+ * metrics stack, and k3s upgrades and patching reach it like any other node. A
+ * taint reserves it for the VPN, so nothing else is ever scheduled onto a box
+ * that exists to be an entry.
+ *
+ * `host` is the box's public IPv4 address. Its root `authorized_keys` must hold
+ * the gateway's public key before the first deploy; it may run Ubuntu or
+ * Debian. `name` is the node, the `jaritanet-<name>` tailnet hostname and the
+ * `<name>.<zone>` record. `reality` is what the node's REALITY presents: an
+ * external `dest`, since nothing on the box serves a site of its own, and
+ * the server names to accept for it. Only names `dest` serves with its own
+ * certificate pass an active probe; the others are borrowed, on the same terms
+ * as the gateway's.
+ */
+export const EntryNodeConfSchema = z.object({
+  country: CountryCode,
+  host: z.ipv4(),
+  /**
+   * When the box's operating system was installed. The deploy cannot see a
+   * reinstall at the same address, so after one this changes and every step
+   * runs again on the fresh box, which then rejoins as the same node.
+   */
+  installed: z.iso.date(),
+  name: z.string().regex(/^[a-z][a-z0-9-]*$/, "must be a node name"),
+  reality: XrayConfSchema.pick({ serverNames: true })
+    .extend({ dest: HostPort.default("www.microsoft.com:443") })
+    .default({
+      dest: "www.microsoft.com:443",
+      serverNames: [
+        "www.microsoft.com",
+        "www.apple.com",
+        "www.bing.com",
+        "www.baidu.com",
+      ],
+    }),
+  zone: Hostname.default("radiosilence.dev"),
 });
 
 /**

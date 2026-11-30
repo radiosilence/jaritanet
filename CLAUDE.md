@@ -19,7 +19,7 @@ Code should be simple, elegant, and concise. Respect the "rule of three" - only 
 JARITANET is an infrastructure-as-code monorepo using Pulumi. One `pulumi up` provisions a Hetzner VPS, installs k3s on it, reads the kubeconfig back as an output, and deploys everything into that cluster — Traefik for TLS (Let's Encrypt via DNS-01) and hostname routing, the web services, and the VPN transports. Cilium is the CNI, so NetworkPolicies are actually enforced. Cloudflare provides DNS, and proxies only the names a CDN is meant to front: the XHTTP entry, and dither's domain for its cache.
 
 
-The same gateway also fronts a censorship-resistant VPN/proxy layer: Xray VLESS-REALITY and Hysteria2 share the VPS `:443`, optional edge boxes add entry points in other locations, and selectable exit nodes control egress IP. The sing-box client profile is generated and distributed by the same Pulumi run.
+The same gateway also fronts a censorship-resistant VPN/proxy layer: Xray VLESS-REALITY and Hysteria2 share the VPS `:443`, entry nodes on other providers' boxes join the cluster as further entries, optional edge boxes add standalone entry points outside it, and an exit on every machine controls egress IP. The sing-box client profile is generated and distributed by the same Pulumi run.
 
 ## Common Commands
 

@@ -101,6 +101,9 @@ export function createK3sUpgrades(
     // not ignore them never completes. That is also what keeps the transports
     // serving while a node they run on upgrades.
     drain: { deleteEmptydirData: true, force: true, ignoreDaemonSets: true },
+    // Every agent, whatever it is reserved for: a node tainted to keep general
+    // workloads off it still needs its k3s upgraded.
+    tolerations: [{ operator: "Exists" }],
     nodeSelector: {
       matchExpressions: [
         {

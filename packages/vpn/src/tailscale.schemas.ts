@@ -9,6 +9,14 @@ import * as z from "zod";
  * existing tagOwners/grants apply.
  */
 export const TailnetConfSchema = z.object({
+  /**
+   * `false` keeps tailscaled away from the host's resolver. Where there is no
+   * systemd-resolved to hand a split configuration to, it rewrites
+   * /etc/resolv.conf and every lookup on the box goes through MagicDNS, which
+   * nothing here uses: the cluster and the exits address nodes by IP. Unset
+   * leaves tailscaled's default.
+   */
+  acceptDns: z.boolean().optional(),
   hostname: z.string().default("jaritanet-gw"),
   // A node cannot advertise a tag the policy does not define, and the prefix
   // is what makes it a tag rather than a hostname.

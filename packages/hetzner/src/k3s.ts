@@ -226,6 +226,135 @@ k3s kubectl get --raw /readyz >/dev/null`,
 }
 
 /**
+ * The token an agent joins the cluster with, read off the server.
+ *
+ * k3s mints it on the box and nothing else holds it. `agent-token` rather than
+ * `token`: today one is a link to the other, but an agent token set separately
+ * later is the one an agent should present, since it cannot join a server.
+ * Secret, so it is encrypted in state.
+ */
+export function readK3sAgentToken(
+  connection: SshConnection,
+  server: pulumi.CustomResource,
+  install: pulumi.Resource,
+) {
+  return new command.remote.Command(
+    "k3s-agent-token",
+    {
+      connection,
+      create: "cat /var/lib/rancher/k3s/server/agent-token",
+      triggers: [server.id, "agent-token-v1"],
+    },
+    {
+      dependsOn: [install],
+      replaceWith: [server],
+      additionalSecretOutputs: ["stdout"],
+    },
+  ).stdout.apply((t) => t.trim());
+}
+
+/**
+ * Joins a box to the cluster as a k3s agent, over SSH.
+ *
+ * The join a seeded home node makes at first boot (scripts/make-seed-drive),
+ * for a box this program reaches instead: the same tailnet address as
+ * `node-ip`, since that is how the control plane reaches every kubelet, the
+ * same image collection drop-in, the server's k3s version, and the CNI plugin
+ * links createK3s explains. Pod DNS for `Default` pods comes from
+ * `resolv-conf`, as on the server, so the transports resolve their `dest` and
+ * their clients' destinations through 1.1.1.1 rather than through whatever the
+ * box's resolver is.
+ *
+ * `node-name` is set, because a provider names the box (`s67511`) and the
+ * workloads select it by the name this program gave it. `taints` are applied
+ * at registration, which is the only time k3s applies them: a node joining
+ * without its taint would take whatever unconstrained pods the scheduler had
+ * waiting in the moment before a later patch. The token lives in a file only
+ * root can read, which the installer names rather than copies.
+ *
+ * `nodePassword` is the caller's, not minted on the box. The server keeps a
+ * hash of each node's password and refuses the name to anything presenting a
+ * different one, so a rebuilt box would be shut out of its own node until a
+ * human deleted the Node. Written before the first start, it is what the
+ * agent presents, and a rebuild rejoins as the node it replaces.
+ *
+ * It waits until the Node is registered, so what labels it next finds it.
+ */
+export function createK3sAgent(
+  name: string,
+  connection: SshConnection,
+  server: pulumi.CustomResource,
+  k3s: z.infer<typeof K3sConfSchema>,
+  join: {
+    nodePassword: pulumi.Input<string>;
+    token: pulumi.Input<string>;
+    url: pulumi.Input<string>;
+  },
+  taints: string[],
+  dependsOn: pulumi.Resource[] = [],
+) {
+  return new command.remote.Command(
+    `${name}-k3s-agent`,
+    {
+      connection,
+      create: pulumi.secret(pulumi.interpolate`${remotePreamble}
+NODE_IP="$(tailscale ip -4 2>/dev/null | head -1)"
+if [ -z "$NODE_IP" ]; then
+  echo "tailscale reports no IPv4 address — cannot set node-ip" >&2
+  exit 1
+fi
+mkdir -p /etc/rancher/k3s
+printf 'nameserver 1.1.1.1\nnameserver 1.0.0.1\n' > /etc/rancher/k3s/resolv.conf
+(umask 077 && printf '%s\n' '${join.token}' > /etc/rancher/k3s/agent-token)
+(umask 077 && mkdir -p /etc/rancher/node && printf '%s\n' '${join.nodePassword}' > /etc/rancher/node/password)
+cat > /etc/rancher/k3s/config.yaml << EOF
+node-name: "${name}"
+node-ip: "$NODE_IP"
+resolv-conf: /etc/rancher/k3s/resolv.conf
+node-taint:
+${taints.map((t) => `  - "${t}"`).join("\n")}
+EOF
+(umask 077 && mkdir -p /var/lib/rancher/k3s/agent/etc/kubelet.conf.d)
+cat > /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/50-image-gc.conf << 'EOF'
+apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+imageMaximumGCAge: 72h
+imageGCHighThresholdPercent: 70
+imageGCLowThresholdPercent: 50
+EOF
+# Idempotent: with the pinned version already there the installer only
+# rewrites the unit and restarts the agent.
+curl -sfL https://get.k3s.io | \
+  INSTALL_K3S_VERSION="${k3s.version}" \
+  K3S_URL="${join.url}" \
+  K3S_TOKEN_FILE=/etc/rancher/k3s/agent-token \
+  sh -s - agent
+# Registered, not merely running: whatever labels the node next needs the Node
+# object to exist. The kubelet's own credentials may read their own Node.
+registered() {
+  k3s kubectl --kubeconfig /var/lib/rancher/k3s/agent/kubelet.kubeconfig \
+    get node "${name}" >/dev/null 2>&1
+}
+for i in $(seq 1 60); do
+  registered && break
+  sleep 5
+done
+registered
+# After the agent has unpacked them; see createK3s.
+mkdir -p /opt/cni/bin
+for plugin in /var/lib/rancher/k3s/data/cni/*; do
+  ln -sfn "$plugin" "/opt/cni/bin/$(basename "$plugin")"
+done`),
+      // Not the version: once joined, the agent Plan upgrades the node, as it
+      // does seeded ones, and a re-run here would race it. Not the taints:
+      // k3s applies them only at registration.
+      triggers: [pulumi.output(join.url), "agent-v1"],
+    },
+    { dependsOn: [server, ...dependsOn], replaceWith: [server] },
+  );
+}
+
+/**
  * Makes k3s's own kubeconfig usable off the box it came from.
  *
  * k3s writes `server: https://127.0.0.1:6443`, true there and useless anywhere

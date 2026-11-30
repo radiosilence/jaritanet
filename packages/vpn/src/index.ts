@@ -1,5 +1,5 @@
 export { createExit, deriveExitPort, type ResolvedExit } from "./exit.ts";
-export { ExitConfSchema } from "./exit.schemas.ts";
+export { CountryCode, ExitConfSchema } from "./exit.schemas.ts";
 export { createHysteria } from "./hysteria.ts";
 export { HysteriaConfSchema } from "./hysteria.schemas.ts";
 export { createHysteriaSystemd } from "./hysteria-systemd.ts";
@@ -17,6 +17,7 @@ export { createTailscaleSystemd } from "./tailscale-systemd.ts";
 export { UPSTREAM_ROOTS, createUnbound } from "./unbound.ts";
 export { VERSIONS as VPN_VERSIONS } from "./versions.ts";
 export { parseVpnUsers, type VpnUser } from "./users.ts";
-export { createXray, GUEST_DENY_CIDRS } from "./xray.ts";
+export { createXray, GUEST_DENY_CIDRS, type XrayEntry } from "./xray.ts";
+export type { EntryPlacement } from "./placement.ts";
 export { XrayConfSchema } from "./xray.schemas.ts";
 export { createXraySystemd } from "./xray-systemd.ts";

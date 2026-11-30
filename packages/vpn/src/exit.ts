@@ -6,6 +6,7 @@ import { VERSIONS } from "./versions.ts";
 
 /** An exit with its host port resolved (see deriveExitPort). */
 export type ResolvedExit = {
+  country?: string;
   name: string;
   node: string;
   nodeLabel: string;
@@ -54,6 +55,10 @@ export function createExit(
   provider: k8s.Provider,
   namespace: pulumi.Input<string>,
   exit: ResolvedExit,
+  // A machine reserved for the VPN by this taint can still host its exit.
+  reservedTaint: string,
+  // Whatever makes `exit.node` a node, when this deploy is what joins it.
+  dependsOn: pulumi.Resource[] = [],
 ) {
   const name = `exit-${exit.name}`;
 
@@ -79,11 +84,11 @@ export function createExit(
     {
       metadata: {
         annotations: { "pulumi.com/patchForce": "true" },
-        labels: { [exit.nodeLabel]: "true" },
+        labels: { [exit.nodeLabel]: exit.name },
         name: exit.node,
       },
     },
-    { provider },
+    { provider, dependsOn },
   );
 
   const password = new random.RandomPassword(`${name}-ss`, {
@@ -146,7 +151,10 @@ export function createExit(
             // trap k3s.ts already documents for coredns.
             dnsPolicy: "Default",
             automountServiceAccountToken: false,
-            nodeSelector: { [exit.nodeLabel]: "true" },
+            nodeSelector: { [exit.nodeLabel]: exit.name },
+            tolerations: [
+              { key: reservedTaint, operator: "Exists", effect: "NoSchedule" },
+            ],
             containers: [
               {
                 name: "ssserver",
@@ -188,6 +196,7 @@ export function createExit(
   );
 
   return {
+    country: exit.country,
     method: exit.method,
     name: exit.name,
     password: password.result,

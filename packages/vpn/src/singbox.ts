@@ -6,12 +6,14 @@ import { sniLabel } from "./reality.ts";
 import type { VpnUser } from "./users.ts";
 
 /**
- * One node in the client profile — the primary gateway or an edge. Credentials
- * are per-user: `reality.uuids[name]` for every user, `hysteria.passwords[name]`
- * for admins only (guests have no hy2 credential). The obfs password is
- * server-wide.
+ * One node in the client profile — the gateway, an entry node or an edge.
+ * Credentials are per-user: `reality.uuids[name]` for every user,
+ * `hysteria.passwords[name]` for admins only (guests have no hy2 credential).
+ * The obfs password is server-wide. `country` (ISO 3166-1 alpha-2) puts a
+ * flag on the node's group in the picker.
  */
 export type SingboxNode = {
+  country?: string;
   name: string;
   server: pulumi.Input<string>;
   hysteria: {
@@ -35,6 +37,7 @@ export type SingboxNode = {
 
 /** The same shape with Outputs resolved to plain strings (for JSON.stringify). */
 export type ResolvedNode = {
+  country?: string;
   name: string;
   server: string;
   hysteria: {
@@ -56,6 +59,7 @@ export type ResolvedNode = {
 
 /** A selectable egress exit — a Shadowsocks proxy reached via the entry gateway. */
 export type Exit = {
+  country?: string;
   name: string;
   port: number;
   method: string;
@@ -64,12 +68,29 @@ export type Exit = {
 };
 
 export type ResolvedExit = {
+  country?: string;
   name: string;
   port: number;
   method: string;
   password: string;
   server: string;
 };
+
+/**
+ * The flag emoji for an ISO 3166-1 alpha-2 code: each letter maps to its
+ * regional indicator symbol, and a pair of those renders as the flag.
+ */
+export const flag = (country: string) =>
+  String.fromCodePoint(
+    ...[...country.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65),
+  );
+
+// A location's picker tag, with its flag when the location has a country. Only
+// the groups a human picks between carry one; leaves keep plain tags.
+const flagged = (tag: string, country?: string) =>
+  country ? `${tag} ${flag(country)}` : tag;
+const nodeTag = (n: ResolvedNode) => flagged(n.name, n.country);
+const exitTag = (e: ResolvedExit) => flagged(`exit-${e.name}`, e.country);
 
 // Innermost tun MTU for the whole chain. Sized so a packet survives the worst
 // entry path — hy2 (QUIC/UDP) over a reduced-MTU hostile/mobile net (~1400):
@@ -131,9 +152,11 @@ const reality = (n: ResolvedNode, uuid: string, sni: string) => ({
 // VLESS over XHTTP through a CDN. `xhttp` is an sbr extension, not a sing-box
 // transport, so only the sbr variant of a profile carries this. The server is
 // the CDN hostname, which resolves to the CDN's edge rather than the node, and
-// it resolves through `local`: every other resolver detours through the tunnel,
-// and this outbound may be the only way into it. No `flow`, since Vision needs
-// the raw TLS stream.
+// it resolves through `local`, the network's own resolver: every other resolver
+// detours through the tunnel, and this outbound may be the only way into it.
+// Not DoH to a public resolver: a network hostile enough to leave only this
+// path open is one that blocks those, and then the last resort could not
+// resolve at all. No `flow`, since Vision needs the raw TLS stream.
 const xhttpTag = (n: ResolvedNode) => `xhttp-${n.name}`;
 const xhttp = (
   cdn: NonNullable<ResolvedNode["xhttp"]>,
@@ -275,15 +298,11 @@ export function buildProfile(
   } else {
     for (const n of nodes) {
       outbounds.push(urltest(`auto-${n.name}`, autoTags(n)));
-      outbounds.push(selector(n.name, pickTags(n), `auto-${n.name}`));
+      outbounds.push(selector(nodeTag(n), pickTags(n), `auto-${n.name}`));
     }
     outbounds.push(urltest("auto-all", nodes.flatMap(autoTags)));
     outbounds.push(
-      selector(
-        "entry-select",
-        ["auto-all", ...nodes.map((n) => n.name)],
-        "auto-all",
-      ),
+      selector("entry-select", ["auto-all", ...nodes.map(nodeTag)], "auto-all"),
     );
   }
 
@@ -297,7 +316,7 @@ export function buildProfile(
     for (const e of effExits) {
       outbounds.push({
         type: "shadowsocks",
-        tag: `exit-${e.name}`,
+        tag: exitTag(e),
         server: e.server,
         server_port: e.port,
         method: e.method,
@@ -314,7 +333,7 @@ export function buildProfile(
     outbounds.push(
       selector(
         "exit-select",
-        ["exit-direct", ...effExits.map((e) => `exit-${e.name}`)],
+        ["exit-direct", ...effExits.map(exitTag)],
         "exit-direct",
       ),
     );
@@ -362,8 +381,8 @@ export function buildProfile(
           server: "100.100.100.100",
           detour: "entry-select",
         },
-        // The network's own resolver, for the XHTTP leaf's CDN hostname only:
-        // nothing else names it, and it must not need the tunnel to resolve.
+        // For the XHTTP leaf's CDN hostname only: nothing else names it, and it
+        // must not need the tunnel to resolve.
         ...(xhttpNodes.length ? [{ type: "local", tag: "local" }] : []),
       ],
       rules: [{ domain_suffix: [magicdnsSuffix], server: "ts-dns" }],
@@ -432,7 +451,9 @@ export function buildProfile(
         { ip_cidr: ["100.64.0.0/10"], outbound: "entry-select" },
       ],
       final: finalOutbound,
-      auto_detect_interface: true,
+      // sing-box needs it to keep its own sockets off the tun; sbr always binds
+      // them to the physical interface and warns that it ignores the key.
+      ...(client === "sing-box" && { auto_detect_interface: true }),
     },
   };
 }
