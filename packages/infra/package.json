@@ -35,7 +35,7 @@
     "@radiosilence/mcp-gateway-pulumi": "0.20.3",
     "@radiosilence/seanced-pulumi": "0.31.3",
     "@radiosilence/transmet-pulumi": "0.3.4",
-    "@radiosilence/tubele-pulumi": "0.1.3",
+    "@radiosilence/tubele-pulumi": "0.1.4",
     "yaml": "2.9.1",
     "zod": "4.6.7"
   }
