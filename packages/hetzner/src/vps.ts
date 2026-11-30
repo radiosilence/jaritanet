@@ -1083,6 +1083,8 @@ systemctl daemon-reload
 sysctl -w net.ipv4.ip_local_reserved_ports= >/dev/null`,
       triggers: serverTriggers(server, rules, "udp-port-hop-v2"),
     },
-    { dependsOn: [server] },
+    // The old one's cleanup first: created first, the new redirect would be
+    // installed and then removed by the replacement it replaced.
+    { dependsOn: [server], deleteBeforeReplace: true },
   );
 }
