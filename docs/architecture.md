@@ -345,11 +345,12 @@ the connection lands at Traefik like any visitor's.
 
 ## CDN-fronted XHTTP
 
-Off by default. Every entry above shares one address, so blocking that address
-ends all of them; the threat model's answer is an entry that reaches the box
-through a CDN, whose edge addresses a censor cannot block without blocking a
-large share of the web. Setting `gateway.xray.xhttp.hostname` in
-`packages/infra/src/stack.ts` turns it on:
+Every entry above shares one address, so blocking that address ends all of
+them; the threat model's answer is an entry that reaches the box through a CDN,
+whose edge addresses a censor cannot block without blocking a large share of
+the web. The package leaves it off; `gateway.xray.xhttp.hostname` in
+`packages/infra/src/stack.ts` turns it on, and the gateway runs it at
+`upload.dither.win`:
 
 ```
 client -> Cloudflare edge (TLS, Cloudflare's certificate)
@@ -385,7 +386,8 @@ To enable it:
 3. In Cloudflare, set the zone's SSL/TLS mode to **Full (strict)**, or scope it
    to that hostname with a configuration rule. Cloudflare then verifies
    Traefik's Let's Encrypt certificate rather than trusting whatever answers.
-   Flexible would send the tunnel to the origin over plain HTTP.
+   Flexible would send the tunnel to the origin over plain HTTP. dither.win
+   needs no change: `createCdnCache` already sets its zone to strict.
 4. Leave REALITY's `limitFallbackUpload` and `limitFallbackDownload` unset, or
    set them well above the tunnel's throughput: every byte of this entry
    arrives through REALITY's fallback.
