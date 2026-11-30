@@ -218,6 +218,16 @@ Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
 Unattended-Upgrade::Automatic-Reboot-Time "now";
 Unattended-Upgrade::Allowed-Origins { "\${distro_id}:\${distro_codename}-updates"; };
 EOF
+# Allowed-Origins matches a repository's suite, which on Debian is
+# \`stable-updates\` rather than \`<codename>-updates\`, so the line above matches
+# nothing there. Debian's own default covers the point release and security;
+# -updates has to be named by codename in Origins-Pattern.
+. /etc/os-release
+if [ "$ID" = debian ]; then
+  cat > /etc/apt/apt.conf.d/52unattended-upgrades-debian << 'EOF'
+Unattended-Upgrade::Origins-Pattern { "origin=Debian,codename=\${distro_codename}-updates"; };
+EOF
+fi
 # Upgrade at least ten minutes after the lists refresh, so each run sees fresh
 # lists.
 mkdir -p /etc/systemd/system/apt-daily.timer.d /etc/systemd/system/apt-daily-upgrade.timer.d
@@ -259,6 +269,12 @@ case "$resolved" in
   *'Allowed-Origins:: "\${distro_id}:\${distro_codename}-updates"'*) ;;
   *) echo "the -updates origin did not resolve" >&2; exit 1 ;;
 esac
+if [ "$ID" = debian ]; then
+  case "$resolved" in
+    *'Origins-Pattern:: "origin=Debian,codename=\${distro_codename}-updates"'*) ;;
+    *) echo "the Debian -updates pattern did not resolve" >&2; exit 1 ;;
+  esac
+fi
 
 UBUNTU_PRO_TOKEN='${pulumi.output(proToken ?? "")}'
 if [ -n "$UBUNTU_PRO_TOKEN" ]; then
@@ -861,7 +877,9 @@ esac
 # Minimal images can lack what the vendor installers and patching rely on.
 export DEBIAN_FRONTEND=noninteractive
 for pkg in curl ca-certificates unattended-upgrades; do
-  dpkg -s "$pkg" >/dev/null 2>&1 || missing="\${missing:-} $pkg"
+  # dpkg -s also succeeds for a removed package whose config files remain.
+  dpkg-query -W -f='\${Status}' "$pkg" 2>/dev/null | grep -q "install ok installed" \
+    || missing="\${missing:-} $pkg"
 done
 if [ -n "\${missing:-}" ]; then
   apt-get update -qq
@@ -925,8 +943,9 @@ systemctl is-active --quiet ssh.service && systemctl reload ssh.service || true`
 /**
  * A host firewall for a box with no cloud firewall in front of it: SSH, the
  * given TCP and UDP ports, tailscaled's WireGuard port and the tailnet
- * interface in, everything else dropped. ufw because Ubuntu ships it and
- * tailscaled's own rules coexist with it.
+ * interface in, everything else dropped. ufw because both Ubuntu and Debian
+ * carry it (Debian does not install it, so the command does) and tailscaled's
+ * own rules coexist with it.
  *
  * Reset first so the rules are exactly these rather than these plus whatever
  * an earlier port list left. Reset leaves the firewall off until `enable`, so
