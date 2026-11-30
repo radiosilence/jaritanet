@@ -106,7 +106,7 @@ tailscale up --reset \
   --hostname="${tailnet.hostname}" \
   --advertise-tags="${tailnet.tag}" \
   --accept-routes=false \
-  --ssh=false`,
+  --ssh=false${tailnet.acceptDns === false ? " \\\n  --accept-dns=false" : ""}`,
       // Not keyed on authKey: the node persists after first auth, so
       // re-running only matters when the command changes. Bump the version
       // to force a re-run (e.g. after rotating the key or changing flags).

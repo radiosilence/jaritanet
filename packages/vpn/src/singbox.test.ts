@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildProfile } from "./singbox.ts";
+import { buildProfile, flag } from "./singbox.ts";
 
 const node = {
   name: "primary",
@@ -295,12 +295,16 @@ describe("buildProfile XHTTP variant", () => {
   });
 
   // Every other resolver detours through the tunnel, which this leaf may be
-  // the only way into.
-  it("resolves the CDN hostname outside the tunnel", () => {
+  // the only way into; encrypted, so the network neither sees nor answers it.
+  it("resolves the CDN hostname over DoH outside the tunnel", () => {
     const p = buildProfile(guest, [cdnNode], "ts.net", [], "sbr");
     const out = outs(p).find((o) => o.tag === "xhttp-primary");
-    expect(out?.domain_resolver).toBe("local");
-    expect(p.dns.servers).toContainEqual({ type: "local", tag: "local" });
+    expect(out?.domain_resolver).toBe("cdn-doh");
+    expect(p.dns.servers).toContainEqual({
+      type: "https",
+      tag: "cdn-doh",
+      server: "1.1.1.1",
+    });
   });
 
   it("puts XHTTP last in the urltest, for admins and guests alike", () => {
@@ -316,9 +320,42 @@ describe("buildProfile XHTTP variant", () => {
     ]);
   });
 
-  it("adds nothing for a node without XHTTP", () => {
-    expect(buildProfile(admin, [node], "ts.net", [], "sbr")).toEqual(
-      buildProfile(admin, [node], "ts.net"),
-    );
+  // sbr binds its own sockets to the physical interface whatever the profile
+  // says, and warns about a key it ignores.
+  it("differs only by auto_detect_interface for a node without XHTTP", () => {
+    const singBox = buildProfile(admin, [node], "ts.net");
+    expect(singBox.route.auto_detect_interface).toBe(true);
+    const { auto_detect_interface: _, ...route } = singBox.route;
+    expect(buildProfile(admin, [node], "ts.net", [], "sbr")).toEqual({
+      ...singBox,
+      route,
+    });
+  });
+});
+
+describe("buildProfile flags", () => {
+  const admin = { name: "jc", role: "admin" } as const;
+
+  it("renders a country code as its flag", () => {
+    expect(flag("GB")).toBe("🇬🇧");
+    expect(flag("ee")).toBe("🇪🇪");
+  });
+
+  it("flags each location group and exit, and no leaf", () => {
+    const de = { ...node, name: "sympathy", country: "DE" };
+    const ee = { ...node, name: "kratt", country: "EE" };
+    const gb = [{ ...exits[0], country: "GB" }];
+    const p = buildProfile(admin, [de, ee], "ts.net", gb);
+    const entry = outs(p).find((o) => o.tag === "entry-select");
+    expect(entry?.outbounds).toEqual(["auto-all", "sympathy 🇩🇪", "kratt 🇪🇪"]);
+    const exit = outs(p).find((o) => o.tag === "exit-select");
+    expect(exit?.outbounds).toEqual(["exit-direct", "exit-home 🇬🇧"]);
+    expect(tags(p)).toContain("hy2-kratt-443");
+    expect(tags(p)).toContain("auto-kratt");
+  });
+
+  it("leaves a location without a country unflagged", () => {
+    const p = buildProfile(admin, [node], "ts.net", exits);
+    expect(tags(p)).toContain("exit-home");
   });
 });

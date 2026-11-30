@@ -10,7 +10,10 @@ import { LabelKey, Port } from "@jaritanet/k8s";
  * label and the file-server label make — and it is the whole mechanism, not
  * bookkeeping. The DaemonSet controller watches Nodes, so marking one schedules
  * the exit onto it in about a second and unmarking it tears the pod down; k8s
- * does the rest and nothing here has to.
+ * does the rest and nothing here has to. The label's value is the exit's name,
+ * so every exit can share one key while each DaemonSet still selects only its
+ * own machine, and a machine presents at most one exit, which is all it has an
+ * address for.
  *
  * That also makes the label the single piece of state the exit depends on, and
  * the only one whose absence nothing reports: an unlabelled node means zero pods
@@ -31,12 +34,11 @@ import { LabelKey, Port } from "@jaritanet/k8s";
  * reaches no exit at all while the profile goes on offering every pair. Asserted
  * in main rather than left to be discovered.
  *
- * An exit can only run on a **cluster node**, since it is a DaemonSet. Edges are
- * standalone boxes with systemd transports and never join, so the machines that
- * can be an entry and the machines that can host an exit are disjoint sets today
- * — in both directions, as a NATed home node can never be an entry. Giving an
- * edge an exit needs either cluster membership or a `-systemd` exit beside the
- * other transports.
+ * An exit can only run on a **cluster node**, since it is a DaemonSet. Every
+ * entry node is one (the gateway, and the entry nodes on other providers'
+ * boxes), so any of them can also be an exit, and any entry composes with any
+ * exit. Edges are standalone boxes with systemd transports that never join, so
+ * they cannot; nor can a NATed home node ever be an entry.
  *
  * It is **pinned, not stable**. A tailnet address survives reboots but not a
  * re-registration: sympathy's moved from `100.69.78.57` to `100.78.67.16` when
@@ -54,12 +56,21 @@ import { LabelKey, Port } from "@jaritanet/k8s";
  * being restored and the home node has not rejoined yet, that is the wrong
  * failure.
  *
+ * `country` is where the address is, as an ISO 3166-1 alpha-2 code; the picker
+ * shows it as a flag beside the tag.
+ *
  * `name` drives the picker tag (`exit-<name>`) and the resource names. `port`
  * is the host port on the exit node (pure plumbing); leave it unset and it is
  * derived deterministically from the name at deploy time. Only set it to
  * resolve a rare name-hash collision.
  */
+/** An ISO 3166-1 alpha-2 country code, e.g. `GB`. */
+export const CountryCode = z
+  .string()
+  .regex(/^[A-Z]{2}$/, "must be an ISO 3166-1 alpha-2 code, e.g. GB");
+
 export const ExitConfSchema = z.object({
+  country: CountryCode.optional(),
   method: z.string().default("aes-256-gcm"),
   name: z.string(),
   node: z.string(),

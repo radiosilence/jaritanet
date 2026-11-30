@@ -4,6 +4,7 @@ import { sha256hex } from "@jaritanet/k8s";
 import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
 import { VERSIONS } from "./versions.ts";
+import { entryScheduling, type EntryPlacement } from "./placement.ts";
 
 /**
  * The only roots unbound trusts for its upstream: SSL.com, which issues
@@ -40,7 +41,7 @@ export const UPSTREAM_ROOTS = readFileSync(
 export function createUnbound(
   provider: k8s.Provider,
   namespace: pulumi.Input<string>,
-  entryLabel: string,
+  entry: EntryPlacement,
   dependsOn: pulumi.Resource[] = [],
 ) {
   const conf = `server:
@@ -118,7 +119,7 @@ forward-zone:
             // The cache belongs to whichever node terminates tunnels, since
             // that is where 127.0.0.1:53 is dialled from. Same label as the
             // transports, so a node either serves an entry or does not.
-            nodeSelector: { [entryLabel]: "true" },
+            ...entryScheduling(entry),
             containers: [
               {
                 name: "unbound",

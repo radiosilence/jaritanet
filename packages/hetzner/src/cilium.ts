@@ -7,6 +7,9 @@ import type * as pulumi from "@pulumi/pulumi";
  */
 export const POD_CIDR = "10.42.0.0/16";
 
+/** The cluster's service network: k3s's default `service-cidr`, likewise. */
+export const SERVICE_CIDR = "10.43.0.0/16";
+
 /**
  * Cilium as the cluster's CNI.
  *

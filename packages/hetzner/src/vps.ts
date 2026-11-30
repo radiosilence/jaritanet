@@ -826,7 +826,7 @@ ${trial ? "[ -f /var/lib/kernel-trial/pending ] || /usr/local/sbin/kernel-trial 
 export function createJournalLimit(
   name: string,
   connection: SshConnection,
-  server: hcloud.Server,
+  server: pulumi.CustomResource,
 ) {
   return new command.remote.Command(
     `${name}-journal-limit`,
@@ -853,13 +853,15 @@ journalctl --vacuum-size=1G >/dev/null`,
  *
  * Nothing is created at the provider, so this command stands in for the
  * server resource: it proves the key works before anything else runs, and
- * because it is keyed on the address, a new box at a new address replaces it
- * and re-runs everything tied to it, as a replaced hcloud server does.
+ * because it is keyed on the address and `installed`, a new box at a new
+ * address, or a reinstall declared by a new `installed`, replaces it and
+ * re-runs everything tied to it, as a replaced hcloud server does.
  */
 export function createExistingBox(
   name: string,
   host: string,
   privateKey: pulumi.Output<string>,
+  installed?: string,
 ) {
   const connection: SshConnection = {
     host: pulumi.output(host),
@@ -885,7 +887,7 @@ if [ -n "\${missing:-}" ]; then
   apt-get update -qq
   apt-get install -y -qq $missing
 fi`,
-    triggers: [host],
+    triggers: [host, ...(installed ? [installed] : [])],
   });
   return { connection, server };
 }
@@ -950,19 +952,28 @@ systemctl is-active --quiet ssh.service && systemctl reload ssh.service || true`
  * Reset first so the rules are exactly these rather than these plus whatever
  * an earlier port list left. Reset leaves the firewall off until `enable`, so
  * the SSH session this runs over is never cut.
+ *
+ * A cluster node needs two more things, and `cluster` says what they are. Its
+ * pods reach the node from the pod and service ranges, so those are trusted
+ * like the tailnet; and with Cilium's legacy host routing every packet to or
+ * from a pod crosses the kernel's forward path, so forwarding stays open, as
+ * it is on every node with no host firewall at all. Nothing reaches a pod
+ * address from outside: the pod range is routed only over the tailnet.
  */
 export function createHostFirewall(
   name: string,
   connection: SshConnection,
   server: pulumi.CustomResource,
-  ports: { tcp: number[]; udp: number[] },
+  open: { tcp: number[]; udp: number[]; cluster?: { trusted: string[] } },
 ) {
   const allow = [
     "22/tcp",
-    ...ports.tcp.map((p) => `${p}/tcp`),
-    ...ports.udp.map((p) => `${p}/udp`),
+    ...open.tcp.map((p) => `${p}/tcp`),
+    ...open.udp.map((p) => `${p}/udp`),
     "41641/udp",
   ];
+  const trusted = open.cluster?.trusted ?? [];
+  const routed = open.cluster ? "allow" : "deny";
   return new command.remote.Command(
     `${name}-host-firewall`,
     {
@@ -972,11 +983,19 @@ command -v ufw >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y u
 ufw --force reset >/dev/null
 ufw default deny incoming
 ufw default allow outgoing
+ufw default ${routed} routed
 ${allow.map((a) => `ufw allow ${a}`).join("\n")}
 ufw allow in on tailscale0
+${trusted.map((cidr) => `ufw allow from ${cidr}`).join("\n")}
 ufw --force enable
 ufw status | grep -q '^Status: active'`,
-      triggers: serverTriggers(server, ...allow, "host-firewall-v1"),
+      triggers: serverTriggers(
+        server,
+        ...allow,
+        ...trusted,
+        routed,
+        "host-firewall-v2",
+      ),
     },
     { dependsOn: [server] },
   );

@@ -7,6 +7,7 @@ import type { HysteriaConfSchema } from "./hysteria.schemas.ts";
 import type { VpnUser } from "./users.ts";
 import { sha256hex } from "@jaritanet/k8s";
 import { VERSIONS } from "./versions.ts";
+import { entryScheduling, type EntryPlacement } from "./placement.ts";
 
 /**
  * Hysteria2 (QUIC/UDP), in the cluster on the node it fronts.
@@ -49,7 +50,7 @@ export function createHysteria(
   namespace: pulumi.Input<string>,
   hysteria: z.infer<typeof HysteriaConfSchema>,
   users: VpnUser[],
-  entryLabel: string,
+  entry: EntryPlacement,
   // Changing this reissues every credential here; see credentialRotation.
   rotation: string,
   dependsOn: pulumi.Resource[] = [],
@@ -162,7 +163,7 @@ ${userpassBlock}
             automountServiceAccountToken: false,
             // Entries are chosen per node, not per cluster: `lady` is a node
             // and must not answer :443 by virtue of being one.
-            nodeSelector: { [entryLabel]: "true" },
+            ...entryScheduling(entry),
             containers: ports.map((port) => ({
               name: `${app}-${port}`,
               image: VERSIONS.hysteria,

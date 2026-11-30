@@ -20,6 +20,7 @@ import {
   BlueskyConfSchema,
   CloudflareConfSchema,
   EdgeConfSchema,
+  EntryNodeConfSchema,
   ExitConfSchema,
   FastmailConfSchema,
   GatewayConfSchema,
@@ -45,6 +46,21 @@ export const MANAGED_BY = "jaritanet";
  * the VPN goes dark with nothing anywhere reporting a fault.
  */
 export const VPN_ENTRY_LABEL = "jaritanet.radiosilence.dev/vpn-entry";
+
+/**
+ * The node label key marking a machine as an exit; its value is the exit's
+ * name, so one key serves every exit (see ExitConfSchema).
+ */
+const VPN_EXIT_LABEL = "jaritanet.radiosilence.dev/vpn-exit";
+
+/**
+ * The taint reserving a node for the VPN. An entry node exists to be an entry,
+ * and an untainted 2 GB box with nothing requested on it is exactly where the
+ * scheduler puts an unconstrained pod (nodes.ts tells how Hydra ended up on
+ * the home box). The transports, exits and the cluster's own DaemonSets
+ * tolerate it; nothing else does.
+ */
+export const VPN_RESERVED_TAINT = "jaritanet.radiosilence.dev/vpn-only";
 
 /**
  * Break-glass admin key, installed on the gateway and every edge over SSH
@@ -111,6 +127,7 @@ export const gateway = GatewayConfSchema.parse({
   // client profile had to change. CAX (ARM) was the plan until it turned out to
   // be unavailable in every location.
   name: "sympathy",
+  country: "DE",
   location: "nbg1",
   serverType: "cx33",
   // The cluster lives here: one `pulumi up` creates the box, installs k3s,
@@ -169,26 +186,38 @@ export const gateway = GatewayConfSchema.parse({
   tailnet: { hostname: "sympathy" },
 });
 
+/** Pure VPN boxes in other locations, outside the cluster. None at present. */
+export const edges: z.infer<typeof EdgeConfSchema>[] = [];
+
 /**
- * Pure VPN boxes in other locations.
+ * VPN entries on other providers' boxes, joined to the cluster.
  *
  * kratt is a V.PS (xTom) VPS in Tallinn on xTom's own network (AS3214), so an
  * entry survives a block or throttle of Hetzner's ranges as a whole. Estonia
  * is among the highest-scoring countries in Freedom on the Net.
  */
-export const edges: z.infer<typeof EdgeConfSchema>[] = [
-  EdgeConfSchema.parse({ name: "kratt", host: "185.194.53.190" }),
-];
+export const entryNodes = z.array(EntryNodeConfSchema).parse([
+  {
+    name: "kratt",
+    host: "185.194.53.190",
+    country: "EE",
+    installed: "2026-11-30",
+  },
+]);
 
 /**
  * Egress exit nodes — ss-rust on the machine whose IP you want to leave from,
- * selectable in the client as `exit-<name>`. lady is the only one worth having:
- * her address is a consumer ISP's, which no Hetzner range can be.
+ * selectable in the client as `exit-<name>`. Every machine is one, so any entry
+ * can leave by any of them: lady for a consumer ISP's address, which no
+ * datacentre range can be, and each entry node for its own, so that entering
+ * by one and leaving by another is a choice in the picker.
  *
- * `server` is her tailnet address — how an entry reaches a box behind NAT with
- * no forwarded port. Pinned rather than stable: a re-registration moves it and
- * the exit then dials nobody with everything still reporting healthy, so it is
- * re-read from `kubectl get node lady -o wide` when that happens.
+ * `server` is the machine's tailnet address — how an entry reaches a box
+ * behind NAT with no forwarded port, and the only address an exit listens on
+ * that the firewalls let through. Pinned rather than stable: a re-registration
+ * moves it and the exit then dials nobody with everything still reporting
+ * healthy, so it is re-read from `kubectl get node <name> -o wide` when that
+ * happens.
  *
  * `node` is the machine this program marks with `nodeLabel`, over the API
  * rather than SSH. Marking it is the whole deployment: the DaemonSet controller
@@ -198,9 +227,24 @@ export const edges: z.infer<typeof EdgeConfSchema>[] = [
 export const exits = z.array(ExitConfSchema).parse([
   {
     name: "lady",
+    country: "GB",
     node: "lady",
-    nodeLabel: "jaritanet.radiosilence.dev/vpn-exit",
+    nodeLabel: VPN_EXIT_LABEL,
     server: "100.74.66.121",
+  },
+  {
+    name: "sympathy",
+    country: "DE",
+    node: "sympathy",
+    nodeLabel: VPN_EXIT_LABEL,
+    server: "100.78.67.16",
+  },
+  {
+    name: "kratt",
+    country: "EE",
+    node: "kratt",
+    nodeLabel: VPN_EXIT_LABEL,
+    server: "100.124.216.79",
   },
 ]);
 

@@ -106,25 +106,44 @@ The VPN topology is three bindings in `packages/infra/src/stack.ts`.
 `:443/tcp`), Hysteria2 (`:443/udp`), and the tailnet relay. This is
 what clients connect *through*; `entry-select` picks the protocol.
 
+**`entryNodes`** — further entries on boxes at other providers, joined to the
+cluster as k3s agents over SSH. Their transports are the gateway's DaemonSets,
+each node presenting its own REALITY identity with the shared credentials, so
+an entry survives a block of Hetzner's ranges; see
+[`docs/architecture.md`](docs/architecture.md), "Entry nodes".
+
+```ts
+export const entryNodes = z.array(EntryNodeConfSchema).parse([
+  {
+    name: "kratt",
+    host: "185.194.53.190",
+    country: "EE",
+    installed: "2026-11-30",
+  },
+]);
+```
+
 **`exits`** — where your traffic *egresses* (`exit-select`). An exit is an
-ss-rust server on the machine whose IP it presents — a residential one,
-typically. Entries reach it over the tailnet, so it works on a box behind NAT
-with nothing forwarded.
+ss-rust server on the machine whose IP it presents. Every machine is one, so
+any entry can leave by any of them. Entries reach it over the tailnet, so it
+works on a box behind NAT with nothing forwarded.
 
 ```ts
 export const exits = z.array(ExitConfSchema).parse([
   {
     name: "lady",
+    country: "GB",
     node: "lady",
-    nodeLabel: "jaritanet.radiosilence.dev/vpn-exit",
+    nodeLabel: VPN_EXIT_LABEL,
     server: "100.74.66.121",
   },
 ]);
 ```
 
 - **`name`** is cosmetic — the picker tag (`exit-<name>`) and resource names.
+- **`country`** puts its flag beside the tag in the picker.
 - **`node`** is the machine to put the exit on, and **`nodeLabel`** is the mark
-  it gets. Marking it is the whole deployment: the DaemonSet controller watches
+  it gets, valued with the exit's name. Marking it is the whole deployment: the DaemonSet controller watches
   Nodes, so the exit appears there in about a second and goes when the label
   goes. Applied over the Kubernetes API rather than SSH — a cloud-init-seeded box
   has no connection here but is a cluster member, which is the same reach k3s
@@ -136,9 +155,9 @@ export const exits = z.array(ExitConfSchema).parse([
 - **`port`** (the host port on the exit node) is derived from the name; set it
   only to resolve a rare hash collision.
 
-**`edges`** — optional *additional* entry gateways (hy2 + REALITY), appearing in
-`entry-select`. Not needed with a single gateway; see
-[`docs/architecture.md`](docs/architecture.md).
+**`edges`** — optional standalone entry boxes (hy2 + REALITY as systemd units),
+outside the cluster, appearing in `entry-select`. An entry node does the same
+job as a member of the cluster; see [`docs/architecture.md`](docs/architecture.md).
 
 ## Package Structure
 
@@ -150,15 +169,15 @@ imports `infra`, and the only sideways imports are `@jaritanet/k8s` and
 
 **`@jaritanet/hetzner`** — the machine
 
-- **`k3s.ts`** — installs k3s over SSH, and reads the kubeconfig back as a separate command keyed on the server rather than on the installer, so editing the install command does not churn the credentials the Kubernetes provider is built from; sets the kubelet's image garbage collection, so old releases' images do not fill the disk
+- **`k3s.ts`** — installs the k3s server over SSH, joins entry nodes as agents, and reads the kubeconfig back as a separate command keyed on the server rather than on the installer, so editing the install command does not churn the credentials the Kubernetes provider is built from; sets the kubelet's image garbage collection, so old releases' images do not fill the disk
 - **`cilium.ts`** — the CNI, with `kubeProxyReplacement` (which is what makes `hostPort` work at all)
-- **`vps.ts`** — firewall rules, the sysctls the transports need (BBR, UDP buffers), automatic patching and the journal cap
+- **`vps.ts`** — firewall rules (hcloud, and ufw on boxes from other providers), the sysctls the transports need (BBR, UDP buffers), automatic patching and the journal cap
 - **`upgrades.ts`** — system-upgrade-controller Plans that carry `k3s.version` to nodes Pulumi cannot reach
 - **`tailnet-rule.ts`** — the DaemonSet that keeps Cilium's identity marks from tripping tailscaled's bypass routing
 
-**`@jaritanet/vpn`** — the transports. DaemonSets on the entry-labelled node, `hostNetwork`
+**`@jaritanet/vpn`** — the transports. DaemonSets on the entry-labelled nodes, `hostNetwork`
 
-- **`xray.ts`** — VLESS-Vision-REALITY on tcp/443, relaying non-clients to Traefik
+- **`xray.ts`** — VLESS-Vision-REALITY on tcp/443, one config per entry node: the gateway relays non-clients to Traefik, entry nodes to an external site
 - **`hysteria.ts`** — Hysteria2 on udp/443 plus alt ports, one container each
 - **`unbound.ts`** — the client-facing resolver on `127.0.0.1:53`, DoT upstream
 - **`exit.ts`** — selectable egress exit node (ss-rust)

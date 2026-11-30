@@ -371,7 +371,7 @@ lacks, and a sing-box core rejects a profile containing it, so the profile
 every device fetches never carries it. Instead each user gets a second profile,
 `buildProfile(..., "sbr")`, at its own path, announced in the same Telegram
 message as `<name>.sbr`. It holds every leaf of the ordinary profile plus
-`xhttp-primary`, last in the urltest because it is the slowest path. Its server
+`xhttp-sympathy`, last in the urltest because it is the slowest path. Its server
 is the CDN hostname, resolved by the network's own resolver (`local`), since
 every other resolver in the profile needs the tunnel. `check:profiles` and
 `singbox.schema.test.ts` test only the sing-box profile.
@@ -654,16 +654,23 @@ openings in place of the hcloud one, password login turned off, and keeps its
 own kernel rather than the mainline one. It is not attached to Ubuntu Pro,
 which Debian lacks and which would spend a seat on a box the stack does not own.
 
+A box at another provider can also join the cluster as an entry node, which is
+usually the better choice; see "Entry nodes" below. An edge stays outside the
+cluster, so it cannot host an exit and reports to no metrics.
+
 On the next deploy each edge is set up, gets a `<name>.<zone>` A record
-(default zone `radiosilence.dev`), and joins the tailnet as `jaritanet-<name>`. Every node — primary + edges — feeds Pulumi's
+(default zone `radiosilence.dev`), and joins the tailnet as `jaritanet-<name>`.
+Every node (the gateway, the entry nodes and the edges) feeds Pulumi's
 `buildProfile`, which renders a per-user profile with a **location picker**;
 Pulumi writes each to the file server (change-detected by content hash) and
 pushes every user's URL to Telegram. So: edit config, push, get a working URL.
 
 With multiple gateways, `entry-select` becomes nested: it chooses `auto-all`
 (fastest node anywhere) or a per-host group. Each host is its own selector
-(`helsinki`, `primary`, …) holding that node's `auto-<name>` and every leaf
-under it, so you pick a location and can drill in to force one exact path.
+(`sympathy 🇩🇪`, `kratt 🇪🇪`, …) holding that node's `auto-<name>` and every
+leaf under it, so you pick a location and can drill in to force one exact path.
+The flag comes from the node's `country`; only the groups a human picks between
+carry one, and leaf tags stay plain.
 
 A leaf is named for the thing a hostile network blocks individually, which
 differs by transport: hy2 varies by **port** (`hy2-<node>-443`, `-3478`,
@@ -673,10 +680,10 @@ the name it claims is the whole disguise. Tags carry the node prefix because
 they must be globally unique; the grouping is what you navigate. (`exit-select`
 — the egress axis — is separate; see below.)
 
-**Why edges can use an external REALITY decoy** (unlike the primary): an edge
+**Why edges can use an external REALITY decoy** (unlike the gateway): an edge
 fronts no site of its own, so there's no own-domain to break by forwarding
 probe traffic away. `edge.reality` defaults to `www.microsoft.com` — a real,
-universally-reachable TLS site — and is overridable per edge. The primary must
+universally-reachable TLS site — and is overridable per edge. The gateway must
 keep `dest` pointed at its own backend to serve real visitors on the same
 `:443`, so its default SNI is a name that backend really serves, and only its
 fallback SNIs borrow untouchable names; see Hardening notes.
@@ -684,6 +691,85 @@ fallback SNIs borrow untouchable names; see Hardening notes.
 Every edge is also a tailnet member, so any of them relays `100.x` into the
 mesh — the same censorship-resistant tailnet path works whichever location you
 pick.
+
+## Entry nodes (other providers, in the cluster)
+
+An entry node is a VPN entry on a box at another provider that joins the
+cluster as a k3s agent. `entryNodes` in `packages/infra/src/stack.ts` declares
+them:
+
+```ts
+export const entryNodes = z.array(EntryNodeConfSchema).parse([
+  {
+    name: "kratt",
+    host: "185.194.53.190",
+    country: "EE",
+    installed: "2026-11-30",
+  },
+]);
+```
+
+It exists for the reason an edge on another provider does: every other entry is
+a Hetzner address, and censors block or throttle Hetzner's ranges as a whole.
+Unlike an edge it is a node, so its transports are the cluster's own
+DaemonSets, it can host an exit, its metrics reach Grafana, and the k3s upgrade
+Plans reach it like any other agent.
+
+The deploy reaches the box as root with the gateway's SSH key
+(`gateway-ssh-key` in Pulumi state), which has to be in its `authorized_keys`
+first, usually pasted into the provider's order form. Ubuntu or Debian. Over
+SSH it:
+
+- checks the distribution and installs what the vendor installers need;
+- turns password login off, and puts up a ufw host firewall in place of a cloud
+  one: 22, 443/tcp, the Hysteria2 UDP ports and tailscaled's 41641/udp from
+  anywhere; the tailnet interface and the pod and service ranges in full; and
+  forwarding left open, because Cilium's legacy host routing sends every pod
+  packet through the kernel's forward path;
+- applies the gateway's network tuning, MPTCP off, the journal cap and automatic
+  patching with reboots, without Ubuntu Pro;
+- stops any systemd Xray or Hysteria2 left by an earlier life as an edge, which
+  would hold the ports the DaemonSets need;
+- runs tailscaled under the gateway's tag, which is the tag whose podCIDR routes
+  the policy approves, with `--accept-dns=false` so the box's own lookups do not
+  go through MagicDNS;
+- joins the k3s agent at the server's version, with the tailnet address as
+  `node-ip`, `node-name` set (a provider names the box), 1.1.1.1 as the
+  `resolv-conf` for `Default`-DNS pods, the token read off the server over the
+  gateway's connection, and a node password held in Pulumi state.
+
+Then, over the Kubernetes API, it labels the node as an entry, and the Xray,
+Hysteria2 and unbound DaemonSets land on it. An `exits` entry naming the node
+puts ss-rust there too.
+
+**Reserved by a taint.** `jaritanet.radiosilence.dev/vpn-only=true:NoSchedule`
+keeps every workload off the box except the ones that tolerate it: the VPN
+DaemonSets, Cilium, the tailnet DaemonSets, node-exporter, vmagent and the k3s
+agent upgrade Plan. An untainted node with nothing requested on it is where the
+scheduler puts the next unconstrained pod.
+
+**One Xray, a config per node.** The Xray DaemonSet renders `<node>.json` for
+each entry node into one Secret, and each pod reads the file named after the
+node it runs on. The credentials (keypair, shortId, user UUIDs) are shared by
+every entry, as Hysteria2's are; what differs is the identity. The gateway's
+`dest` is its own Traefik and its first name koan.rocks; an entry node's `dest`
+is an external site, `www.microsoft.com:443` by default, looked up through
+1.1.1.1 on every handshake. Only names `dest` serves with its own certificate
+pass an active probe; the others are borrowed on the gateway's terms. The CDN
+entry stays on the gateway: its Service has `internalTrafficPolicy: Local`,
+since Traefik runs only there.
+
+**Rebuilding.** Reinstall the box at the provider, put the gateway's key back
+and change `installed`. The deploy cannot see a reinstall at the same address,
+so that date is what makes every step run again, and the Pulumi-held node
+password is what lets the agent rejoin as the same node: k3s refuses a node
+name presented with a different password. The tailnet address changes, so the
+node's `exits` entry needs its new `server`. A Debian release upgrade is done
+this way, not in place.
+
+**When the gateway is down**, the pods already on an entry node keep serving;
+the kubelet runs them without the API server. What stops is change: nothing new
+is scheduled and no config reaches the node until the control plane is back.
 
 ## Egress exit nodes (selectable egress location)
 
@@ -708,13 +794,18 @@ you rely on breaks only through the exit, suspect this first.
 
 An exit is an **ss-rust** server, as a `hostNetwork` DaemonSet
 (`packages/vpn/src/exit.ts`) pinned to the machine whose address it presents.
-Add one via the `exits` config list:
+Add one via the `exits` list in `packages/infra/src/stack.ts`:
 
-```yaml
-jaritanet:exits:
-  - name: lady
-    nodeLabel: jaritanet.radiosilence.dev/vpn-exit
-    server: 100.74.66.121
+```ts
+export const exits = z.array(ExitConfSchema).parse([
+  {
+    name: "lady",
+    country: "GB",
+    node: "lady",
+    nodeLabel: VPN_EXIT_LABEL,
+    server: "100.74.66.121",
+  },
+]);
 ```
 
 ```mermaid
@@ -745,20 +836,17 @@ gates tailscale on `tailnet.authKey`, and an entry without a tailnet reaches no
 exit at all while the profile goes on offering every pair — so an `exits` list
 with no `authKey` fails the preview instead.
 
-**Composable across entries, but an edge cannot host an exit.** Adding a
-Helsinki edge tomorrow needs no change here and none to the exit: it joins
-`entry-select`, it is a tailnet member, and it reaches every exit. Hosting one is
-a different question. An exit is a `hostNetwork` DaemonSet, so it lands only on a
-**cluster node**, and edges are standalone Hetzner boxes with systemd transports
-that never join — `createEdge` does not call `createK3s`. The two sets are
-disjoint today, in both directions: an edge cannot host an exit, and a NATed home
-node can never be an entry, which is fundamental rather than a gap. Giving an
-edge an egress identity as well as an entry one needs either joining edges to the
-cluster or an `-systemd` exit variant beside the transports that already have
-one.
+**Every machine is an exit, and any entry composes with any exit.** An exit is
+a `hostNetwork` DaemonSet, so it runs on cluster nodes: the gateway, the entry
+nodes and lady are each listed, so entering by one and leaving by another is a
+choice in the picker. Edges are standalone boxes with systemd transports that
+never join, so they cannot host one; and a NATed home node can never be an
+entry, which is fundamental rather than a gap. On a node reserved by the
+`vpn-only` taint the exit tolerates it.
 
 **The label is the deployment.** `nodeLabel` decides which machine egresses, and
-the DaemonSet controller watches Nodes — so marking one schedules the exit onto
+its value is the exit's name, so one key serves every exit while each DaemonSet
+selects only its own machine. The DaemonSet controller watches Nodes — so marking one schedules the exit onto
 it and unmarking it tears the pod down, with no `pulumi up` in between. Measured
 on this cluster: `desiredNumberScheduled` went 0 → 1 **1.09s** after the label
 landed, and 1 → 0 **0.36s** after it was removed.
