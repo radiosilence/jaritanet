@@ -169,8 +169,16 @@ export const gateway = GatewayConfSchema.parse({
   tailnet: { hostname: "sympathy" },
 });
 
-/** Pure VPN boxes in other locations. None at present. */
-export const edges: z.infer<typeof EdgeConfSchema>[] = [];
+/**
+ * Pure VPN boxes in other locations.
+ *
+ * kratt is a V.PS (xTom) VPS in Tallinn on xTom's own network (AS3214), so an
+ * entry survives a block or throttle of Hetzner's ranges as a whole. Estonia
+ * is among the highest-scoring countries in Freedom on the Net.
+ */
+export const edges: z.infer<typeof EdgeConfSchema>[] = [
+  EdgeConfSchema.parse({ name: "kratt", host: "185.194.53.190" }),
+];
 
 /**
  * Egress exit nodes — ss-rust on the machine whose IP you want to leave from,
