@@ -831,8 +831,8 @@ journalctl --vacuum-size=1G >/dev/null`,
 }
 
 /**
- * A box provisioned outside this stack, at another provider, reached as root
- * with a key Pulumi already holds. The key has to be in root's
+ * An Ubuntu or Debian box provisioned outside this stack, at another provider,
+ * reached as root with a key Pulumi already holds. The key has to be in root's
  * `authorized_keys` before the first deploy, which is the one manual step.
  *
  * Nothing is created at the provider, so this command stands in for the
@@ -854,7 +854,19 @@ export function createExistingBox(
     connection,
     create: `${remotePreamble}
 . /etc/os-release
-test "$ID" = ubuntu || { echo "expected Ubuntu, found $ID" >&2; exit 1; }`,
+case "$ID" in
+  ubuntu|debian) ;;
+  *) echo "expected Ubuntu or Debian, found $ID" >&2; exit 1 ;;
+esac
+# Minimal images can lack what the vendor installers and patching rely on.
+export DEBIAN_FRONTEND=noninteractive
+for pkg in curl ca-certificates unattended-upgrades; do
+  dpkg -s "$pkg" >/dev/null 2>&1 || missing="\${missing:-} $pkg"
+done
+if [ -n "\${missing:-}" ]; then
+  apt-get update -qq
+  apt-get install -y -qq $missing
+fi`,
     triggers: [host],
   });
   return { connection, server };
