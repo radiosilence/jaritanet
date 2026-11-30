@@ -38,5 +38,6 @@ export const HysteriaConfSchema = z
   })
   .refine(({ altPorts, hop, port }) => {
     if (!hop) return true;
-    return [port, ...altPorts].every((p) => p < hop.from || p > hop.to);
-  }, "hop must not contain port or altPorts: each fixed port is its own process");
+    // tailscaled's direct-connection port arrives on the public interface too.
+    return [port, ...altPorts, 41641].every((p) => p < hop.from || p > hop.to);
+  }, "hop must not contain port, altPorts or tailscaled's 41641");
