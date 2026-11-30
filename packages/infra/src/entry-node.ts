@@ -9,6 +9,7 @@ import {
   createKeyOnlySsh,
   createNetworkHardening,
   createNetworkTuning,
+  createUdpPortHop,
   POD_CIDR,
   SERVICE_CIDR,
   type K3sConfSchema,
@@ -56,7 +57,7 @@ export function createEntryNode(
     adminSshKey: string | undefined;
     authKey: pulumi.Output<string>;
     gatewaySshKey: tls.PrivateKey;
-    hysteriaPorts: number[];
+    hysteria: { ports: number[]; hop?: { from: number; to: number } };
     join: { token: pulumi.Input<string>; url: pulumi.Input<string> };
     k3s: z.infer<typeof K3sConfSchema>;
     reservedTaint: string;
@@ -77,8 +78,8 @@ export function createEntryNode(
   );
   createKeyOnlySsh(name, connection, server);
   const firewall = createHostFirewall(name, connection, server, {
-    tcp: [443],
-    udp: opts.hysteriaPorts,
+    tcp: [443, ...node.reality.altPorts],
+    udp: opts.hysteria.ports,
     cluster: { trusted: [POD_CIDR, SERVICE_CIDR] },
   });
 
@@ -87,6 +88,13 @@ export function createEntryNode(
   // Ubuntu's kernel only; it skips itself where the sysctl does not exist.
   createAppArmorStackingWorkaround(name, connection, server);
   createJournalLimit(name, connection, server);
+  // The firewall needs no opening for the range: it sees the redirected port.
+  if (opts.hysteria.hop) {
+    createUdpPortHop(name, connection, server, {
+      ...opts.hysteria.hop,
+      port: opts.hysteria.ports[0],
+    });
+  }
   // No Ubuntu Pro: the box may be Debian, and a seat is not worth spending on
   // a machine this stack does not own.
   createAutomaticPatching(name, connection, server);

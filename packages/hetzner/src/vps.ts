@@ -1005,3 +1005,67 @@ ufw status | grep -q '^Status: active'`,
     { dependsOn: [server] },
   );
 }
+
+/**
+ * Redirects a UDP port range to one port on the host, for Hysteria2's port
+ * hopping: the client moves its QUIC connection across the range and the
+ * server, listening on `to` alone, sees every hop arrive there. The redirect
+ * Hysteria's documentation gives, as an nftables table of its own.
+ *
+ * Its own table and its own unit, so nothing else that writes rules can take
+ * it away and it comes back at boot: not /etc/nftables.conf, whose service
+ * flushes the whole ruleset (tailscaled's, Cilium's and ufw's with it) when it
+ * starts. The table is replaced on every load, so a changed range leaves no
+ * old rule behind. Only packets arriving from outside are redirected: the
+ * tailnet interface keeps every port in the range, which tailscaled binds
+ * there. A redirect is decided on a flow's first packet, so replies to the
+ * box's own outgoing traffic on a port in the range are untouched, and the
+ * firewall sees the redirected port, which it already admits.
+ */
+export function createUdpPortHop(
+  name: string,
+  connection: SshConnection,
+  server: pulumi.CustomResource,
+  hop: { from: number; to: number; port: number },
+) {
+  const rules = `table ip jaritanet_hop
+delete table ip jaritanet_hop
+table ip jaritanet_hop {
+  chain prerouting {
+    type nat hook prerouting priority dstnat; policy accept;
+    iifname != { "lo", "tailscale0" } udp dport ${hop.from}-${hop.to} redirect to :${hop.port}
+  }
+}`;
+  return new command.remote.Command(
+    `${name}-udp-port-hop`,
+    {
+      connection,
+      create: `${remotePreamble}
+command -v nft >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nftables
+mkdir -p /etc/jaritanet
+cat > /etc/jaritanet/udp-port-hop.nft << 'EOF'
+${rules}
+EOF
+cat > /etc/systemd/system/jaritanet-udp-port-hop.service << 'EOF'
+[Unit]
+Description=Hysteria2 port hopping redirect
+After=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/jaritanet/udp-port-hop.nft
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable jaritanet-udp-port-hop.service
+systemctl restart jaritanet-udp-port-hop.service
+nft list chain ip jaritanet_hop prerouting | grep -q "redirect to :${hop.port}"`,
+      triggers: serverTriggers(server, rules, "udp-port-hop-v1"),
+    },
+    { dependsOn: [server] },
+  );
+}

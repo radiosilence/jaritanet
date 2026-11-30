@@ -180,9 +180,10 @@ export function createXray(
             {
               log: { loglevel: "warning" },
               inbounds: [
-                {
+                // The same inbound on each of its ports.
+                ...[443, ...xray.altPorts].map((port) => ({
                   listen: "0.0.0.0",
-                  port: 443,
+                  port,
                   protocol: "vless",
                   settings: {
                     clients: users.map((u, i) => ({
@@ -218,7 +219,7 @@ export function createXray(
                     destOverride: ["http", "tls", "quic"],
                     routeOnly: true,
                   },
-                },
+                })),
                 // Reached only through Traefik, which terminates the CDN's TLS
                 // and forwards the secret path here in the clear. All interfaces
                 // because Traefik is a pod and dials the node's address, not its

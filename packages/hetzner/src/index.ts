@@ -16,6 +16,7 @@ export {
   createMainlineKernel,
   createNetworkHardening,
   createNetworkTuning,
+  createUdpPortHop,
   inboundRule,
   type KernelTrial,
   type SshConnection,

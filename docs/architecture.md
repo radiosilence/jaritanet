@@ -437,8 +437,8 @@ like a VPN.
 
 | Transport | Wire | DPI stance | Role |
 |---|---|---|---|
-| **Hysteria2** | QUIC over UDP/443, /3478 and /4500 + Salamander obfs | Defeats protocol fingerprinting; still high-entropy UDP, so vulnerable to "unclassified UDP" heuristics and UDP-hostile networks | Daily driver — fast, loss-tolerant |
-| **VLESS-Vision-REALITY** | TCP/443, mimics a real TLS 1.3 session | Strong — passes as genuine HTTPS, survives active probing | Fallback for UDP-blocked / censored networks |
+| **Hysteria2** | QUIC over UDP/443, /3478 and /4500, and hopping across UDP/50000–59999, + Salamander obfs | Defeats protocol fingerprinting; still high-entropy UDP, so vulnerable to "unclassified UDP" heuristics and UDP-hostile networks | Daily driver — fast, loss-tolerant |
+| **VLESS-Vision-REALITY** | TCP/443, /2083 and /2096, mimics a real TLS 1.3 session | Strong — passes as genuine HTTPS, survives active probing | Fallback for UDP-blocked / censored networks |
 
 **Why hy2 listens on two ports.** No single UDP port survives every network,
 and the two failure modes are mirror images. Any FortiGate doing TLS inspection
@@ -456,9 +456,27 @@ exactly: `3478` dies first and `443` lives. Serving all three and letting the
 client's urltest find the survivor beats betting on any one of them. Keep the
 list short — each port is another probe on every switch and another row in the
 picker. Each port is its own hysteria process — a container on the gateway, a
-`hysteria-server@` instance on an edge — not a DNAT port-hop: no nat table to
-persist across reboots, and each port fails independently. Alt ports are
-`gateway.hysteria.altPorts` (same key on an edge).
+`hysteria-server@` instance on an edge — so each port fails independently.
+Alt ports are `gateway.hysteria.altPorts` (same key on an edge).
+
+**Port hopping, beside the fixed ports.** `gateway.hysteria.hop` is a UDP range
+(50000–59999) that each entry node redirects to the 443 process with an
+nftables table of its own (`createUdpPortHop`), loaded by a unit at boot so no
+other rule writer can flush it. The client's `hy2-<node>-hop` leaf moves its one
+QUIC connection to a random port in the range every 30 s; QUIC's connection
+migration carries every stream across, so nothing inside notices. A block or
+residual block keyed on one destination port (the GFW's QUIC one is) loses the
+flow instead of killing it. The range is clear of the exits' 20000–29999 and of
+tailscaled's 41641, and the tailnet interface is exempt, since tailscaled binds
+ports in the range there. Only the gateway's cloud firewall needs it opened; a
+host firewall sees the redirected port.
+
+**REALITY on more than 443.** `xray.altPorts` (2083 and 2096, Cloudflare's
+alternative HTTPS ports) are the same inbound on further TCP ports, for a block
+aimed at TCP/443 alone: the GFW reset every TCP/443 flow for 74 minutes on
+2025-08-20, and Russia's REALITY policing has been per port. The profile offers
+the first server name on each, as `reality-<node>-<name>-<port>`, so the picker
+grows by a port, not by every name times every port.
 
 **Why REALITY is slow on lossy links:** it's TCP, and tunnelled app traffic is
 mostly TCP, so you stack TCP-in-TCP. Two retransmit + congestion loops fight
@@ -674,9 +692,10 @@ carry one, and leaf tags stay plain.
 
 A leaf is named for the thing a hostile network blocks individually, which
 differs by transport: hy2 varies by **port** (`hy2-<node>-443`, `-3478`,
-`-4500`) since its SNI is cosmetic and never reaches the wire, while REALITY
-varies by **SNI** (`reality-<node>-koan`, `-bing`, …) on TCP/443 alone, since
-the name it claims is the whole disguise. Tags carry the node prefix because
+`-4500`, and `-hop` across the range) since its SNI is cosmetic and never
+reaches the wire, while REALITY varies by **SNI** (`reality-<node>-koan`,
+`-bing`, …) on TCP/443, since the name it claims is the whole disguise, plus
+the first name on each further port (`reality-<node>-koan-2083`). Tags carry the node prefix because
 they must be globally unique; the grouping is what you navigate. (`exit-select`
 — the egress axis — is separate; see below.)
 

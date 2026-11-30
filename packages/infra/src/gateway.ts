@@ -7,6 +7,7 @@ import {
   createMainlineKernel,
   createNetworkHardening,
   createNetworkTuning,
+  createUdpPortHop,
   inboundRule,
 } from "@jaritanet/hetzner";
 import { TEXTFILE_DIR } from "@jaritanet/metrics";
@@ -86,8 +87,21 @@ export function createGateway(
             ...gateway.hysteria.altPorts.map((port) =>
               inboundRule(`Hysteria2 QUIC (alt ${port})`, port, "udp"),
             ),
+            // The hop range, as the redirect below receives it.
+            ...(gateway.hysteria.hop
+              ? [
+                  inboundRule(
+                    "Hysteria2 QUIC (port hopping)",
+                    `${gateway.hysteria.hop.from}-${gateway.hysteria.hop.to}`,
+                    "udp",
+                  ),
+                ]
+              : []),
           ]
         : []),
+      ...(gateway.xray?.altPorts ?? []).map((port) =>
+        inboundRule(`REALITY (alt ${port})`, port),
+      ),
     ],
   });
 
@@ -128,6 +142,12 @@ export function createGateway(
   createNetworkHardening("gateway", connection, server);
   createAppArmorStackingWorkaround("gateway", connection, server);
   createJournalLimit("gateway", connection, server);
+  if (gateway.hysteria?.hop) {
+    createUdpPortHop("gateway", connection, server, {
+      ...gateway.hysteria.hop,
+      port: gateway.hysteria.port,
+    });
+  }
 
   createAutomaticPatching(
     "gateway",

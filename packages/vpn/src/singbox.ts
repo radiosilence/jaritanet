@@ -20,12 +20,16 @@ export type SingboxNode = {
     altPorts: number[];
     /** The server's self-signed cert, PEM: the only one its outbounds accept. */
     certificate: pulumi.Input<string>;
+    /** The port range redirected to `port`, for a port-hopping leaf. */
+    hop?: { from: number; to: number };
     obfsPassword: pulumi.Input<string>;
     passwords: Record<string, pulumi.Input<string>>;
     port: number;
     sni: string;
   };
   reality: {
+    /** More ports the inbound listens on, offered for the first name. */
+    altPorts?: number[];
     publicKey: pulumi.Input<string>;
     serverNames: string[];
     shortId: pulumi.Input<string>;
@@ -43,12 +47,14 @@ export type ResolvedNode = {
   hysteria: {
     altPorts: number[];
     certificate: string;
+    hop?: { from: number; to: number };
     obfsPassword: string;
     passwords: Record<string, string>;
     port: number;
     sni: string;
   };
   reality: {
+    altPorts?: number[];
     publicKey: string;
     serverNames: string[];
     shortId: string;
@@ -121,21 +127,54 @@ const hy2 = (n: ResolvedNode, password: string, port: number) => ({
   },
 });
 const hy2Ports = (n: ResolvedNode) => [n.hysteria.port, ...n.hysteria.altPorts];
-const hy2Tags = (n: ResolvedNode) => hy2Ports(n).map((p) => hy2Tag(n, p));
+// Port hopping: one QUIC connection that moves to a new port in the range
+// every `hop_interval`, so a block keyed on one destination port loses the
+// flow rather than killing it. Beside the fixed ports, not instead of them:
+// 3478 and 4500 are there for networks that open only those.
+const hy2HopTag = (n: ResolvedNode) => `hy2-${n.name}-hop`;
+const hy2Hop = (
+  n: ResolvedNode,
+  password: string,
+  hop: NonNullable<ResolvedNode["hysteria"]["hop"]>,
+) => {
+  const { server_port: _, ...leaf } = hy2(n, password, n.hysteria.port);
+  return {
+    ...leaf,
+    tag: hy2HopTag(n),
+    server_ports: [`${hop.from}:${hop.to}`],
+    hop_interval: "30s",
+  };
+};
+const hy2Tags = (n: ResolvedNode) => [
+  ...hy2Ports(n).map((p) => hy2Tag(n, p)),
+  ...(n.hysteria.hop ? [hy2HopTag(n)] : []),
+];
 // One outbound per borrowed identity, all the same inbound: same UUID, key and
 // shortId, differing only in the name the ClientHello claims. Which identity
 // survives is a property of the network (see XrayConfSchema), so they all sit
 // in the urltest and the client settles on one that isn't being intercepted.
 // Tagged by identity for the same reason hy2 is tagged by port.
-const realityTag = (n: ResolvedNode, sni: string) =>
-  `reality-${n.name}-${sniLabel(sni)}`;
+const realityTag = (n: ResolvedNode, sni: string, port = 443) =>
+  port === 443
+    ? `reality-${n.name}-${sniLabel(sni)}`
+    : `reality-${n.name}-${sniLabel(sni)}-${port}`;
+// Every name on 443, and the first name on each further port: a block aimed
+// at TCP/443 leaves those, and the picker grows by a port, not by every name
+// times every port.
+const realityLeaves = (n: ResolvedNode) => [
+  ...n.reality.serverNames.map((sni) => ({ sni, port: 443 })),
+  ...(n.reality.altPorts ?? []).map((port) => ({
+    sni: n.reality.serverNames[0],
+    port,
+  })),
+];
 const realityTags = (n: ResolvedNode) =>
-  n.reality.serverNames.map((sni) => realityTag(n, sni));
-const reality = (n: ResolvedNode, uuid: string, sni: string) => ({
+  realityLeaves(n).map(({ sni, port }) => realityTag(n, sni, port));
+const reality = (n: ResolvedNode, uuid: string, sni: string, port = 443) => ({
   type: "vless",
-  tag: realityTag(n, sni),
+  tag: realityTag(n, sni, port),
   server: n.server,
-  server_port: 443,
+  server_port: port,
   uuid,
   flow: "xtls-rprx-vision",
   tls: {
@@ -268,8 +307,8 @@ export function buildProfile(
 
   const outbounds: Record<string, unknown>[] = [];
   for (const n of nodes) {
-    for (const sni of n.reality.serverNames) {
-      outbounds.push(reality(n, n.reality.uuids[user.name], sni));
+    for (const { sni, port } of realityLeaves(n)) {
+      outbounds.push(reality(n, n.reality.uuids[user.name], sni, port));
     }
     if (n.xhttp && xhttpNodes.includes(n)) {
       outbounds.push(xhttp(n.xhttp, n, n.reality.uuids[user.name]));
@@ -280,6 +319,7 @@ export function buildProfile(
       // user up. Sending the bare password fails auth for every admin.
       const pw = `${user.name}:${n.hysteria.passwords[user.name]}`;
       for (const port of hy2Ports(n)) outbounds.push(hy2(n, pw, port));
+      if (n.hysteria.hop) outbounds.push(hy2Hop(n, pw, n.hysteria.hop));
     }
   }
   if (nodes.length === 1) {

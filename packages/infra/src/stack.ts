@@ -63,6 +63,13 @@ const VPN_EXIT_LABEL = "jaritanet.radiosilence.dev/vpn-exit";
 export const VPN_RESERVED_TAINT = "jaritanet.radiosilence.dev/vpn-only";
 
 /**
+ * The TCP ports every entry's REALITY listens on besides 443. Cloudflare's
+ * alternative HTTPS ports, so the traffic still looks like a site served on an
+ * HTTPS port someone chose.
+ */
+const REALITY_ALT_PORTS = [2083, 2096];
+
+/**
  * Break-glass admin key, installed on the gateway and every edge over SSH
  * rather than at creation, so rotating it never replaces a box. Not a secret:
  * it is the public half.
@@ -177,11 +184,12 @@ export const gateway = GatewayConfSchema.parse({
     // that zone already has Cloudflare verify the origin's certificate
     // (`createCdnCache`), which this entry requires.
     xhttp: { hostname: "upload.dither.win" },
+    altPorts: REALITY_ALT_PORTS,
   },
   // Hysteria2 (QUIC/UDP) on 443/udp — the fast, loss-tolerant daily driver.
   // Empty and present anyway: the key is what deploys it, and everything about
   // it defaults.
-  hysteria: {},
+  hysteria: { hop: { from: 50000, to: 59999 } },
   // Joins the VPS to the tailnet so clients can reach 100.x over the tunnel.
   tailnet: { hostname: "sympathy" },
 });
@@ -202,6 +210,15 @@ export const entryNodes = z.array(EntryNodeConfSchema).parse([
     host: "185.194.53.190",
     country: "EE",
     installed: "2026-11-30",
+    reality: {
+      altPorts: REALITY_ALT_PORTS,
+      serverNames: [
+        "www.microsoft.com",
+        "www.apple.com",
+        "www.bing.com",
+        "www.baidu.com",
+      ],
+    },
   },
 ]);
 
