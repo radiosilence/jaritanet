@@ -155,10 +155,11 @@ export const gateway = GatewayConfSchema.parse({
       "www.baidu.com",
     ],
     dest: "127.0.0.1:8443",
-    // XHTTP behind Cloudflare, for when this address is blocked outright.
-    // Enabled by `xhttp: { hostname: "<a new name in one of the zones>" }`,
-    // after the Cloudflare side is done; see docs/architecture.md,
-    // "CDN-fronted XHTTP".
+    // XHTTP behind Cloudflare, for when this address is blocked outright; see
+    // docs/architecture.md, "CDN-fronted XHTTP". Under dither.win because
+    // that zone already has Cloudflare verify the origin's certificate
+    // (`createCdnCache`), which this entry requires.
+    xhttp: { hostname: "upload.dither.win" },
   },
   // Hysteria2 (QUIC/UDP) on 443/udp — the fast, loss-tolerant daily driver.
   // Empty and present anyway: the key is what deploys it, and everything about
