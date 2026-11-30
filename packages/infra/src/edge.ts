@@ -67,7 +67,9 @@ export function createEdge(
     name,
     connection,
     server,
-    proToken ? pulumi.secret(proToken) : undefined,
+    // Ubuntu Pro only on boxes made here: another provider's may be Debian,
+    // and a seat is not worth spending on a box this stack does not own.
+    proToken && !edge.host ? pulumi.secret(proToken) : undefined,
   );
 
   if (adminSshKey) {

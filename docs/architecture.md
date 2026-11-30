@@ -643,7 +643,7 @@ export const edges = [
 ```
 
 An edge without `host` is a Hetzner VPS made by the deploy, behind an hcloud
-firewall. An edge with `host` is an Ubuntu box already running at another
+firewall. An edge with `host` is an Ubuntu or Debian box already running at another
 provider: one whose network is not Hetzner's, so an address range blocked or
 throttled as a whole (Russia's datacentre freeze lists Hetzner by name) does
 not take every entry with it. The deploy reaches it as root with the gateway's
@@ -651,7 +651,8 @@ SSH key, so that public key has to be in the box's `authorized_keys` first,
 usually pasted into the provider's order form; it is the gateway's
 `gateway-ssh-key` in Pulumi state. Such a box gets a ufw firewall with the same
 openings in place of the hcloud one, password login turned off, and keeps its
-own kernel rather than the mainline one.
+own kernel rather than the mainline one. It is not attached to Ubuntu Pro,
+which Debian lacks and which would spend a seat on a box the stack does not own.
 
 On the next deploy each edge is set up, gets a `<name>.<zone>` A record
 (default zone `radiosilence.dev`), and joins the tailnet as `jaritanet-<name>`. Every node — primary + edges — feeds Pulumi's
