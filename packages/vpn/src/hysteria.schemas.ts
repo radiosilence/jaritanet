@@ -21,6 +21,17 @@ import { Hostname, Port } from "@jaritanet/k8s";
  */
 export const HysteriaConfSchema = z.object({
   altPorts: z.array(Port).default([3478, 4500]),
+  /**
+   * A UDP port range redirected on each entry node to `port`, for port hopping:
+   * the client moves its one QUIC connection to a new port in the range every
+   * so often, so a block or throttle keyed on one destination port (the GFW's
+   * QUIC residual block is) loses the flow instead of killing it. The server is
+   * unchanged and still listens on `port` alone.
+   */
+  hop: z
+    .object({ from: Port, to: Port })
+    .refine((r) => r.from < r.to, "hop.from must be below hop.to")
+    .optional(),
   port: Port.default(443),
   sni: Hostname.default("www.bing.com"),
 });

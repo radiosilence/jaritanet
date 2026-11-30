@@ -47,4 +47,12 @@ export const XrayConfSchema = z.object({
       port: Port.default(10443),
     })
     .optional(),
+  /**
+   * More TCP ports the same REALITY inbound listens on, beside 443. A block
+   * aimed at TCP/443 alone (the GFW reset every TCP/443 flow for 74 minutes on
+   * 2025-08-20; Russia's REALITY policing is per port) leaves these. The client
+   * gets them for the first server name only, so the picker grows by a port,
+   * not by every name times every port.
+   */
+  altPorts: z.array(Port).default([]),
 });

@@ -135,9 +135,12 @@ export default async function () {
   // Each gets a <name>.<zone> A record; its transports, DNS cache and exit are
   // the cluster's DaemonSets, which the labels further down put on it once it
   // has joined.
-  const hysteriaPorts = gatewayConf.hysteria
-    ? [gatewayConf.hysteria.port, ...gatewayConf.hysteria.altPorts]
-    : [];
+  const entryHysteria = {
+    ports: gatewayConf.hysteria
+      ? [gatewayConf.hysteria.port, ...gatewayConf.hysteria.altPorts]
+      : [],
+    hop: gatewayConf.hysteria?.hop,
+  };
   const joined: Record<string, pulumi.Resource> = {};
   if (entryNodes.length) {
     // The node's address is its tailnet address, and the pod network rides the
@@ -156,7 +159,7 @@ export default async function () {
         adminSshKey: ADMIN_SSH_KEY,
         authKey: pulumi.secret(tailnet.authKey),
         gatewaySshKey: gw.sshKey,
-        hysteriaPorts,
+        hysteria: entryHysteria,
         join,
         k3s: gatewayConf.k3s,
         reservedTaint: VPN_RESERVED_TAINT,
@@ -429,14 +432,15 @@ export default async function () {
       gatewayConf.credentialRotation,
       transportDeps,
     );
-  const realityFor = (serverNames: string[]) =>
+  const realityFor = (conf: { altPorts: number[]; serverNames: string[] }) =>
     xray && {
+      altPorts: conf.altPorts,
       publicKey: xray.publicKey,
-      serverNames,
+      serverNames: conf.serverNames,
       shortId: xray.shortId,
       uuids: xray.uuids,
     };
-  const reality = xrayConf && realityFor(xrayConf.serverNames);
+  const reality = xrayConf && realityFor(xrayConf);
 
   // The CDN-fronted entry: a proxied record, so the name resolves to the CDN's
   // edge, and a route on the secret path to the XHTTP inbound. The CDN reaches
@@ -486,6 +490,7 @@ export default async function () {
     hy && {
       altPorts: hysteriaConf.altPorts,
       certificate: hy.certificate,
+      hop: hysteriaConf.hop,
       obfsPassword: hy.obfsPassword,
       passwords: hy.passwords,
       port: hysteriaConf.port,
@@ -519,7 +524,7 @@ export default async function () {
         ]
       : []),
     ...entryNodes.flatMap((node) => {
-      const nodeReality = realityFor(node.reality.serverNames);
+      const nodeReality = realityFor(node.reality);
       return nodeReality && hysteria
         ? [
             {

@@ -329,6 +329,45 @@ describe("buildProfile XHTTP variant", () => {
   });
 });
 
+describe("buildProfile hopping and extra ports", () => {
+  const admin = { name: "jc", role: "admin" } as const;
+  const guest = { name: "guest1", role: "guest" } as const;
+  const wide = {
+    ...node,
+    hysteria: { ...node.hysteria, hop: { from: 50000, to: 59999 } },
+    reality: { ...node.reality, altPorts: [2083] },
+  };
+  type Leaf = {
+    tag: string;
+    server_port?: number;
+    server_ports?: string[];
+    hop_interval?: string;
+    tls?: { server_name?: string };
+  };
+  const leaf = (p: ReturnType<typeof buildProfile>, tag: string) =>
+    (p.outbounds as Leaf[]).find((o) => o.tag === tag);
+
+  it("hops one QUIC connection across the range, beside the fixed ports", () => {
+    const p = buildProfile(admin, [wide], "ts.net");
+    const hop = leaf(p, "hy2-primary-hop");
+    expect(hop?.server_ports).toEqual(["50000:59999"]);
+    expect(hop?.hop_interval).toBe("30s");
+    expect(hop).not.toHaveProperty("server_port");
+    expect(tags(p)).toContain("hy2-primary-443");
+    const auto = outs(p).find((o) => o.tag === "auto")?.outbounds;
+    expect(auto).toContain("hy2-primary-hop");
+  });
+
+  it("offers the first name on each extra REALITY port", () => {
+    const p = buildProfile(guest, [wide], "ts.net");
+    const alt = leaf(p, "reality-primary-koan-2083");
+    expect(alt?.server_port).toBe(2083);
+    expect(alt?.tls?.server_name).toBe("koan.rocks");
+    expect(tags(p)).not.toContain("reality-primary-bing-2083");
+    expect(tags(p)).not.toContain("hy2-primary-hop");
+  });
+});
+
 describe("buildProfile flags", () => {
   const admin = { name: "jc", role: "admin" } as const;
 
