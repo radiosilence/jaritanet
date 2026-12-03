@@ -18,7 +18,7 @@ export const VERSIONS = {
    */
   hysteria: "ghcr.io/radiosilence/jaritanet-hysteria:1.0.0",
   ssRust: "ghcr.io/shadowsocks/ssserver-rust:v1.25.0",
-  tailscale: "ghcr.io/tailscale/tailscale:v1.104.7",
+  tailscale: "ghcr.io/tailscale/tailscale:v1.106.3",
   unbound: "docker.io/klutchell/unbound:v1.26.2",
   xray: "ghcr.io/xtls/xray-core:26.11.9",
 } as const;
