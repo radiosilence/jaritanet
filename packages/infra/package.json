@@ -33,7 +33,7 @@
     "@radiosilence/koan-relay-pulumi": "0.1.5",
     "@radiosilence/mariastew-pulumi": "0.10.6",
     "@radiosilence/mcp-gateway-pulumi": "0.20.4",
-    "@radiosilence/seanced-pulumi": "0.32.0",
+    "@radiosilence/seanced-pulumi": "0.33.0",
     "@radiosilence/transmet-pulumi": "0.3.4",
     "@radiosilence/tubele-pulumi": "0.1.4",
     "yaml": "2.9.1",
