@@ -250,8 +250,8 @@ importers:
         specifier: 0.3.4
         version: 0.3.4(@pulumi/kubernetes@4.35.0(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))
       '@radiosilence/tubele-pulumi':
-        specifier: 0.1.4
-        version: 0.1.4(@pulumi/kubernetes@4.35.0(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))
+        specifier: 0.1.5
+        version: 0.1.5(@pulumi/kubernetes@4.35.0(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))
       yaml:
         specifier: 2.9.1
         version: 2.9.1
@@ -919,8 +919,8 @@ packages:
       '@pulumi/kubernetes': ^4
       '@pulumi/pulumi': ^3
 
-  '@radiosilence/tubele-pulumi@0.1.4':
-    resolution: {integrity: sha512-UWi8IicsnBk9REtI7z2B6EsKY3ZhpRGeYUhNw54XHDueS8Cg0KtNi80XnVUPpO3JGACVaO5QFRbT2yECgb5WAg==, tarball: https://npm.pkg.github.com/download/@radiosilence/tubele-pulumi/0.1.4/4836c77aa964f3afba922010b754368ae1f7974f}
+  '@radiosilence/tubele-pulumi@0.1.5':
+    resolution: {integrity: sha512-DmCJY6t02/xiz3P6DeXMcD894Av4xDBexBEWn7L1dLj9LQQcm8CBj63MmLx/M0jtDwK/omRkgaQ6EW4yNT4CUA==, tarball: https://npm.pkg.github.com/download/@radiosilence/tubele-pulumi/0.1.5/29b5dcc4faa5a11b04655580de2956a010e97983}
     peerDependencies:
       '@pulumi/kubernetes': ^4
       '@pulumi/pulumi': ^3
@@ -2344,7 +2344,7 @@ snapshots:
       '@pulumi/kubernetes': 4.35.0(typescript@7.0.2)
       '@pulumi/pulumi': 3.278.0(typescript@7.0.2)
 
-  '@radiosilence/tubele-pulumi@0.1.4(@pulumi/kubernetes@4.35.0(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))':
+  '@radiosilence/tubele-pulumi@0.1.5(@pulumi/kubernetes@4.35.0(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))':
     dependencies:
       '@pulumi/kubernetes': 4.35.0(typescript@7.0.2)
       '@pulumi/pulumi': 3.278.0(typescript@7.0.2)
