@@ -101,6 +101,8 @@ export function createHysteria(
 tls:
   cert: /etc/hysteria/cert.pem
   key: /etc/hysteria/key.pem
+quic:
+  maxIdleTimeout: 60s
 obfs:
   type: salamander
   salamander:
