@@ -6,5 +6,5 @@
  * Rewritten in place by the version updater; see `.github/tracked-versions.yml`.
  */
 export const VERSIONS = {
-  groglog: "sha-5f8ac82",
+  groglog: "sha-2aad0d5",
 } as const;
