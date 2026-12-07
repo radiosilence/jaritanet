@@ -12,7 +12,7 @@
 export const VERSIONS = {
   grafana: "docker.io/grafana/grafana:13.3.2",
   nodeExporter: "quay.io/prometheus/node-exporter:v1.13.1",
-  victoriaMetrics: "1.157.0",
+  victoriaMetrics: "1.158.0",
 } as const;
 
 /**
