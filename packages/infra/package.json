@@ -29,7 +29,7 @@
     "@pulumi/tailscale": "0.30.0",
     "@pulumi/tls": "5.6.3",
     "@radiosilence/dither-pulumi": "0.18.5",
-    "@radiosilence/koan-pulumi": "0.77.7",
+    "@radiosilence/koan-pulumi": "0.77.8",
     "@radiosilence/koan-relay-pulumi": "0.1.6",
     "@radiosilence/mariastew-pulumi": "0.10.7",
     "@radiosilence/mcp-gateway-pulumi": "0.20.5",
