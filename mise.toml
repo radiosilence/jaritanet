@@ -1,5 +1,7 @@
 [tools]
 actionlint = "1.7.12"
+# RustSec advisories for the Rust apps (`mise run deps:audit`).
+cargo-audit = "0.23.0"
 # Exact, and passed to every aube-action step as well: aube versions differ
 # in how the lockfile writes workspace members, so a local install and CI on
 # different versions rewrite each other's lockfile.
@@ -107,6 +109,24 @@ depends = ["lint", "lint:workflows", "fmt:check", "typecheck", "test"]
 [tasks."check:profiles"]
 description = "Validate every profile shape against the real sing-box binary (needs docker)"
 run = "./scripts/check-profiles.ts"
+[tasks."deps:audit"]
+description = "Report advisories and outdated dependencies, npm and Rust"
+# Report only: an advisory or a newer release is something to read before
+# acting on, so this exits zero and leaves the tree alone.
+run = """
+aube audit || true
+aube outdated -r || true
+for d in apps/*/; do
+  [ -e "$d/Cargo.toml" ] || continue
+  echo "→ $d"
+  (cd "$d" && cargo audit -q; cargo update --dry-run) || true
+done
+"""
+
+[tasks."deps:bump"]
+description = "Bump npm and Cargo dependencies to the newest releases the age gate admits"
+run = "./scripts/deps-bump.ts"
+
 [tasks."update:apps"]
 description = "Report or apply upstream version bumps"
 run = "./scripts/update-apps/update-apps.ts"
