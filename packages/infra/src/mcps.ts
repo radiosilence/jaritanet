@@ -27,7 +27,7 @@ export const VERSIONS = {
   fastmail: "ghcr.io/radiosilence/fastmail-cli:v3.10.3",
   folk: "ghcr.io/radiosilence/mainlynorfolk-mcp:v1.1.8",
   tfl: "ghcr.io/radiosilence/tfl-mcp:v1.3.11",
-  spoons: "ghcr.io/radiosilence/spoons-mcp:v0.6.3",
+  spoons: "ghcr.io/radiosilence/spoons-mcp:v0.6.4",
 } as const;
 
 export const MCPS: z.input<typeof McpSchema>[] = [
