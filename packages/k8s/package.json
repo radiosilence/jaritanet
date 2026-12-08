@@ -14,7 +14,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@pulumi/kubernetes": "4.35.0",
+    "@pulumi/kubernetes": "4.35.1",
     "@pulumi/pulumi": "3.278.0",
     "zod": "4.6.7"
   }
