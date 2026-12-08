@@ -235,8 +235,8 @@ importers:
         specifier: 0.77.8
         version: 0.77.8(@pulumi/kubernetes@4.35.0(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)
       '@radiosilence/koan-relay-pulumi':
-        specifier: 0.1.6
-        version: 0.1.6(@pulumi/kubernetes@4.35.0(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)
+        specifier: 0.1.7
+        version: 0.1.7(@pulumi/kubernetes@4.35.0(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)
       '@radiosilence/mariastew-pulumi':
         specifier: 0.10.8
         version: 0.10.8(@pulumi/kubernetes@4.35.0(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)
@@ -884,8 +884,8 @@ packages:
       '@pulumi/pulumi': ^3
       zod: ^4
 
-  '@radiosilence/koan-relay-pulumi@0.1.6':
-    resolution: {integrity: sha512-U7/fWEDT6ipo6xmFx535P5DqchRI1YPqNXlSwojLTfEJWD8nya7aYIrsTkTV5z7iKSBsAt4QjTbA+ob/0FcgUw==, tarball: https://npm.pkg.github.com/download/@radiosilence/koan-relay-pulumi/0.1.6/e950887986e4e464d67ad0b3f3cd76c3eebb26ea}
+  '@radiosilence/koan-relay-pulumi@0.1.7':
+    resolution: {integrity: sha512-3ek56XlAACpeMS2XEn+X6zt1zFhf4vGPrauEVcaqMSnCx/1gb84fYZNyn8iFeDjWDTYObjKY+juQxdzGPs52sA==, tarball: https://npm.pkg.github.com/download/@radiosilence/koan-relay-pulumi/0.1.7/c13faea3ad3816f70de1652e18533781648309b2}
     peerDependencies:
       '@pulumi/kubernetes': ^4
       '@pulumi/pulumi': ^3
@@ -2313,7 +2313,7 @@ snapshots:
       '@pulumi/pulumi': 3.278.0(typescript@7.0.2)
       zod: 4.6.7
 
-  '@radiosilence/koan-relay-pulumi@0.1.6(@pulumi/kubernetes@4.35.0(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)':
+  '@radiosilence/koan-relay-pulumi@0.1.7(@pulumi/kubernetes@4.35.0(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)':
     dependencies:
       '@pulumi/kubernetes': 4.35.0(typescript@7.0.2)
       '@pulumi/pulumi': 3.278.0(typescript@7.0.2)
