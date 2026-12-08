@@ -6,5 +6,5 @@
  * Rewritten in place by the version updater; see `.github/tracked-versions.yml`.
  */
 export const VERSIONS = {
-  sbrSite: "sha-f6a0203",
+  sbrSite: "sha-d40a3fd",
 } as const;
