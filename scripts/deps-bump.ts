@@ -4,12 +4,14 @@
  * refreshes the lockfile for advisories in transitive dependencies, and runs
  * `cargo update` in each Rust app. Review the diff, then commit.
  *
- * It bumps only what `aube outdated` reports, because `aube update --latest`
- * resolves past `minimumReleaseAge` and would undo the week's wait the
- * workspace config asks for. Two kinds of package are left alone:
- * `@radiosilence/*`, whose pins are deploys that `update-apps` makes, and a new
- * major of `@types/node`, which follows the node major in `mise.toml` rather
- * than the registry.
+ * It names the packages `aube outdated` reports rather than running an
+ * unscoped `aube update --latest`, which has been seen writing releases still
+ * inside `minimumReleaseAge`. `@radiosilence/*` is left alone, because those
+ * pins are deploys that `update-apps` makes, and `@types/node` stays on the
+ * node major it is on, which follows `mise.toml` rather than the registry.
+ *
+ * Cargo has no release-age gate, so `cargo update` takes whatever crates.io
+ * holds: read the lockfile diff before committing it.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { readdirSync, existsSync } from "node:fs";
@@ -30,6 +32,7 @@ const outdated = spawnSync("aube", ["outdated", "-r", "--json"], {
   stdio: ["ignore", "pipe", "inherit"],
   encoding: "utf8",
 });
+if (outdated.error) throw outdated.error;
 if (outdated.status !== 0 && outdated.status !== 1)
   process.exit(outdated.status ?? 1);
 const reports = outdated.stdout
@@ -38,10 +41,14 @@ const reports = outdated.stdout
   .map((chunk) => OutdatedSchema.parse(JSON.parse(chunk)));
 
 const bumps = new Set<string>();
+let nodeTypesMajor: string | undefined;
 for (const report of reports) {
   for (const [name, { current, latest }] of Object.entries(report)) {
     if (name.startsWith("@radiosilence/")) continue;
-    if (name === "@types/node" && major(current) !== major(latest)) continue;
+    if (name === "@types/node" && major(current) !== major(latest)) {
+      nodeTypesMajor = major(current);
+      continue;
+    }
     bumps.add(name);
   }
 }
@@ -51,6 +58,17 @@ if (bumps.size) {
   execFileSync("aube", ["update", "-r", "--latest", "--exact", ...bumps], {
     stdio: "inherit",
   });
+}
+
+// `aube update` takes no range, and `aube add` does: the newest release within
+// the current major. Only the workspace root depends on it.
+if (nodeTypesMajor) {
+  console.log(`→ npm: @types/node@${nodeTypesMajor}`);
+  execFileSync(
+    "aube",
+    ["add", "-D", "-E", "-w", `@types/node@${nodeTypesMajor}`],
+    { stdio: "inherit" },
+  );
 }
 
 // Exits 1 while any advisory remains, which is often one whose fix is still

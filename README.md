@@ -409,6 +409,8 @@ mise run setup       # Toolchain, dependencies and git hooks
 mise run check       # Lint, actionlint, format, typecheck and test — in parallel
 mise run lint:fix    # Lint and auto-fix
 mise run fmt         # Format with oxfmt
+mise run deps:audit  # Advisories and outdated dependencies, npm and Rust
+mise run deps:bump   # Bump them; npm within the release-age gate
 mise run preview     # Preview the stack
 mise run deploy      # Deploy it
 ```

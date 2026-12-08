@@ -35,6 +35,8 @@ The same gateway also fronts a censorship-resistant VPN/proxy layer: Xray VLESS-
 - `mise run fmt:check` - Check formatting with oxfmt
 - `mise run preview` / `mise run deploy` - Wrap the Pulumi CLI. The credentials come from the stack, so both need a Pulumi login and nothing else. CI runs the same CLI directly.
 - `mise run check` - Lint, actionlint, format, typecheck and test. They are independent, so mise runs them in parallel and a failure stops only its dependents.
+- `mise run deps:audit` - Report npm and RustSec advisories and outdated dependencies, without changing anything
+- `mise run deps:bump` - Bump the npm packages `aube outdated` reports (which respects `minimumReleaseAge`), refresh the lockfile for transitive advisories, and `cargo update` each Rust app. `@radiosilence/*` is left to `update-apps`, and `@types/node` stays on its node major. Cargo has no age gate, so read the lockfile diff
 - `./scripts/update-apps/update-apps.ts --dry-run` - Report which tracked components have moved, without writing or committing anything
 
 ### Git Hooks
