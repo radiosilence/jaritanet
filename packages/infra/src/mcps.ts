@@ -25,7 +25,7 @@ import type * as z from "zod";
 export const VERSIONS = {
   caldav: "ghcr.io/radiosilence/caldav-cli:v0.7.3",
   fastmail: "ghcr.io/radiosilence/fastmail-cli:v3.10.3",
-  folk: "ghcr.io/radiosilence/mainlynorfolk-mcp:v1.1.7",
+  folk: "ghcr.io/radiosilence/mainlynorfolk-mcp:v1.1.8",
   tfl: "ghcr.io/radiosilence/tfl-mcp:v1.3.10",
   spoons: "ghcr.io/radiosilence/spoons-mcp:v0.6.3",
 } as const;
