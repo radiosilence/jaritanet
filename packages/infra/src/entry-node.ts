@@ -78,7 +78,11 @@ export function createEntryNode(
   );
   createKeyOnlySsh(name, connection, server);
   const firewall = createHostFirewall(name, connection, server, {
-    tcp: [443, ...node.reality.altPorts],
+    tcp: [
+      443,
+      ...node.reality.altPorts,
+      ...(node.reality.xhttpRealityPort ? [node.reality.xhttpRealityPort] : []),
+    ],
     udp: opts.hysteria.ports,
     cluster: { trusted: [POD_CIDR, SERVICE_CIDR] },
   });

@@ -377,6 +377,7 @@ lacks, and a sing-box core rejects a profile containing it, so the profile
 every device fetches never carries it. Instead each user gets a second profile,
 `buildProfile(..., "sbr")`, at its own path, announced in the same Telegram
 message as `<name>.sbr`. It holds every leaf of the ordinary profile plus
+`xhttp-<node>-2053` on each node (see "XHTTP over REALITY") and
 `xhttp-sympathy`, last in the urltest because it is the slowest path. Its server
 is the CDN hostname, resolved by the network's own resolver (`local`), since
 every other resolver in the profile needs the tunnel. `check:profiles` and
@@ -445,6 +446,7 @@ like a VPN.
 |---|---|---|---|
 | **Hysteria2** | QUIC over UDP/443, /3478 and /4500, and hopping across UDP/50000–59999, + Salamander obfs | Defeats protocol fingerprinting; still high-entropy UDP, so vulnerable to "unclassified UDP" heuristics and UDP-hostile networks | Daily driver — fast, loss-tolerant |
 | **VLESS-Vision-REALITY** | TCP/443, /2083 and /2096, mimics a real TLS 1.3 session | Strong — passes as genuine HTTPS, survives active probing | Fallback for UDP-blocked / censored networks |
+| **VLESS-XHTTP-REALITY** | TCP/2053, the same REALITY identity carrying multiplexed, padded HTTP/2 | As REALITY, plus fewer handshakes and blurred inner-handshake shapes | sbr profiles only; for networks policing parallel connections or classifying TLS-in-TLS |
 
 **Why hy2 listens on two ports.** No single UDP port survives every network,
 and the two failure modes are mirror images. Any FortiGate doing TLS inspection
@@ -483,6 +485,20 @@ aimed at TCP/443 alone: the GFW reset every TCP/443 flow for 74 minutes on
 2025-08-20, and Russia's REALITY policing has been per port. The profile offers
 the first server name on each, as `reality-<node>-<name>-<port>`, so the picker
 grows by a port, not by every name times every port.
+
+**XHTTP over REALITY.** `xray.xhttpRealityPort` (2053, another of
+Cloudflare's alternative HTTPS ports) adds a VLESS inbound on XHTTP with the
+Vision inbound's REALITY keys, names and users. Vision cannot be multiplexed, so
+every application connection through it is a handshake to the node and an
+inner TLS handshake whose packet sizes show through: Russia's 2026 rules count
+the first, and TLS-in-TLS classifiers (Xue et al., USENIX Security 2024) key on
+the second. XHTTP carries many connections over a few long-lived HTTP/2 ones,
+pads each request and varies how long a connection is reused, all by Xray's
+defaults; multiplexing is the countermeasure that paper found most effective.
+It costs Vision's splice, so it is slower, and the profile puts it after the
+Vision leaves. Only the sbr profile carries it (`xhttp-<node>-2053`), for the
+reason given under "CDN-fronted XHTTP". The path is a constant, since REALITY
+already turns away anyone without the key.
 
 **Why REALITY is slow on lossy links:** it's TCP, and tunnelled app traffic is
 mostly TCP, so you stack TCP-in-TCP. Two retransmit + congestion loops fight

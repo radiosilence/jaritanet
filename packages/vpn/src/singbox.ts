@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as command from "@pulumi/command";
 import * as pulumi from "@pulumi/pulumi";
-import { sniLabel } from "./reality.ts";
+import { sniLabel, XHTTP_REALITY_PATH } from "./reality.ts";
 import type { VpnUser } from "./users.ts";
 
 /**
@@ -30,6 +30,8 @@ export type SingboxNode = {
   reality: {
     /** More ports the inbound listens on, offered for the first name. */
     altPorts?: number[];
+    /** The port of the XHTTP-over-REALITY inbound (sbr profiles only). */
+    xhttpPort?: number;
     publicKey: pulumi.Input<string>;
     serverNames: string[];
     shortId: pulumi.Input<string>;
@@ -55,6 +57,7 @@ export type ResolvedNode = {
   };
   reality: {
     altPorts?: number[];
+    xhttpPort?: number;
     publicKey: string;
     serverNames: string[];
     shortId: string;
@@ -216,6 +219,20 @@ const xhttp = (
     host: cdn.host,
   },
 });
+// VLESS over XHTTP with REALITY, straight to the node: the first name, on its
+// own port. Unlike the Vision leaves it multiplexes, so it is the leaf that
+// survives a rule counting parallel handshakes to one address. sbr only, for
+// the reason the CDN leaf is. Mode `auto`, which over REALITY is stream-one.
+const xhttpRealityTag = (n: ResolvedNode, port: number) =>
+  `xhttp-${n.name}-${port}`;
+const xhttpReality = (n: ResolvedNode, uuid: string, port: number) => {
+  const { flow: _, ...leaf } = reality(n, uuid, n.reality.serverNames[0], port);
+  return {
+    ...leaf,
+    tag: xhttpRealityTag(n, port),
+    transport: { type: "xhttp", path: XHTTP_REALITY_PATH },
+  };
+};
 const urltest = (tag: string, outbounds: string[]) => ({
   type: "urltest",
   tag,
@@ -270,11 +287,12 @@ const selector = (tag: string, outbounds: string[], def: string) => ({
  * convenience, not the security boundary.
  *
  * `client` picks the dialect. `sing-box` (the default, and what every device
- * is handed) is plain sing-box. `sbr` adds each node's CDN-fronted XHTTP leaf,
- * last in its urltest as the slowest path, and the `local` resolver it needs;
- * a sing-box core rejects that profile outright, which is why it is a separate
- * variant rather than an extra leaf in the one everyone fetches. Guests get the
- * leaf too: it is the same Xray, matching the same per-user guest rule.
+ * is handed) is plain sing-box. `sbr` adds each node's XHTTP leaves: the one
+ * over REALITY on its own port, then the CDN-fronted one, last in its urltest
+ * as the slowest path, with the `local` resolver it needs. A sing-box core
+ * rejects that profile outright, which is why it is a separate variant rather
+ * than extra leaves in the one everyone fetches. Guests get the leaves too:
+ * they are the same Xray, matching the same per-user guest rule.
  */
 export function buildProfile(
   user: VpnUser,
@@ -290,8 +308,16 @@ export function buildProfile(
   // Guests get no exit axis — the ss PSK is never in their profile anyway.
   const effExits = isAdmin ? exits : [];
   const xhttpNodes = client === "sbr" ? nodes.filter((n) => n.xhttp) : [];
-  const xhttpTags = (n: ResolvedNode) =>
-    xhttpNodes.includes(n) ? [xhttpTag(n)] : [];
+  const xhttpRealityPort = (n: ResolvedNode) =>
+    client === "sbr" ? n.reality.xhttpPort : undefined;
+  // Direct before the CDN: the CDN leaf is the slowest path and the last resort.
+  const xhttpTags = (n: ResolvedNode) => {
+    const port = xhttpRealityPort(n);
+    return [
+      ...(port ? [xhttpRealityTag(n, port)] : []),
+      ...(xhttpNodes.includes(n) ? [xhttpTag(n)] : []),
+    ];
+  };
 
   // Transports available to this user per node: reality always; hy2 admin-only.
   const autoTags = (n: ResolvedNode) =>
@@ -309,6 +335,10 @@ export function buildProfile(
   for (const n of nodes) {
     for (const { sni, port } of realityLeaves(n)) {
       outbounds.push(reality(n, n.reality.uuids[user.name], sni, port));
+    }
+    const muxPort = xhttpRealityPort(n);
+    if (muxPort) {
+      outbounds.push(xhttpReality(n, n.reality.uuids[user.name], muxPort));
     }
     if (n.xhttp && xhttpNodes.includes(n)) {
       outbounds.push(xhttp(n.xhttp, n, n.reality.uuids[user.name]));

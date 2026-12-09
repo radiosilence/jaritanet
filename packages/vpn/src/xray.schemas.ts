@@ -55,4 +55,14 @@ export const XrayConfSchema = z.object({
    * not by every name times every port.
    */
   altPorts: z.array(Port).default([]),
+  /**
+   * A TCP port for VLESS over XHTTP with REALITY, beside the Vision inbound:
+   * the same keys, names and users. It is the only direct TCP entry that
+   * multiplexes, since Vision cannot. Many application connections share a
+   * few long-lived ones, which is what a rule counting parallel handshakes to
+   * one address misses and what Xue et al. (USENIX Security 2024) found blunts
+   * TLS-in-TLS classification best. XHTTP pads its requests and varies its
+   * connection reuse by default. The client gets it for the first server name.
+   */
+  xhttpRealityPort: Port.optional(),
 });

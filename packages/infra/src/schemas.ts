@@ -177,7 +177,11 @@ export const EntryNodeConfSchema = z.object({
    */
   installed: z.iso.date(),
   name: z.string().regex(/^[a-z][a-z0-9-]*$/, "must be a node name"),
-  reality: XrayConfSchema.pick({ altPorts: true, serverNames: true })
+  reality: XrayConfSchema.pick({
+    altPorts: true,
+    serverNames: true,
+    xhttpRealityPort: true,
+  })
     .extend({ dest: HostPort.default("www.microsoft.com:443") })
     .default({
       altPorts: [],

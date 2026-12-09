@@ -432,9 +432,14 @@ export default async function () {
       gatewayConf.credentialRotation,
       transportDeps,
     );
-  const realityFor = (conf: { altPorts: number[]; serverNames: string[] }) =>
+  const realityFor = (conf: {
+    altPorts: number[];
+    serverNames: string[];
+    xhttpRealityPort?: number;
+  }) =>
     xray && {
       altPorts: conf.altPorts,
+      xhttpPort: conf.xhttpRealityPort,
       publicKey: xray.publicKey,
       serverNames: conf.serverNames,
       shortId: xray.shortId,

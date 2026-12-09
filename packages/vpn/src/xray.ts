@@ -5,7 +5,7 @@ import type * as z from "zod";
 import type { XrayConfSchema } from "./xray.schemas.ts";
 import type { VpnUser } from "./users.ts";
 import { sha256hex } from "@jaritanet/k8s";
-import { realityKeypair } from "./reality.ts";
+import { realityKeypair, XHTTP_REALITY_PATH } from "./reality.ts";
 import { VERSIONS } from "./versions.ts";
 import { entryScheduling, type EntryPlacement } from "./placement.ts";
 
@@ -227,6 +227,46 @@ export function createXray(
                 // No `flow`: Vision needs the raw TLS stream, which XHTTP is not.
                 // The same users under the same emails, so the guest rule below
                 // applies here as it does to REALITY.
+                // The REALITY settings of the Vision inbound, on XHTTP: no
+                // `flow`, for the reason above. XHTTP's own defaults pad each
+                // request and randomise XMUX reuse; the path is fixed, since
+                // REALITY already turns away anyone without the key.
+                ...(xray.xhttpRealityPort
+                  ? [
+                      {
+                        listen: "0.0.0.0",
+                        port: xray.xhttpRealityPort,
+                        protocol: "vless",
+                        settings: {
+                          clients: users.map((u, i) => ({
+                            id: ids[i],
+                            email: u.name,
+                          })),
+                          decryption: "none",
+                        },
+                        streamSettings: {
+                          network: "xhttp",
+                          xhttpSettings: { path: XHTTP_REALITY_PATH },
+                          security: "reality",
+                          realitySettings: {
+                            show: false,
+                            dest: xray.dest,
+                            xver: /^(127\.|localhost:|\[::1\]:)/.test(xray.dest)
+                              ? 1
+                              : 0,
+                            serverNames: xray.serverNames,
+                            privateKey: kp.privateKey,
+                            shortIds: [sid],
+                          },
+                        },
+                        sniffing: {
+                          enabled: true,
+                          destOverride: ["http", "tls", "quic"],
+                          routeOnly: true,
+                        },
+                      },
+                    ]
+                  : []),
                 ...(xray.xhttp
                   ? [
                       {
