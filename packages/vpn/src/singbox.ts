@@ -98,14 +98,28 @@ const flagged = (tag: string, country?: string) =>
 const nodeTag = (n: ResolvedNode) => flagged(n.name, n.country);
 const exitTag = (e: ResolvedExit) => flagged(`exit-${e.name}`, e.country);
 
-// Innermost tun MTU for the whole chain. Sized so a packet survives the worst
-// entry path — hy2 (QUIC/UDP) over a reduced-MTU hostile/mobile net (~1400):
-// IPv4 20 + UDP 8 + QUIC/AEAD/Salamander ~70 of overhead, so inner ≤ ~1330.
-// 1280 (the IPv6 floor, and QUIC's no-fragment floor) sits safely under that
-// and never fragments on a roaming link; Reality's TCP MSS clamps to 1240.
-// Fragmentation stalls cost far more throughput than 1280's slightly smaller
-// packets, so on unknown networks this maximises *real* throughput + latency.
+// The tun MTU sets two unrelated things.
+//
+// TCP: both clients end apps' TCP on the device, so the MTU is only the segment
+// size between an app's kernel and the client, and larger is cheaper (sbr's
+// tun_bench: 9000 against 1280 is ~1.9x the throughput at 38-45% less CPU per
+// byte). The proxy's own connections take their sizes from the physical
+// interface, so neither Reality's TCP nor hy2's QUIC sees the tun MTU.
+//
+// UDP: datagrams are relayed one for one, so the MTU is also the largest an
+// app sends, and apps' own QUIC finds its path MTU through the proxy, whose
+// far side accepts 1500. Over hy2 on a reduced-MTU hostile/mobile net (~1400:
+// IPv4 20 + UDP 8 + QUIC/AEAD/Salamander ~70 of overhead, so inner <= ~1330)
+// anything larger is split in two, and losing either half loses the datagram.
+// 1280, the IPv6 floor, keeps every datagram whole.
+//
+// sing-box has one knob for both, so its profiles stay at 1280 and pay for it
+// in TCP. sbr separates them: 9000, its own default on Apple, for TCP, and
+// `udp_mtu` holding UDP to 1280. It drops DF and IPv6 datagrams over the cap,
+// which path MTU discovery reads as too big, and relays the rest whole, so the
+// nested AWS Client VPN keeps working (radiosilence/sbr#157).
 const TUN_MTU = 1280;
+const SBR_TUN_MTU = { mtu: 9000, udp_mtu: TUN_MTU };
 
 // The same server on each of its listening ports — which port survives is a
 // property of the client's network, not of the node (see HysteriaConfSchema),
@@ -447,7 +461,7 @@ export function buildProfile(
         // IANA benchmarking space (RFC 2544): never a real destination, so it
         // can't collide with any VPC, Docker bridge, corp VPN, or home LAN.
         address: ["198.18.0.1/30", "fdfe:dcba:9876::1/126"],
-        mtu: TUN_MTU,
+        ...(client === "sbr" ? SBR_TUN_MTU : { mtu: TUN_MTU }),
         auto_route: true,
         strict_route: true,
         // `mixed` = kernel TCP stack (fast) + gVisor's userspace UDP stack. The
