@@ -332,6 +332,45 @@ describe("buildProfile XHTTP variant", () => {
   });
 });
 
+describe("buildProfile XHTTP over REALITY", () => {
+  const admin = { name: "jc", role: "admin" } as const;
+  const guest = { name: "guest1", role: "guest" } as const;
+  const muxNode = {
+    ...node,
+    reality: { ...node.reality, xhttpPort: 2053 },
+    xhttp: { host: "cdn.example.com", path: "/secret" },
+  };
+
+  it("leaves the sing-box profile without it", () => {
+    const p = buildProfile(admin, [muxNode], "ts.net");
+    expect(tags(p)).not.toContain("xhttp-primary-2053");
+  });
+
+  it("dials the node with the first name's REALITY identity and no flow", () => {
+    const p = buildProfile(guest, [muxNode], "ts.net", [], "sbr");
+    const out = outs(p).find((o) => o.tag === "xhttp-primary-2053");
+    const vision = outs(p).find((o) => o.tag === "reality-primary-koan");
+    expect(out?.server_port).toBe(2053);
+    expect(out?.server).toBe(vision?.server);
+    expect(out?.tls).toEqual(vision?.tls);
+    expect(out?.uuid).toBe("uuid-guest1");
+    expect(out).not.toHaveProperty("flow");
+    expect(out?.transport).toEqual({ type: "xhttp", path: "/" });
+  });
+
+  // sbr's urltest prefers earlier members within `tolerance`, so this order is
+  // what keeps Vision the main path.
+  it("comes after the Vision leaves and before the CDN leaf", () => {
+    const p = buildProfile(guest, [muxNode], "ts.net", [], "sbr");
+    expect(outs(p).find((o) => o.tag === "auto")?.outbounds).toEqual([
+      "reality-primary-koan",
+      "reality-primary-bing",
+      "xhttp-primary-2053",
+      "xhttp-primary",
+    ]);
+  });
+});
+
 describe("buildProfile hopping and extra ports", () => {
   const admin = { name: "jc", role: "admin" } as const;
   const guest = { name: "guest1", role: "guest" } as const;

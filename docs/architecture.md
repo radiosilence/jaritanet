@@ -369,15 +369,26 @@ What that deploys: a second VLESS inbound in the Xray pod, with XHTTP in
 `packet-up` mode on a random path held in Pulumi state, listening on the node
 (the Hetzner firewall keeps the port off the internet); a Service and an
 IngressRoute sending that hostname and path to it; and a **proxied** Cloudflare
-record for the hostname. Users and guest
+record for the hostname. Every entry node's Xray pod matches the Service, and
+only the gateway's listens on the port, so the Service is
+`internalTrafficPolicy: Local` and the route sets Traefik's `nativeLB`. Without
+`nativeLB`, Traefik balances over the endpoints itself, ignoring that policy:
+once kratt joined the cluster, every other request went to kratt and failed
+with a 502, which broke this entry. Users and guest
 rules are those of the REALITY inbound, since it is the same Xray.
 
 The client side is not sing-box. `xhttp` is an sbr transport that sing-box
 lacks, and a sing-box core rejects a profile containing it, so the profile
 every device fetches never carries it. Instead each user gets a second profile,
-`buildProfile(..., "sbr")`, at its own path, announced in the same Telegram
-message as `<name>.sbr`. It holds every leaf of the ordinary profile plus
-`xhttp-sympathy`, last in the urltest because it is the slowest path. Its server
+`buildProfile(..., "sbr")`, at its own path. Telegram announces only that link,
+as `<name>.sbr`: a device subscribed to the plain link never sees the XHTTP
+leaves, and since sbr sends no `User-Agent`, the server cannot pick the variant
+for it. The plain profile is still served, so an existing sing-box subscription
+keeps working, but it is no longer announced. The sbr profile holds
+every leaf of the ordinary profile plus `xhttp-<node>-2053` on each node (see
+"XHTTP over REALITY") and `xhttp-sympathy`, last in the urltest because it is
+the slowest path. With more than one node the leaves sit inside each node's
+group in `entry-select`, not at its top level. The CDN leaf's server
 is the CDN hostname, resolved by the network's own resolver (`local`), since
 every other resolver in the profile needs the tunnel. `check:profiles` and
 `singbox.schema.test.ts` test only the sing-box profile.
@@ -445,6 +456,7 @@ like a VPN.
 |---|---|---|---|
 | **Hysteria2** | QUIC over UDP/443, /3478 and /4500, and hopping across UDP/50000–59999, + Salamander obfs | Defeats protocol fingerprinting; still high-entropy UDP, so vulnerable to "unclassified UDP" heuristics and UDP-hostile networks | Daily driver — fast, loss-tolerant |
 | **VLESS-Vision-REALITY** | TCP/443, /2083 and /2096, mimics a real TLS 1.3 session | Strong — passes as genuine HTTPS, survives active probing | Fallback for UDP-blocked / censored networks |
+| **VLESS-XHTTP-REALITY** | TCP/2053, the same REALITY identity carrying multiplexed, padded HTTP/2 | As REALITY, plus fewer handshakes and blurred inner-handshake shapes | sbr profiles only; for networks policing parallel connections or classifying TLS-in-TLS |
 
 **Why hy2 listens on two ports.** No single UDP port survives every network,
 and the two failure modes are mirror images. Any FortiGate doing TLS inspection
@@ -483,6 +495,26 @@ aimed at TCP/443 alone: the GFW reset every TCP/443 flow for 74 minutes on
 2025-08-20, and Russia's REALITY policing has been per port. The profile offers
 the first server name on each, as `reality-<node>-<name>-<port>`, so the picker
 grows by a port, not by every name times every port.
+
+**XHTTP over REALITY.** `xray.xhttpRealityPort` (2053, another of
+Cloudflare's alternative HTTPS ports) adds a VLESS inbound on XHTTP with the
+Vision inbound's REALITY keys, names and users. Vision cannot be multiplexed, so
+every application connection through it is a handshake to the node and an
+inner TLS handshake whose packet sizes show through: Russia's 2026 rules count
+the first, and TLS-in-TLS classifiers (Xue et al., USENIX Security 2024) key on
+the second. XHTTP carries many connections over a few long-lived HTTP/2 ones and
+pads its requests by default; how long a connection is reused is the client's
+XMUX setting, which sbr takes from Xray's defaults and varies per connection.
+Multiplexing is the countermeasure that paper found most effective.
+It costs Vision's splice and moves about half of Vision's throughput, so the
+profile lists it after the Vision leaves. That order is what decides: sbr's
+urltest walks members in order and lets a later one take over only when it
+measures more than `tolerance` (100 ms) faster. Its pooled connections are
+retired after 300 s idle, shorter than the 10-minute probe interval, so its
+probe pays a full handshake like Vision's, and in practice it carries traffic
+when the leaves before it fail or are demoted. Only the sbr profile carries it
+(`xhttp-<node>-2053`), for the reason given under "CDN-fronted XHTTP". The path
+is a constant, since REALITY already turns away anyone without the key.
 
 **Why REALITY is slow on lossy links:** it's TCP, and tunnelled app traffic is
 mostly TCP, so you stack TCP-in-TCP. Two retransmit + congestion loops fight
@@ -687,7 +719,8 @@ On the next deploy each edge is set up, gets a `<name>.<zone>` A record
 Every node (the gateway, the entry nodes and the edges) feeds Pulumi's
 `buildProfile`, which renders a per-user profile with a **location picker**;
 Pulumi writes each to the file server (change-detected by content hash) and
-pushes every user's URL to Telegram. So: edit config, push, get a working URL.
+pushes each user's URL to Telegram (the sbr profile's, where there is one). So:
+edit config, push, get a working URL.
 
 With multiple gateways, `entry-select` becomes nested: it chooses `auto-all`
 (fastest node anywhere) or a per-host group. Each host is its own selector

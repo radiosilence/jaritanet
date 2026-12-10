@@ -1,5 +1,5 @@
 /* eslint-disable no-console -- a CLI script: console is its output channel */
-// Posts every user's sing-box profile URL to Telegram in one owner-relayed
+// Posts each user's profile URL to Telegram in one owner-relayed
 // message. Run by the singbox-notify local command, which only fires when a
 // profile actually changed (its trigger is the combined profile hash). It is
 // piped to node over stdin rather than named as a file, so it has no path of
@@ -36,11 +36,14 @@ const section = (title: string, role: NotifyUser["role"]) => {
 };
 
 const text = [
-  "<b>sing-box profiles updated</b>",
+  "<b>VPN profiles updated</b>",
   "",
   ...section("Admins", "admin"),
   ...section("Guests", "guest"),
   'Add/refresh as a Remote profile (auto-updates every device on "Update").',
+  ...(users.some((u) => u.name.endsWith(".sbr"))
+    ? ["Links named .sbr are for the sbr app; stock sing-box cannot load them."]
+    : []),
   "Tap a URL or its Copy button to clipboard it. Keep these secret — the",
   "unguessable path is the only thing guarding each profile.",
 ].join("\n");
