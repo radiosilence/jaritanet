@@ -148,12 +148,17 @@ nothing more.
 - **CI's deploy writes the state once, at the end** (`PULUMI_SKIP_CHECKPOINTS`).
   A bucket backend rewrites the whole state on every save, four requests each,
   which made a deploy that changed nothing take four minutes. A deploy that
-  fails still writes its state. A runner killed outright writes nothing, so
-  the state is as the previous deploy left it, and recovery is: delete the lock;
-  deploy again, whose `--refresh` corrects whatever the dead run updated or
-  deleted; and for each resource it created, which the next deploy fails to
-  create again by name and the dead job's log lists as `created`, either
-  `pulumi import` it or delete it, then deploy.
+  fails still writes its state, and so does one stopped by the step's own
+  40-minute `timeout`, which sends Pulumi SIGINT. A deploy cancelled by hand or
+  killed with its runner writes nothing, so do not cancel one: the state stays
+  as the previous deploy left it, and nothing in it says what the dead run did.
+  Recovery is: delete the lock; then go through the dead job's log, whose
+  `created` and `replaced` lines are what the state now lacks, and `pulumi
+  import` or delete each, before deploying again. The next deploy's `--refresh`
+  corrects what the run updated or deleted, but it cannot find what was created:
+  a resource with a fixed name fails to create again, while an auto-named one,
+  a `random` value or a command runs again without complaint, leaving a
+  duplicate, a new value or a repeated side effect such as a Telegram notice.
 
 ### The stack is TypeScript
 
@@ -338,7 +343,8 @@ touching branch protection.
 
 1. **Deploy** — `pulumi up --refresh`, when the change reaches the stack. It
    is in a concurrency group of its own and is never cancelled: an interrupted
-   update leaves the stack locked with pending operations. For the same reason
+   update leaves the stack locked, and without a record of what it did (see
+   "State in R2, secrets in 1Password"). For the same reason
    runs on `main` queue rather than cancel each other, which also keeps deploys
    in commit order; a run still waiting when a newer push arrives is superseded
    by it. A manual run, or a re-run of an older run, deploys only while its

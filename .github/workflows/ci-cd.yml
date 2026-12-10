@@ -678,9 +678,15 @@ jobs:
 
       # Fails rather than skips without the token: a main that silently stops
       # deploying is worse than a red run.
+      # A deploy that runs too long is stopped here with SIGINT, which Pulumi
+      # answers by finishing what is in flight and writing the state, well
+      # before the job's own timeout, whose signal gives it seconds. The
+      # wrapper runs directly rather than through `mise run` so the signal
+      # reaches Pulumi, which it execs.
       - name: Deploy
         if: steps.current.outputs.deploy == 'true'
-        run: mise run pulumi -- up --yes --non-interactive --refresh -s main
+        working-directory: packages/infra
+        run: timeout --signal=INT --kill-after=10m 40m ../mise-tasks/pulumi/_default up --yes --non-interactive --refresh -s main
         env:
           # The one secret CI holds. It reads the JARITANET vault in 1Password
           # and nothing else, and the vault holds everything else the stack
@@ -690,7 +696,7 @@ jobs:
           # write to the bucket is four requests from here to Europe, and a
           # deploy made about sixty. A failed deploy still writes on its way
           # out; a runner killed outright is recovered as CLAUDE.md describes
-          # under "State in R2".
+          # under "State in R2, secrets in 1Password".
           PULUMI_SKIP_CHECKPOINTS: "true"
           # Drops Kubernetes resources from state when their cluster is gone.
           # An input rather than a default: left on, it would do the same to a
