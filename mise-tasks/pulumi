@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+#MISE description="Run the Pulumi CLI with the stack's secrets from 1Password"
+#MISE depends=["setup"]
+#MISE dir="packages/infra"
+#
+# Every secret the stack uses is a field of the `pulumi` item in the JARITANET
+# vault, and one `op item get` reads them all. Fields in its `env` section are
+# exported under their own names: the state bucket's S3 credentials, the
+# passphrase that encrypts secrets in the state, and the provider tokens, which
+# the providers read from the environment themselves. Fields in its `secrets`
+# section reach `src/secrets.ts` as one JSON object, keyed by field name. An
+# empty field counts as unset.
+#
+# One read per run, not one per secret, because 1Password limits how many
+# requests service accounts make in a day, and the limit is per account.
+#
+# `op` signs in through the 1Password app on a laptop. In CI it reads
+# OP_SERVICE_ACCOUNT_TOKEN, a service account that can only read this vault.
+#
+# Usage: mise run pulumi <pulumi arguments>
+set -euo pipefail
+
+item=$(op item get pulumi --vault JARITANET --format json)
+
+# A field names its section by id; the label is on the section.
+fields() {
+  jq -c --arg section "$1" '
+    (.sections // [] | map({key: .id, value: (.label // "")}) | from_entries) as $labels
+    | .fields[] | select($labels[.section.id // ""] == $section)
+  ' <<<"$item"
+}
+
+# The repository is public and so are its Actions logs, and Pulumi redacts only
+# values the program marks secret. The runner masks whatever it is told to
+# before any of it can be printed, one line at a time.
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+  { fields env; fields secrets; } | jq -r '.value // empty | split("\n")[] | select(length > 0)' |
+    while IFS= read -r line; do
+      line=${line//'%'/'%25'}
+      line=${line//$'\r'/'%0D'}
+      printf '::add-mask::%s\n' "$line"
+    done
+fi
+
+while IFS= read -r -d '' pair; do
+  export "${pair?}"
+done < <(fields env | jq -j 'select((.value // "") != "") | "\(.label)=\(.value)\u0000"')
+
+JARITANET_SECRETS=$(fields secrets | jq -cs 'map(select((.value // "") != "") | {key: .label, value}) | from_entries')
+export JARITANET_SECRETS
+
+# A session token left by another AWS login would be sent with R2's keys.
+unset AWS_SESSION_TOKEN
+
+# A checkpoint is written in full after every step of an update and copied into
+# the stack's history once per update; compressed, each is a sixth the size.
+export PULUMI_DIY_BACKEND_GZIP=true
+
+exec pulumi "$@"

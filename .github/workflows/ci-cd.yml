@@ -338,8 +338,8 @@ jobs:
 
   # `pulumi preview --refresh` against the live stack, so a resource that
   # *replaces* (the gateway VPS) rather than updates is seen before merge. The
-  # Pulumi GitHub app posts the result on the pull request; a preview that
-  # fails before reaching Pulumi Cloud reports only in this job's log.
+  # plan is in this job's log, where `mise run pulumi` has masked every value
+  # it read from 1Password.
   # --refresh is load-bearing: without it a preview never calls the cloud
   # APIs, so a credential revoked since the last deploy reads as fine and only
   # fails once it is too late to be a preview. Read-only.
@@ -358,12 +358,12 @@ jobs:
       # from the lockfile the pull request controls.
       - id: token
         env:
-          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
         run: |
-          if [ -n "$PULUMI_ACCESS_TOKEN" ]; then
+          if [ -n "$OP_SERVICE_ACCOUNT_TOKEN" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::PULUMI_ACCESS_TOKEN is not available to this run; skipping the preview."
+            echo "::notice::OP_SERVICE_ACCOUNT_TOKEN is not available to this run; skipping the preview."
           fi
 
       - name: Checkout
@@ -374,7 +374,7 @@ jobs:
         if: steps.token.outputs.ready == 'true'
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          install_args: node aube pulumi
+          install_args: node aube pulumi op jq
 
       - name: Authenticate to GitHub Packages
         if: steps.token.outputs.ready == 'true'
@@ -393,11 +393,9 @@ jobs:
 
       - name: Preview
         if: steps.token.outputs.ready == 'true'
-        working-directory: packages/infra
-        run: pulumi preview --non-interactive --diff --refresh -s "$STACK"
+        run: mise run pulumi -- preview --non-interactive --diff --refresh -s main
         env:
-          STACK: radiosilence/jaritanet/main
-          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
 
   # fmt, clippy and the tests for each Rust app the change touches. On the
   # floating `rust = "stable"` from mise.toml, where a compiler bump breaking is the
@@ -661,7 +659,7 @@ jobs:
         if: steps.current.outputs.deploy == 'true'
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          install_args: node aube pulumi
+          install_args: node aube pulumi op jq
 
       - name: Authenticate to GitHub Packages
         if: steps.current.outputs.deploy == 'true'
@@ -682,13 +680,12 @@ jobs:
       # deploying is worse than a red run.
       - name: Deploy
         if: steps.current.outputs.deploy == 'true'
-        working-directory: packages/infra
-        run: pulumi up --yes --non-interactive --refresh -s "$STACK"
+        run: mise run pulumi -- up --yes --non-interactive --refresh -s main
         env:
-          STACK: radiosilence/jaritanet/main
-          # The only value CI holds that the stack cannot, because it is what
-          # reaches the stack in the first place.
-          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+          # The one secret CI holds. It reads the JARITANET vault in 1Password
+          # and nothing else, and the vault holds everything else the stack
+          # needs, the state bucket's credentials included.
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           # Drops Kubernetes resources from state when their cluster is gone.
           # An input rather than a default: left on, it would do the same to a
           # cluster that was only briefly unreachable.

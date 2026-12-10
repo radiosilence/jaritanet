@@ -2,9 +2,5 @@
 #MISE description="Preview the stack"
 #MISE depends=["setup"]
 #MISE dir="packages/infra"
-#
-# Config lives in the stack, credentials included, so this needs a Pulumi login
-# and nothing else. It wraps the CLI directly — what once made a shared
-# entrypoint worth having was config assembly, and there is none left to share.
 set -euo pipefail
-pulumi preview "$@"
+exec "$MISE_TASK_DIR/pulumi" preview "$@"

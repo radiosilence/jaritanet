@@ -1,5 +1,11 @@
 name: jaritanet
 description: Unified personal infrastructure — Hetzner gateway, K8s services, Cloudflare DNS
+# The state lives in R2, made by `mise run bootstrap`; its credentials are in
+# 1Password, so only `mise run pulumi` can reach it. Named here rather than per
+# login, so a bare `pulumi` fails for want of them instead of finding some other
+# backend's copy of the stack.
+backend:
+  url: s3://jaritanet-state?endpoint=https://365e5168438376dc99d7ee2aedef4624.r2.cloudflarestorage.com&region=auto
 runtime:
   name: nodejs
   options:
