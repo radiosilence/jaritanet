@@ -149,7 +149,7 @@ const ConfigSchema = z.record(
   z.string(),
   z.object({
     value: z.string().optional(),
-    objectValue: z.unknown(),
+    objectValue: z.unknown().optional(),
     secret: z.boolean(),
   }),
 );
