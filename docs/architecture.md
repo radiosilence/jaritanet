@@ -376,9 +376,13 @@ The client side is not sing-box. `xhttp` is an sbr transport that sing-box
 lacks, and a sing-box core rejects a profile containing it, so the profile
 every device fetches never carries it. Instead each user gets a second profile,
 `buildProfile(..., "sbr")`, at its own path, announced in the same Telegram
-message as `<name>.sbr`. It holds every leaf of the ordinary profile plus
-`xhttp-<node>-2053` on each node (see "XHTTP over REALITY") and
-`xhttp-sympathy`, last in the urltest because it is the slowest path. Its server
+message as `<name>.sbr` and marked as the one for the sbr app. A device
+subscribed to the plain link never sees the XHTTP leaves, and since sbr sends no
+`User-Agent`, the server cannot pick the variant for it. The sbr profile holds
+every leaf of the ordinary profile plus `xhttp-<node>-2053` on each node (see
+"XHTTP over REALITY") and `xhttp-sympathy`, last in the urltest because it is
+the slowest path. With more than one node the leaves sit inside each node's
+group in `entry-select`, not at its top level. Its server
 is the CDN hostname, resolved by the network's own resolver (`local`), since
 every other resolver in the profile needs the tunnel. `check:profiles` and
 `singbox.schema.test.ts` test only the sing-box profile.

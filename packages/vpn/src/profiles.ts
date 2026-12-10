@@ -119,6 +119,7 @@ export function createProfileServer(
       entries.map((e) => ({
         name: e.key,
         role: e.user.role,
+        client: e.client,
         url: pulumi
           .output(opts.slug)
           .apply((slug) => `https://${opts.hostname}${pathFor(slug, e.key)}`),

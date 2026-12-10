@@ -540,7 +540,12 @@ export function buildProfile(
  * matters.
  */
 export function notifyProfileUrls(
-  users: { name: string; role: string; url: pulumi.Input<string> }[],
+  users: {
+    name: string;
+    role: string;
+    client: "sing-box" | "sbr";
+    url: pulumi.Input<string>;
+  }[],
   telegram: { botToken: pulumi.Output<string>; chatId: string },
   trigger: pulumi.Input<string>,
   dependsOn: pulumi.Resource[] = [],
@@ -549,7 +554,12 @@ export function notifyProfileUrls(
     .all(users.map((u) => pulumi.output(u.url)))
     .apply((urls) =>
       JSON.stringify(
-        users.map((u, i) => ({ name: u.name, role: u.role, url: urls[i] })),
+        users.map((u, i) => ({
+          name: u.name,
+          role: u.role,
+          client: u.client,
+          url: urls[i],
+        })),
       ),
     );
 

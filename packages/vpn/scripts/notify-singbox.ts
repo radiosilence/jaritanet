@@ -9,7 +9,12 @@
 // owner forwards each URL. Each URL is a tap-to-copy <code> block plus a
 // copy_text inline-keyboard button (Bot API 7.11+) for one-tap clipboard.
 
-type NotifyUser = { name: string; role: "admin" | "guest"; url: string };
+type NotifyUser = {
+  name: string;
+  role: "admin" | "guest";
+  client?: "sing-box" | "sbr";
+  url: string;
+};
 
 const raw = process.env.VPN_NOTIFY_USERS;
 const token = process.env.TELEGRAM_BOT_TOKEN;
@@ -30,7 +35,10 @@ const section = (title: string, role: NotifyUser["role"]) => {
   if (!rows.length) return [];
   return [
     `<b>${title}</b>`,
-    ...rows.map((u) => `<b>${esc(u.name)}</b>\n<code>${esc(u.url)}</code>`),
+    ...rows.map(
+      (u) =>
+        `<b>${esc(u.name)}</b>${u.client === "sbr" ? " (sbr app only)" : ""}\n<code>${esc(u.url)}</code>`,
+    ),
     "",
   ];
 };
@@ -41,6 +49,12 @@ const text = [
   ...section("Admins", "admin"),
   ...section("Guests", "guest"),
   'Add/refresh as a Remote profile (auto-updates every device on "Update").',
+  ...(users.some((u) => u.client === "sbr")
+    ? [
+        "In the sbr app, use the .sbr profile: it adds the XHTTP entries,",
+        "which sing-box cannot load.",
+      ]
+    : []),
   "Tap a URL or its Copy button to clipboard it. Keep these secret — the",
   "unguessable path is the only thing guarding each profile.",
 ].join("\n");
