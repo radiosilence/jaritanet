@@ -369,7 +369,12 @@ What that deploys: a second VLESS inbound in the Xray pod, with XHTTP in
 `packet-up` mode on a random path held in Pulumi state, listening on the node
 (the Hetzner firewall keeps the port off the internet); a Service and an
 IngressRoute sending that hostname and path to it; and a **proxied** Cloudflare
-record for the hostname. Users and guest
+record for the hostname. Every entry node's Xray pod matches the Service, and
+only the gateway's listens on the port, so the Service is
+`internalTrafficPolicy: Local` and the route sets Traefik's `nativeLB`. Without
+`nativeLB`, Traefik balances over the endpoints itself, ignoring that policy:
+once kratt joined the cluster, every other request went to kratt and failed
+with a 502, which broke this entry. Users and guest
 rules are those of the REALITY inbound, since it is the same Xray.
 
 The client side is not sing-box. `xhttp` is an sbr transport that sing-box

@@ -462,7 +462,10 @@ export function createXray(
   // Every entry node's pod matches the selector, and only the CDN node's
   // listens on the port, so the traffic has to stay on the node it arrived at:
   // Traefik runs beside the gateway's REALITY, which is the node carrying the
-  // CDN entry, and `Local` keeps it there.
+  // CDN entry, and `Local` keeps it there. That holds only for traffic sent to
+  // the cluster IP, so the route sets Traefik's `nativeLB`: by default Traefik
+  // balances over the endpoints itself, and every other request went to an
+  // entry node with nothing on the port.
   if (cdn) {
     new k8s.core.v1.Service(
       "xray-xhttp",

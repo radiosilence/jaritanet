@@ -473,7 +473,12 @@ export default async function () {
       cdn.hostname,
       nsName,
       traefikRelease,
-      { paths: [xhttpPath.apply((p) => `PathPrefix(\`${p}\`)`)] },
+      {
+        paths: [xhttpPath.apply((p) => `PathPrefix(\`${p}\`)`)],
+        // Only the gateway's Xray listens on the XHTTP port; see the Service
+        // in createXray.
+        nativeLB: true,
+      },
     );
   }
   const xhttp: SingboxNode["xhttp"] =

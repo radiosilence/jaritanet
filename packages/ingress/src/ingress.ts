@@ -258,6 +258,11 @@ export function createIngressRoute(
     // False when a route on the same host already redirects these paths to
     // https, as a bare `Host()` route's redirect does for every path.
     redirect?: boolean;
+    // Send to the Service's cluster IP rather than balance over its endpoints.
+    // Traefik picks endpoints itself by default, which ignores the Service's
+    // traffic policy; a Service that relies on `internalTrafficPolicy: Local`
+    // needs this.
+    nativeLB?: boolean;
     dependsOn?: pulumi.Resource[];
   },
 ) {
@@ -299,6 +304,7 @@ export function createIngressRoute(
               {
                 name: `${serviceName}-service`,
                 port: 80,
+                ...(routing?.nativeLB && { nativeLB: true }),
               },
             ],
           },
