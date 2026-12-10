@@ -269,6 +269,9 @@ through the 1Password app, `cf auth login`, and `gh auth login`.
 Every update's checkpoint is kept in the bucket under `.pulumi/history/`. A run
 that dies mid-update leaves its lock under `.pulumi/locks/`, and a backend in a
 bucket has no `pulumi cancel`: once nothing is running, delete that object.
+CI's deploy writes the state only when it ends (`PULUMI_SKIP_CHECKPOINTS`),
+because each write is the whole state; CLAUDE.md describes recovering from a
+runner that died mid-deploy.
 
 Service hostnames used to be encrypted in the stack config so a public
 repository would not hand out the list. They carry certificates, so Certificate Transparency held

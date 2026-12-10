@@ -145,6 +145,15 @@ nothing more.
 - **A DIY backend has no `pulumi cancel`.** An update that dies leaves an
   object under `.pulumi/locks/` in the bucket, deleted by hand once nothing is
   running. Every update's checkpoint stays under `.pulumi/history/`.
+- **CI's deploy writes the state once, at the end** (`PULUMI_SKIP_CHECKPOINTS`).
+  A bucket backend rewrites the whole state on every save, four requests each,
+  which made a deploy that changed nothing take four minutes. A deploy that
+  fails still writes its state. A runner killed outright writes nothing, so
+  the state is as the previous deploy left it, and recovery is: delete the lock;
+  deploy again, whose `--refresh` corrects whatever the dead run updated or
+  deleted; and for each resource it created, which the next deploy fails to
+  create again by name and the dead job's log lists as `created`, either
+  `pulumi import` it or delete it, then deploy.
 
 ### The stack is TypeScript
 

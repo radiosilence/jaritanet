@@ -686,6 +686,12 @@ jobs:
           # and nothing else, and the vault holds everything else the stack
           # needs, the state bucket's credentials included.
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          # One state write when the deploy ends instead of one per step: each
+          # write to the bucket is four requests from here to Europe, and a
+          # deploy made about sixty. A failed deploy still writes on its way
+          # out; a runner killed outright is recovered as CLAUDE.md describes
+          # under "State in R2".
+          PULUMI_SKIP_CHECKPOINTS: "true"
           # Drops Kubernetes resources from state when their cluster is gone.
           # An input rather than a default: left on, it would do the same to a
           # cluster that was only briefly unreachable.
