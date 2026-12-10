@@ -350,7 +350,13 @@ export function createServices(ctx: EstateContext) {
       ],
     });
   }
-  add(createSbrSite(provider, "sbr-site", { hostname: hostnames["sbr-site"] }));
+  add(
+    createSbrSite(provider, "sbr-site", {
+      hostname: hostnames["sbr-site"],
+      namespace: ns,
+      traefik: ctx.traefik,
+    }),
+  );
 
   // Callers' own addresses and where they are, answered from the VPS.
   if (hostnames.ip) {

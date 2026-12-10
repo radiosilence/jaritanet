@@ -105,6 +105,14 @@ export function createIngress(
           // for one until it times out. hostPorts mean no load balancer is needed.
           spec: { type: "ClusterIP" },
         },
+        // A route may proxy to a host outside the cluster through an
+        // ExternalName Service, as sbr.blit.cc's OpenWrt feeds do to GitHub
+        // Pages. Off by default because it lets any route in any namespace
+        // reach any outside host; every route here is declared in this
+        // repository, so that is no wider than what it already allows.
+        providers: {
+          kubernetesCRD: { allowExternalNameServices: true },
+        },
         // ACME certificate resolver using Cloudflare DNS-01
         additionalArguments: [
           `--certificatesresolvers.letsencrypt.acme.email=${traefik.acmeEmail}`,

@@ -344,6 +344,9 @@ importers:
       '@pulumi/kubernetes':
         specifier: 4.35.1
         version: 4.35.1(typescript@7.0.2)
+      '@pulumi/pulumi':
+        specifier: 3.278.0
+        version: 3.278.0(typescript@7.0.2)
 
   packages/update-apps:
     dependencies:
