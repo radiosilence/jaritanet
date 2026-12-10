@@ -106,10 +106,11 @@ export function createIngress(
           spec: { type: "ClusterIP" },
         },
         // A route may proxy to a host outside the cluster through an
-        // ExternalName Service, as sbr.blit.cc's OpenWrt feeds do to GitHub
-        // Pages. Off by default because it lets any route in any namespace
-        // reach any outside host; every route here is declared in this
-        // repository, so that is no wider than what it already allows.
+        // ExternalName Service (`Route.external`), as sbr.blit.cc's OpenWrt
+        // feeds do to GitHub Pages. Off by default because it lets a route in
+        // any namespace reach any outside host. Whatever can create routes
+        // here, including the app packages other repositories publish, can
+        // already run a pod that proxies anywhere, so this grants nothing new.
         providers: {
           kubernetesCRD: { allowExternalNameServices: true },
         },
@@ -271,6 +272,10 @@ export function createIngressRoute(
     // traffic policy; a Service that relies on `internalTrafficPolicy: Local`
     // needs this.
     nativeLB?: boolean;
+    // The Service is an ExternalName for a host outside the cluster: see
+    // `Route.external`. No HTTP route of its own, since the host's bare one
+    // redirects every path.
+    external?: boolean;
     dependsOn?: pulumi.Resource[];
   },
 ) {
@@ -309,11 +314,20 @@ export function createIngressRoute(
               middlewares: routing.middlewares.map((name) => ({ name })),
             }),
             services: [
-              {
-                name: `${serviceName}-service`,
-                port: 80,
-                ...(routing?.nativeLB && { nativeLB: true }),
-              },
+              routing?.external
+                ? {
+                    name: `${serviceName}-service`,
+                    port: 443,
+                    scheme: "https",
+                    // The outside host picks what to serve by Host, and its
+                    // name is also the SNI its certificate is checked against.
+                    passHostHeader: false,
+                  }
+                : {
+                    name: `${serviceName}-service`,
+                    port: 80,
+                    ...(routing?.nativeLB && { nativeLB: true }),
+                  },
             ],
           },
         ],
@@ -325,7 +339,7 @@ export function createIngressRoute(
     { provider, dependsOn },
   );
 
-  if (routing?.redirect === false) return route;
+  if (routing?.redirect === false || routing?.external) return route;
 
   // HTTP -> HTTPS redirect
   new k8s.apiextensions.CustomResource(

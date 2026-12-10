@@ -197,7 +197,7 @@ imports `infra`, and the only sideways imports are `@jaritanet/k8s` and
 - **`service.ts`** — K8s Deployment/Service/PV/PVC templates, plus the schemas and helpers the other packages share
 - **`preamble.ts`** — `remotePreamble`, the shell every `command.remote.Command` opens with. Pulumi SSHes in the moment the box answers, so waiting for cloud-init and setting a dpkg lock timeout is the first thing on the wire — depending on nothing and on no cloud is what lets the `-systemd` transports and the k3s install share one copy
 
-**`@jaritanet/blit`**, **`@jaritanet/groglog`**, **`@jaritanet/koan-site`**, **`@jaritanet/sbr-site`** — static sites behind nano-web, each image built by its own repository and pinned to a commit. sbr.blit.cc also proxies sbr's OpenWrt feeds from GitHub Pages, where its releases publish them, so routers reach only sbr.blit.cc
+**`@jaritanet/blit`**, **`@jaritanet/groglog`**, **`@jaritanet/koan-site`**, **`@jaritanet/sbr-site`** — static sites behind nano-web, each image built by its own repository and pinned to a commit. sbr.blit.cc also proxies sbr's OpenWrt feeds from GitHub Pages, where its releases publish them, without the routers' addresses, so routers reach only sbr.blit.cc
 
 **`@jaritanet/home`** — anonymous read-only Samba and btrfs maintenance on the node holding the disks
 

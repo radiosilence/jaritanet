@@ -15,10 +15,10 @@ const FEED_ORIGIN = "radiosilence.github.io";
  * each sbr release publishes them, rather than built into the image: the
  * site image follows main, the feeds follow releases, and the packages are
  * tens of megabytes nano-web would hold in memory. Proxied rather than
- * redirected, so a router only ever reaches sbr.blit.cc: github.io is
- * blocked or throttled in some of the countries sbr is used in, and GitHub
- * never sees the routers' addresses. The feed's own page, `/openwrt/`, is the
- * site's.
+ * redirected, and without the forwarding headers that carry the caller's
+ * address, so a router reaches only sbr.blit.cc and GitHub never learns
+ * which addresses run sbr: github.io is blocked or throttled in some of the
+ * countries sbr is used in. The feed's own page, `/openwrt/`, is the site's.
  */
 export function createSbrSite(
   provider: k8s.Provider,
@@ -26,7 +26,7 @@ export function createSbrSite(
   opts: {
     hostname?: string;
     namespace: pulumi.Input<string>;
-    /** Middleware and IngressRoute are CRDs the Traefik chart brings. */
+    /** Middleware is a CRD the Traefik chart brings. */
     traefik?: pulumi.Resource;
   },
 ): Deployed {
@@ -51,11 +51,10 @@ export function createSbrSite(
   if (!opts.hostname) return { routes: [] };
 
   const feed = `${name}-openwrt-feed`;
-  const dependsOn = opts.traefik ? [opts.traefik] : [];
-  const origin = new k8s.core.v1.Service(
+  new k8s.core.v1.Service(
     feed,
     {
-      metadata: { name: feed, namespace: opts.namespace },
+      metadata: { name: `${feed}-service`, namespace: opts.namespace },
       spec: {
         type: "ExternalName",
         externalName: FEED_ORIGIN,
@@ -64,56 +63,56 @@ export function createSbrSite(
     },
     { provider },
   );
-  const prefix = new k8s.apiextensions.CustomResource(
-    `${feed}-prefix`,
-    {
-      apiVersion: "traefik.io/v1alpha1",
-      kind: "Middleware",
-      metadata: { name: `${feed}-prefix`, namespace: opts.namespace },
-      spec: { addPrefix: { prefix: "/sbr" } },
-    },
-    { provider, dependsOn },
-  );
-  // Only the feed's files: the index and packages under each package
-  // manager's directory, and the two public keys a router is told to trust.
-  // Priority 100 puts them ahead of the site's bare `Host()` route.
-  const paths = [
-    "PathPrefix(`/openwrt/opkg/`)",
-    "PathPrefix(`/openwrt/apk/`)",
-    "Path(`/openwrt/sbr.pub`)",
-    "Path(`/openwrt/sbr.pem`)",
-  ];
-  new k8s.apiextensions.CustomResource(
-    `${feed}-ingress-route`,
-    {
-      apiVersion: "traefik.io/v1alpha1",
-      kind: "IngressRoute",
-      metadata: { name: `${feed}-ingress`, namespace: opts.namespace },
-      spec: {
-        entryPoints: ["websecure"],
-        routes: [
-          {
-            kind: "Rule",
-            match: `Host(\`${opts.hostname}\`) && (${paths.join(" || ")})`,
-            priority: 100,
-            middlewares: [{ name: prefix.metadata.name }],
-            services: [
-              {
-                name: origin.metadata.name,
-                port: 443,
-                scheme: "https",
-                // Pages picks the site by Host. The upstream's own name is
-                // also the SNI and what its certificate is checked against.
-                passHostHeader: false,
-              },
-            ],
-          },
-        ],
-        tls: { certResolver: "letsencrypt" },
+  const middleware = (suffix: string, spec: object) =>
+    new k8s.apiextensions.CustomResource(
+      `${feed}-${suffix}`,
+      {
+        apiVersion: "traefik.io/v1alpha1",
+        kind: "Middleware",
+        metadata: { name: `${feed}-${suffix}`, namespace: opts.namespace },
+        spec,
       },
-    },
-    { provider, dependsOn: [...dependsOn, origin] },
-  );
+      { provider, dependsOn: opts.traefik ? [opts.traefik] : [] },
+    ).metadata.name;
+  const middlewares = [
+    middleware("prefix", { addPrefix: { prefix: "/sbr" } }),
+    // An empty value removes the header, and Traefik does not add these back
+    // when it proxies.
+    middleware("anonymous", {
+      headers: {
+        customRequestHeaders: Object.fromEntries(
+          [
+            "X-Forwarded-For",
+            "X-Forwarded-Host",
+            "X-Forwarded-Port",
+            "X-Forwarded-Proto",
+            "X-Forwarded-Server",
+            "X-Real-Ip",
+          ].map((header) => [header, ""]),
+        ),
+      },
+    }),
+  ];
 
-  return { routes: [{ service: name, hostname: opts.hostname }] };
+  return {
+    routes: [
+      { service: name, hostname: opts.hostname },
+      {
+        service: feed,
+        hostname: opts.hostname,
+        // Files only, one directory below a package manager's: a directory
+        // path would reach Pages, which answers it with a redirect to
+        // github.io. Those go to the site, which has no such directory.
+        paths: [
+          "PathRegexp(`^/openwrt/(opkg|apk)/[^/]+/[^/]+$`)",
+          "Path(`/openwrt/sbr.pub`)",
+          "Path(`/openwrt/sbr.pem`)",
+        ],
+        // Ahead of the site's bare `Host()` route.
+        priority: 100,
+        middlewares,
+        external: true,
+      },
+    ],
+  };
 }
