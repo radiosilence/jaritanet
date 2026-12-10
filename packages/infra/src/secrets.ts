@@ -1,21 +1,23 @@
 /**
- * Everything left in `Pulumi.main.yaml`, and everything that has to be.
+ * The stack's secrets, from 1Password.
  *
- * Stack config used to describe the whole deployment; it now holds only what
- * cannot be committed in the clear. Everything else moved to `stack.ts`, where
- * the compiler checks it, the editor completes it, and a value used twice is
- * one binding rather than two entries that can disagree.
+ * Each is a field of the `pulumi` item in the JARITANET vault, and nothing
+ * secret is committed, not even as ciphertext. `mise run pulumi` reads the
+ * item and passes its `secrets` section here as one JSON object in
+ * `JARITANET_SECRETS`, keyed by field name; it exports the `env` section as
+ * environment variables, which is where the providers read their own tokens.
  *
- * `getObject` returns plaintext. The `secure:` wrapper exists in the stack file,
- * and the `[secret]` in a deploy's output is the engine redacting its own
- * stdout, so one Zod parse still validates the whole block.
+ * The values are plain strings, so one Zod parse validates them all. A use site
+ * wraps its value in `pulumi.secret` before a resource sees it, because the
+ * engine encrypts in the state only what is marked secret, and redacts in its
+ * output only that.
  */
-import * as pulumi from "@pulumi/pulumi";
 import * as z from "zod";
 
 const SecretsSchema = z.strictObject({
-  /** Handed to Traefik for the DNS-01 challenge. The `cloudflare:apiToken`
-   *  provider key holds the same value; nothing can read that one back. */
+  /** Handed to Traefik for the DNS-01 challenge. It is the Cloudflare
+   *  provider's token too, which the provider reads from
+   *  `CLOUDFLARE_API_TOKEN` itself, so 1Password holds it once. */
   cloudflareApiToken: z.string().min(1),
   /** The OAuth app the identity provider authenticates people against. */
   githubClientSecret: z.string().min(1),
@@ -58,12 +60,20 @@ const SecretsSchema = z.strictObject({
   vpnUsers: z.string().optional(),
 });
 
-const config = new pulumi.Config();
-
 /** Both or neither: a username alone logs in as nobody. */
 const refineSlsk = (s: z.infer<typeof SecretsSchema>) =>
   !!s.slskUsername === !!s.slskPassword;
 
+const json = process.env.JARITANET_SECRETS;
+if (json === undefined) {
+  throw new Error(
+    "JARITANET_SECRETS is not set: run Pulumi through `mise run pulumi`, which reads it from 1Password",
+  );
+}
+
 export const secrets = SecretsSchema.refine(refineSlsk, {
   message: "slskUsername and slskPassword must be set together",
-}).parse(config.requireObject("secrets"));
+}).parse({
+  ...JSON.parse(json),
+  cloudflareApiToken: process.env.CLOUDFLARE_API_TOKEN,
+});

@@ -7,6 +7,9 @@ cargo-audit = "0.23.0"
 # different versions rewrite each other's lockfile.
 aube = "2.11.0"
 node = "24"
+# Reads the stack's secrets out of 1Password (`mise run pulumi`).
+op = "2.43.0"
+jq = "1.8.1"
 pulumi = "latest"
 shellcheck = "0.11.0"
 # rustfmt and clippy are not in the minimal profile mise installs by default,
@@ -19,6 +22,8 @@ rust = { version = "stable", components = "rustfmt,clippy" }
 # Compiles auth's stylesheet (`mise run css`). Exact, because CI checks the
 # committed stylesheet against a rebuild.
 "github:tailwindlabs/tailwindcss" = "4.3.5"
+# Makes the state bucket and its token (`mise run pulumi:bootstrap`).
+"npm:cf" = "latest"
 
 [env]
 # oxlint, oxfmt, tsc and vitest are workspace binaries. On PATH, a task can name

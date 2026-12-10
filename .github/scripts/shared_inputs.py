@@ -15,8 +15,9 @@ for the change between two commits:
   cannot hide one. devDependencies are test tooling the deploy never loads, so
   they reach `ts` alone. A change to the lockfile's settings or format reaches
   both.
-- mise.toml: a tool a domain's jobs install (node and aube for `ts`; those and
-  pulumi for `deploy`; rust for `rust`; node, rust and Tailwind for `styles`),
+- mise.toml: a tool a domain's jobs install (node and aube for `ts`; those,
+  pulumi, op and jq for `deploy`; rust for `rust`; node, rust and Tailwind for
+  `styles`),
   or anything outside [tools], such as [env], which every job reads.
 - mise-tasks/: a task a domain's jobs run, or one those tasks depend on. A
   task is a file there, named by its path (`lint/fix` is `lint:fix`, and
@@ -35,11 +36,11 @@ import sys
 import tomllib
 
 TS_TOOLS = {"node", "aube"}
-DEPLOY_TOOLS = {"node", "aube", "pulumi"}
+DEPLOY_TOOLS = {"node", "aube", "pulumi", "op", "jq"}
 RUST_TOOLS = {"rust"}
 STYLES_TOOLS = {"node", "rust", "github:tailwindlabs/tailwindcss"}
 TS_TASKS = {"auth", "lint", "fmt:check", "typecheck", "test", "check:profiles"}
-DEPLOY_TASKS = {"auth"}
+DEPLOY_TASKS = {"auth", "pulumi"}
 STYLES_TASKS = {"css"}
 
 ENTRY_SECTIONS = {"importers", "packages", "snapshots"}

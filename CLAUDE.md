@@ -35,7 +35,11 @@ Tasks are executable files under `mise-tasks/`, one per task; a directory is a n
 - `mise run fmt` - Format code with oxfmt
 - `mise run css` - Check auth's templates against the koan web kit (kit-check), then rebuild its committed stylesheet from the `koan-kit-web` crate's source after changing `apps/auth/styles` or a template
 - `mise run fmt:check` - Check formatting with oxfmt
-- `mise run preview` / `mise run deploy` - Wrap the Pulumi CLI. The credentials come from the stack, so both need a Pulumi login and nothing else. CI runs the same CLI directly.
+- `mise run pulumi -- <args>` - The Pulumi CLI with the stack's secrets from 1Password, and the only way to reach the stack, since the state's credentials are among them. CI runs it too
+- `mise run preview` / `mise run deploy` - `pulumi preview` / `pulumi up` through `mise run pulumi`. On a laptop they need `op` signed in through the 1Password app, and nothing else
+- `mise run secret <section>.<name>` - Set a field of the `pulumi` item (`secrets.<name>` or `env.<VARIABLE>`) from stdin, in place of `pulumi config set --secret`
+- `mise run pulumi:bootstrap` - Make or repair everything Pulumi needs before it can run: the R2 state bucket and its token, the 1Password vault and passphrase, and CI's service account. Each step looks before it makes anything, so it is safe to run again
+- `mise run pulumi:migrate-from-cloud` - The one-time move of the secrets and the state off Pulumi Cloud, after bootstrap
 - `mise run check:profiles` - Run the real sing-box binary over every profile shape (needs docker)
 - `mise run check` - Lint, actionlint, format, typecheck and test. They are independent, so mise runs them in parallel and a failure stops only its dependents.
 - `mise run deps:audit` - Report npm and RustSec advisories and outdated dependencies, without changing anything
@@ -105,7 +109,7 @@ Components live in their own packages and know nothing about this deployment;
 - **`apps/ip/deploy/pulumi`** (`@jaritanet/ip`) — ip.blit.cc on the VPS: the caller's address and its DB-IP geolocation as JSON. Only Traefik may reach it, because the address is the `X-Real-Ip` Traefik writes; its one egress is HTTPS to the public internet, for the monthly databases the process fetches itself
 - **`apps/serve-from-env/deploy/pulumi`** (`@jaritanet/serve-from-env`) — a Secret of path → body, a Deployment serving exactly those paths, and the annotation that restarts it when the table changes. The caller keeps what the table *means*; this knows only that it is JSON
 - **Extracted, and consumed as published packages** — `@radiosilence/mcp-gateway-pulumi`, `@radiosilence/mariastew-pulumi` and `@radiosilence/seanced-pulumi` (séanced, the Soulseek client and music library manager: shares and files into the music library on the file node). Each is published by the repository that builds the app, at that app's own version, so pinning the package says exactly which build runs and what image that is stops being this repository's business
-- **`packages/infra`** — this stack. `main.ts` orchestrates, `stack.ts` says what jaritanet is, `services.ts` builds everything in the cluster and publishes it, `secrets.ts` is the only reader of stack config, `gateway.ts` and `edge.ts` compose a Hetzner box with transports on it, and `schemas.ts` holds the shapes that exist only because they are composed. `checkout.ts` warns when the deploy is not running from a clean, current `main`: the plan is whatever the tree contains, so a branch that is behind reverts what main has and it lacks, which twice nearly downgraded mariastew as an incidental line in an unrelated diff
+- **`packages/infra`** — this stack. `main.ts` orchestrates, `stack.ts` says what jaritanet is, `services.ts` builds everything in the cluster and publishes it, `secrets.ts` is the only reader of the secrets, `gateway.ts` and `edge.ts` compose a Hetzner box with transports on it, and `schemas.ts` holds the shapes that exist only because they are composed. `checkout.ts` warns when the deploy is not running from a clean, current `main`: the plan is whatever the tree contains, so a branch that is behind reverts what main has and it lacks, which twice nearly downgraded mariastew as an incidental line in an unrelated diff
 
 Packages are `private` and imported as TypeScript source — Node resolves a
 workspace symlink to its real path, which is outside `node_modules`, so type
@@ -117,14 +121,38 @@ the version and `exports` fields are for; it needs a `tsc` emit and
 
 Everything still deploys in one `pulumi up` from `packages/infra/`.
 
-### The stack is TypeScript; config is a credential store
+### State in R2, secrets in 1Password
 
-**`Pulumi.main.yaml` holds secrets, and nothing else.** What jaritanet *is*
-lives in `infra/src/stack.ts` and `infra/src/services.ts` as ordinary
-TypeScript. `packages/infra` is the instance, not the class, so it can simply
-say what it runs — and the compiler checks the shape, the editor completes it,
-and a value needed twice is one binding rather than two entries that can drift.
-`infra/src/secrets.ts` is the only thing that reads stack config.
+Nothing depends on Pulumi Cloud. The state is a DIY backend in the R2 bucket
+that `backend.url` in `Pulumi.yaml` names, and every secret, the bucket's own
+credentials included, is a field of the `pulumi` item in the JARITANET vault.
+`mise run pulumi` (`mise-tasks/pulumi/_default`) is the way in: it reads the item, exports its `env`
+section, hands its `secrets` section to `infra/src/secrets.ts` as JSON, and
+runs the Pulumi CLI. The one secret kept anywhere else is CI's
+`OP_SERVICE_ACCOUNT_TOKEN`, a service account that can read that vault and
+nothing more.
+
+- **One read per run.** 1Password limits service account requests per day for
+  the whole account, so the secrets are fields of one item rather than items
+  of their own, and a run costs one request however many there are.
+- **The state's secrets are encrypted with a passphrase** from the item, whose
+  salt is the only thing in `Pulumi.main.yaml`. A lost passphrase leaves the
+  state unreadable, which is why bootstrap refuses to make a second one.
+- **Pulumi encrypts in the state, and redacts in its output, only what the
+  program marks secret**, so a use site wraps each value in `pulumi.secret`.
+  The Actions logs of a public repository are public, so in Actions the
+  wrapper also registers every value with the runner's masking.
+- **A DIY backend has no `pulumi cancel`.** An update that dies leaves an
+  object under `.pulumi/locks/` in the bucket, deleted by hand once nothing is
+  running. Every update's checkpoint stays under `.pulumi/history/`.
+
+### The stack is TypeScript
+
+What jaritanet *is* lives in `infra/src/stack.ts` and `infra/src/services.ts`
+as ordinary TypeScript. `packages/infra` is the instance, not the class, so it
+can simply say what it runs — and the compiler checks the shape, the editor
+completes it, and a value needed twice is one binding rather than two entries
+that can drift. `infra/src/secrets.ts` is the only thing that reads secrets.
 
 **Every service is a function call.** There is no `services` map and no `kind`
 union; that union existed only so data could select a constructor, which is what
@@ -250,7 +278,7 @@ each relying party knowing how identity works is the thing being removed.
 - **Traefik** — Ingress controller with built-in ACME. Handles Let's Encrypt certs via DNS-01 challenge against Cloudflare. Always binds hostPort 443 as fallback. It trusts PROXY headers from the pod range, because Xray's relay arrives from the node's `cilium_host` address, which Cilium picks at random from the podCIDR; a CiliumNetworkPolicy deny rule keeps pods themselves off that port, so only the host can claim a client address. Its Prometheus endpoint carries the router, service and entrypoint labels, which is the difference between per-route rates and one number for the whole estate.
 - **Metrics** — Grafana opens on a triage page rather than on its own onboarding: the worst disk, the worst container, anything unmeasured, and the nearest certificate expiry, each coloured and named. Anything summed per pod excludes `container=""` — cAdvisor reports the pod-level cgroup alongside its containers under the same `pod` label, so a naive `sum by (pod)` reads double. Cilium exports its own counters and Hubble's flow metrics alongside, including `hubble_drop_total{reason="POLICY_DENIED"}` — the NetworkPolicies in this repo were decorative under flannel and are enforced under Cilium, and that counter is how the difference stops being a belief. Both metrics servers sit on the same hostNetwork agent pod, so they are scraped as static targets on the node rather than discovered from a `prometheus.io/port` annotation that can only name one of them.
 - **Cloudflare** — DNS. A records pointing at VPS or server IP, plus Fastmail MX/DKIM and Bluesky ATProto records. Two names are proxied: the opt-in `xray.xhttp` hostname, and dither's, which Cloudflare caches (docs/architecture.md, "dither behind Cloudflare's cache").
-- **Gateway** — Hetzner, authenticated by the `hcloud:token` provider key in `Pulumi.main.yaml`. `gateway.k3s` is required: the box provides the cluster.
+- **Gateway** — Hetzner, authenticated by `HCLOUD_TOKEN` from the `pulumi` item in 1Password. `gateway.k3s` is required: the box provides the cluster.
 - **Transports in the cluster** — the cluster runs on the gateway, so xray, hysteria and unbound are DaemonSets there rather than systemd units installed over SSH. All three are `hostNetwork` (they must own the host's real ports, see real client addresses, and treat `127.0.0.1` as the host's loopback), which is also why a DaemonSet: two replicas can never share a node, so "one per matching node" is the shape rather than something an update strategy has to work around. They select on the `jaritanet.radiosilence.dev/vpn-entry` node label (`VPN_ENTRY_LABEL`, read once and passed to both the gateway's `NodePatch` and every nodeSelector as a required argument, so they cannot drift apart), so which machine serves an entry is a property of that machine — `lady` joining the cluster does not make it a VPN entry. Their keys and passwords are Pulumi-held rather than minted on the box: an on-box secret cannot follow a rescheduled pod, and reading one back over SSH is the coupling the move exists to remove. The `-systemd` variants stay for the edges. tailscaled is the exception on the gateway too, a systemd unit: k3s takes the node's tailnet address as its `node-ip`, so tailscaled must be running before the cluster it would otherwise run in.
 - **k3s upgrades** — Rancher's system-upgrade-controller, deployed from its pinned release manifests, plus a server Plan and an agent Plan both reading `k3s.version`. Reach comes from cluster membership rather than a route to the box, which is the only thing that works for a node joined from a cloud-init seed: Pulumi never created it, holds no key for it and has no address for it, so break-glass SSH does not help either. The server Plan cordons rather than drains — the gateway is the only server, so a drain would evict the cluster to nowhere — and agents drain, which leaves the DaemonSet transports running. `k3s.version` and `k3s.ciliumVersion` reach the fleet by separate paths (Plan vs Helm) and must pair, so `CILIUM_K8S_SUPPORT` in `@jaritanet/hetzner` encodes Cilium's tested Kubernetes ranges and `K3sConfSchema` fails to parse a half-bump — a red preview instead of a cluster that comes up healthy and moves no packets. The version updater moves each to the newest patch of its pinned minor; a minor moves by hand, in `infra/src/versions.ts` and the entry's `tagPrefix` together.
 
@@ -315,13 +343,15 @@ touching branch protection.
 3. **Release** — see below.
 
 **Pulumi preview** runs on pull requests that reach the stack: `pulumi preview
---refresh`, which the Pulumi GitHub app reports on the pull request. It surfaces
-resource **replacements** (the gateway VPS) before merge, and the refresh is what
-makes it call the cloud APIs, so a credential revoked since the last deploy
-fails here rather than mid-deploy. It is the only CI job holding a Pulumi token,
-and needs no write scope; the only CI job with one is `image`, whose
-`packages: write` pushes to GHCR. It skips with a notice when a fork's pull
-request is given no secrets.
+--refresh`, with the plan in the job's log. It surfaces resource
+**replacements** (the gateway VPS) before merge, and the refresh is what makes
+it call the cloud APIs, so a credential revoked since the last deploy fails
+here rather than mid-deploy. It is the only CI job holding the 1Password token
+(CD's deploy holds the same one), so a pull request's program runs with every
+credential the stack has, the state bucket's write access included; a fork's
+pull request is given no secrets, and the job skips with a notice. Its GitHub
+token needs no write scope; the only CI job with one is `image`, whose
+`packages: write` pushes to GHCR.
 
 #### Containers
 
@@ -413,4 +443,4 @@ A base image this repository builds on (nginx under `apps/files`, upstream hyste
 - The system runs on minimal hardware: one Hetzner VPS and a home node (`lady`, a Dell OptiPlex)
 - No inbound ports on the home network — the home node joins the cluster outbound, over the tailnet
 - CI needs no tailnet: the program builds its Kubernetes provider from the kubeconfig it reads off the gateway, which addresses the API server at the public IP on :6443 unless `apiViaTailnet` is set
-- Secrets managed through GitHub repository secrets and Pulumi configuration
+- Secrets live in 1Password; GitHub holds only the token CI reads them with

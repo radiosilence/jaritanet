@@ -77,7 +77,7 @@ choices and the `:443` multiplexing.
 ### The gateway is not optional any more
 
 `gateway.k3s` (in `stack.ts`) is required, and the Hetzner provider reads its
-token from the `hcloud:token` provider key: the cluster runs on the VPS that
+token from `HCLOUD_TOKEN` in the `pulumi` item: the cluster runs on the VPS that
 token provisions, so there is no cluster without it.
 
 | | |
@@ -224,7 +224,7 @@ it to.
 - **`main.ts`** — orchestrates everything; **`gateway.ts`** / **`edge.ts`** compose a Hetzner box with transports on it
 - **`stack.ts`** — what jaritanet is: every value that is not a credential, as ordinary TypeScript
 - **`services.ts`** — calls every cluster workload's constructor and publishes what they return
-- **`secrets.ts`** — the only reader of stack config
+- **`secrets.ts`** — the only reader of the secrets `mise run pulumi` hands the program
 - **`schemas.ts`** — the shapes that exist only because they are composed, with the defaults and cross-field invariants a type cannot express
 
 Packages are imported as TypeScript source: Node resolves a workspace symlink to
@@ -232,55 +232,78 @@ its real path, which is outside `node_modules`, so type stripping applies and th
 deploy needs no build step. They are `private` for now — publishing needs a `tsc`
 emit and `@pulumi/pulumi` moved to a peer dependency.
 
-## Secrets
+## Secrets and state
 
-`Pulumi.main.yaml` holds the credentials and nothing else — what the deployment
-*is* lives in `packages/infra/src/stack.ts`. Everything the deploy needs is
-still in the stack, so `pulumi up` from a laptop needs a Pulumi login and
-nothing else.
+Nothing secret is committed, not even as ciphertext, and nothing depends on
+Pulumi Cloud. Every secret the stack uses is a field of the `pulumi` item in the
+`JARITANET` vault in 1Password, and the state is in an R2 bucket whose
+credentials are two more of those fields. `mise run pulumi` reads the item and
+runs the Pulumi CLI with it, so every Pulumi command works through it
+(`mise run pulumi -- stack history`), and a bare `pulumi` reaches nothing.
 
-Service hostnames used to be encrypted here so a public repository would not
-hand out the list. They carry certificates, so Certificate Transparency held
+The item has two sections. `env` is exported as environment variables: the
+providers' tokens, which they read from the environment themselves, the
+bucket's S3 credentials, and `PULUMI_CONFIG_PASSPHRASE`, from which Pulumi
+derives the key that encrypts secrets in the state (its salt is the one line of
+`Pulumi.main.yaml`). `secrets` reaches `src/secrets.ts` as one JSON object,
+keyed by field name. The item is one read however many fields it has, because
+1Password limits how many requests service accounts make in a day, across the
+whole account.
+
+Set a secret with `mise run secret`, which takes the value on stdin so it
+appears in no argument list and no shell history, or edit the item in the
+1Password app; removing a field there unsets it.
+
+```bash
+mise run secret secrets.githubClientSecret       # type it, then Ctrl-D
+mise run secret secrets.koanApnsKey < AuthKey.p8
+```
+
+`mise run pulumi:bootstrap` makes everything this rests on and repairs whatever is
+missing, so it is safe to run again: the vault and the item, the passphrase
+(generated once and never replaced, since the state cannot be read without
+it), the bucket, an account API token that reaches only that bucket's objects,
+and the service account CI reads the vault with. It runs as you: `op` signed in
+through the 1Password app, `cf auth login`, and `gh auth login`.
+
+Every update's checkpoint is kept in the bucket under `.pulumi/history/`. A run
+that dies mid-update leaves its lock under `.pulumi/locks/`, and a backend in a
+bucket has no `pulumi cancel`: once nothing is running, delete that object.
+
+Service hostnames used to be encrypted in the stack config so a public
+repository would not hand out the list. They carry certificates, so Certificate Transparency held
 them regardless, and that only bought anything while the logs were awkward to
 search — crt.name lists every name under a domain in one query. They are plain
 values in `stack.ts` now, which also retires the rule that no doc or comment
 could name a host.
 
-Secrets inside structured config decrypt to ordinary strings: the `secure:`
-wrapper exists only in the stack file, and the `[secret]` in a deploy's output
-is the engine redacting its own stdout. That is what lets a credential sit in
-the block it belongs to instead of a flat key at the root.
-
-```bash
-pulumi config set --path --secret secrets.githubClientSecret
-```
-
 ### GitHub Actions secrets
 
-CI holds one value, because it is the one the stack cannot hold — it is what
-reaches the stack in the first place.
+The deploy holds one value: the token of a 1Password service account that can
+read the `JARITANET` vault and nothing else. `mise run pulumi:bootstrap` creates it and
+sets it here.
 
 | Secret | Workflow | Purpose |
 |---|---|---|
-| `PULUMI_ACCESS_TOKEN` | `ci-cd` (`preview`, `deploy`) | Pulumi Cloud state |
+| `OP_SERVICE_ACCOUNT_TOKEN` | `ci-cd` (`preview`, `deploy`) | Reads the `pulumi` item: the state's credentials and every secret |
 | `APP_PRIVATE_KEY` | `update-apps` | GitHub App key for version-bump commits (pairs with the `APP_ID` repo variable, passed as the action's `client-id`) |
 
-Pull requests show the preview through the Pulumi GitHub app, installed on the
-repository and linked to the Pulumi organisation. Without it the `preview` job
-still runs and fails on a broken program or a revoked credential, but its
-output appears only in the job log.
+A pull request's plan is in the `preview` job's log. Pulumi redacts only what
+the program marks secret, and the logs of a public repository are public, so
+in Actions `mise run pulumi` also registers every value it read with the
+runner's masking.
 
-### Stack configuration
+### The `pulumi` item
 
-`Pulumi.main.yaml` holds credentials and nothing else — everything the
-deployment *is* lives in `packages/infra/src/stack.ts` as TypeScript, and
-`secrets.ts` is the only thing that reads config.
+Everything the deployment *is* lives in `packages/infra/src/stack.ts` as
+TypeScript, and `secrets.ts` is the only thing that reads secrets.
 
-| Key | Required | Purpose |
+| Field | Required | Purpose |
 |---|---|---|
-| `cloudflare:apiToken` | Yes | Provider credential |
-| `hcloud:token` | Yes | Hetzner API token, read by the provider. The cluster runs on the VPS it provisions, so this is not optional |
-| `secrets.cloudflareApiToken` | Yes | Handed to Traefik for the ACME DNS-01 challenge (DNS:Edit, Zone:Read) |
+| `env.PULUMI_CONFIG_PASSPHRASE` | Yes | Encrypts the secrets in the state. Made by `mise run pulumi:bootstrap` |
+| `env.AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | Yes | The state bucket, through an account token that reaches only its objects. Made by `mise run pulumi:bootstrap` |
+| `env.CLOUDFLARE_API_TOKEN` | Yes | The Cloudflare provider's token, also handed to Traefik for the ACME DNS-01 challenge (DNS:Edit, Zone:Read) |
+| `env.HCLOUD_TOKEN` | Yes | Hetzner API token, read by the provider. The cluster runs on the VPS it provisions, so this is not optional |
 | `secrets.githubClientSecret` | Yes | The OAuth app the identity provider authenticates people against |
 | `secrets.ubuntuProToken` | No | Ubuntu Pro, for kernel livepatch. Unset = patching and reboots still happen and only livepatch is skipped |
 | `secrets.vpnUsers` | No | Per-user VPN roster (RBAC). Comma-separated; trailing `+` = admin, e.g. `jc+,guest1`. Unset → single implicit owner-admin. Admin = hy2 + reality, all exits, tailnet; guest = reality-only, direct egress, no tailnet |
@@ -329,7 +352,7 @@ CI does not join the tailnet. It reaches the API server on the VPS's public
 The token comes from console.hetzner.cloud, under Project, Security, API Tokens.
 
 ```bash
-pulumi config set --secret hcloud:token
+mise run secret env.HCLOUD_TOKEN
 ```
 
 Next deploy provisions the VPS, installs k3s on it and deploys everything into
@@ -387,7 +410,7 @@ not load on it. Moving to Debian 13 instead is planned in
 The token is from https://ubuntu.com/pro/dashboard.
 
 ```bash
-pulumi config set --path --secret secrets.ubuntuProToken
+mise run secret secrets.ubuntuProToken
 ```
 
 Adds livepatch on top, which applies high and critical kernel CVE fixes to the
@@ -414,6 +437,9 @@ mise run deps:audit  # Advisories and outdated dependencies, npm and Rust
 mise run deps:bump   # Bump them; npm within the release-age gate
 mise run preview     # Preview the stack
 mise run deploy      # Deploy it
+mise run pulumi -- stack history  # Any Pulumi command, with the secrets
+mise run secret secrets.<name>    # Set a secret, from stdin
+mise run pulumi:bootstrap        # Make or repair the state bucket, the vault and CI's service account
 ```
 
 `check` declares the other checks as `depends`, so mise fans them out across its
@@ -461,12 +487,11 @@ refuses to modify a policy file it has not imported. Bringing it under Pulumi:
    read access alone every deploy succeeds except the one that rebuilds the
    gateway. The secret is shown once, so copy it there and then. Free on the
    Personal plan.
-2. **Put the secret in stack config**, not GitHub secrets — the deploy reads
-   nothing from the environment — and the client id in `tailnet.oauth.clientId`
-   in `stack.ts`:
+2. **Put the secret in 1Password**, not GitHub secrets, and the client id in
+   `tailnet.oauth.clientId` in `stack.ts`:
 
    ```sh
-   pulumi config set --path --secret secrets.tailnetOauthClientSecret <secret>
+   mise run secret secrets.tailnetOauthClientSecret
    ```
 
    Leave `tailnet.name` unset for now. `main.ts` constructs the resource only
