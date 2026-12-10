@@ -1,0 +1,21 @@
+{
+  "name": "@jaritanet/ip",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Tells callers their own address, and where it is, as JSON",
+  "license": "ISC",
+  "author": "James Cleveland <jc@blit.cc>",
+  "files": [
+    "src"
+  ],
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@jaritanet/k8s": "workspace:*",
+    "@pulumi/kubernetes": "4.35.1",
+    "@pulumi/pulumi": "3.278.0"
+  }
+}

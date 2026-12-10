@@ -44,6 +44,7 @@ import { createKoanDemo } from "@jaritanet/koan-demo";
 import { createKoanSite } from "@jaritanet/koan-site";
 import { createSbrSite } from "@jaritanet/sbr-site";
 import { createGroglog } from "@jaritanet/groglog";
+import { createIp } from "@jaritanet/ip";
 import {
   createProfileServer,
   type Exit,
@@ -351,6 +352,11 @@ export function createServices(ctx: EstateContext) {
     });
   }
   add(createSbrSite(provider, "sbr-site", { hostname: hostnames["sbr-site"] }));
+
+  // Callers' own addresses and where they are, answered from the VPS.
+  if (hostnames.ip) {
+    add(createIp(provider, ns, { hostname: hostnames.ip, node: CLOUD_NODE }));
+  }
 
   // A daily London station game. Its boards and players' records are one
   // SQLite file on the VPS's disk, so it is pinned there and runs one replica.
