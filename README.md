@@ -201,6 +201,8 @@ imports `infra`, and the only sideways imports are `@jaritanet/k8s` and
 
 **`@jaritanet/home`** — anonymous read-only Samba and btrfs maintenance on the node holding the disks
 
+**`@jaritanet/update-apps`** — the version updater, not part of the deploy: it moves each pin in `.github/tracked-versions.yml` to the component's latest published release, run by `update-apps.yml` through `mise run update:apps`
+
 Published from other repositories and consumed as dependencies: `@radiosilence/mcp-gateway-pulumi`, `@radiosilence/mariastew-pulumi`, `@radiosilence/seanced-pulumi`, `@radiosilence/koan-pulumi`, `@radiosilence/koan-relay-pulumi`, `@radiosilence/transmet-pulumi` and `@radiosilence/dither-pulumi`.
 
 **`apps/<x>/deploy/pulumi`** — an app's own chart, next to the app
@@ -273,12 +275,10 @@ CI's deploy writes the state only when it ends (`PULUMI_SKIP_CHECKPOINTS`),
 because each write is the whole state; CLAUDE.md describes recovering from a
 runner that died mid-deploy.
 
-Service hostnames used to be encrypted in the stack config so a public
-repository would not hand out the list. They carry certificates, so Certificate Transparency held
-them regardless, and that only bought anything while the logs were awkward to
-search — crt.name lists every name under a domain in one query. They are plain
-values in `stack.ts` now, which also retires the rule that no doc or comment
-could name a host.
+Service hostnames are plain values in `stack.ts`, not secrets. Every one
+carries a certificate, so Certificate Transparency publishes it anyway, and
+crt.sh lists every name under a domain in one query; docs and comments may name
+hosts freely.
 
 ### GitHub Actions secrets
 

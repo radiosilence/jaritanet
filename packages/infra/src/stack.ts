@@ -86,7 +86,7 @@ export const ADMIN_SSH_KEY =
  * should not hand out the list, while conceding that every one of them carries
  * a certificate and is therefore in the Certificate Transparency logs already.
  * That distinction rested on the logs being awkward to search, and it has not
- * survived: crt.name will list every name under a domain in one query. The
+ * survived: crt.sh will list every name under a domain in one query. The
  * encryption was buying nothing and costing a rule that every doc and comment
  * in the repository had to avoid naming a host.
  *

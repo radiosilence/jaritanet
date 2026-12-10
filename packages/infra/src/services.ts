@@ -188,7 +188,6 @@ export function createServices(ctx: EstateContext) {
   // a hostname of its own. MCP clients sign in with koan accounts through
   // koan's own OAuth, at https://<hostname>/mcp.
   if (hostnames.koan) {
-    adoptKoanChart();
     // Pushes to the apps go through the relay below, as every koan server's
     // do; the chart's default leaves push on.
     createKoan(provider, ns, {
@@ -863,24 +862,4 @@ export function publishRoutes(ctx: EstateContext, routes: Route[]) {
   }
 
   return published;
-}
-
-/**
- * koan's objects, as the Helm chart it used to be deployed from named them.
- * Aliased so the move to the package updates them in place: the names and
- * selector labels are the chart's, and a create would collide with them.
- */
-const KOAN_CHART = "urn:pulumi:main::jaritanet::kubernetes:helm.sh/v4:Chart";
-const KOAN_PREVIOUS: Record<string, string> = {
-  "kubernetes:apps/v1:Deployment/koan": `${KOAN_CHART}$kubernetes:apps/v1:Deployment::koan:jaritanet/koan`,
-  "kubernetes:core/v1:Service/koan-service": `${KOAN_CHART}$kubernetes:core/v1:Service::koan:jaritanet/koan-service`,
-  "kubernetes:networking.k8s.io/v1:NetworkPolicy/koan-netpol": `${KOAN_CHART}$kubernetes:networking.k8s.io/v1:NetworkPolicy::koan:jaritanet/koan`,
-};
-
-function adoptKoanChart() {
-  pulumi.runtime.registerResourceTransform(({ type, name, props, opts }) => {
-    const previous = KOAN_PREVIOUS[`${type}/${name}`];
-    if (!previous) return undefined;
-    return { props, opts: pulumi.mergeOptions(opts, { aliases: [previous] }) };
-  });
 }
