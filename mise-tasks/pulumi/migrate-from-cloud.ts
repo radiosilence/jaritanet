@@ -20,7 +20,11 @@
  *
  * Each step checks whether it has happened already, so a run that stopped
  * partway can be repeated. The stack in Pulumi Cloud is left as it was; remove
- * it once deploys from R2 have succeeded.
+ * it once deploys from R2 have succeeded, from `packages/infra`, with
+ * `PULUMI_BACKEND_URL=https://api.pulumi.com pulumi stack rm
+ * radiosilence/jaritanet/main --force --preserve-config`. `--force` removes the
+ * state and leaves the resources alone; without `--preserve-config` it deletes
+ * `Pulumi.main.yaml` too, which by then belongs to the stack in R2.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, rmSync } from "node:fs";

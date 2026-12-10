@@ -3,8 +3,10 @@
 # The stack's secrets are fields of the `pulumi` item in the JARITANET vault in
 # 1Password, and `mise run pulumi` hands them to the program (`src/secrets.ts`).
 # The passphrase is there too: Pulumi derives the key that encrypts secrets in
-# the state from it and this salt. The salt is not secret, and this file holds
-# no ciphertext, so there is nothing in it to attack offline.
+# the state from it and this salt. The line also holds that key's encryption of
+# a fixed string, which is how Pulumi recognises a wrong passphrase, so anyone
+# can test guesses against it offline. That is safe because the passphrase is
+# 48 random bytes rather than something a person chose.
 #
 # What jaritanet *is* lives in `src/stack.ts`, where the compiler checks it.
 config:
