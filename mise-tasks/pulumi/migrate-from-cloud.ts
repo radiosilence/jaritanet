@@ -122,12 +122,17 @@ if (actionsSecrets.some((s) => s.name === "PULUMI_ACCESS_TOKEN")) {
 // A deploy that started before the secret went would still be writing to
 // Pulumi Cloud, and a copy taken now would miss what it does next.
 if (!migrated) {
+  // Inside the project, its own stacks are listed by their short name; the
+  // URL names the stack in full wherever this runs.
   const cloudStack = z
     .array(
-      z.object({ name: z.string(), updateInProgress: z.boolean().optional() }),
+      z.object({
+        url: z.string().optional(),
+        updateInProgress: z.boolean().optional(),
+      }),
     )
     .parse(JSON.parse(cloud(["stack", "ls", "--all", "--json"])))
-    .find((s) => s.name === CLOUD_STACK);
+    .find((s) => s.url?.endsWith(`/${CLOUD_STACK}`));
   if (cloudStack === undefined) {
     throw new Error(`Pulumi Cloud has no ${CLOUD_STACK} to copy`);
   }
