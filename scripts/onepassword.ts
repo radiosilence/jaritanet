@@ -33,13 +33,22 @@ export type Item = z.infer<typeof ItemSchema>;
 /** Values by section label, then by field label. */
 export type Fields = Record<string, Record<string, string>>;
 
-/** Runs `op`, with `input` on its stdin, and returns what it printed. */
+/**
+ * Runs `op`, and returns what it printed. `input` reaches it through `cat`,
+ * because `op` reads a template from stdin only when stdin is a pipe, and Node
+ * gives a child a socket.
+ */
 export const op = (args: string[], input?: string) =>
-  execFileSync("op", args, {
-    input,
-    encoding: "utf8",
-    stdio: ["pipe", "pipe", "inherit"],
-  });
+  input === undefined
+    ? execFileSync("op", args, {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "inherit"],
+      })
+    : execFileSync("sh", ["-c", 'cat | exec op "$@"', "sh", ...args], {
+        input,
+        encoding: "utf8",
+        stdio: ["pipe", "pipe", "inherit"],
+      });
 
 /** The value of field `label` in section `section`; empty counts as absent. */
 export const fieldValue = (item: Item, section: string, label: string) => {
