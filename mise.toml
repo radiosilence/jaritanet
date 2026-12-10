@@ -19,6 +19,7 @@ rust = { version = "stable", components = "rustfmt,clippy" }
 # Compiles auth's stylesheet (`mise run css`). Exact, because CI checks the
 # committed stylesheet against a rebuild.
 "github:tailwindlabs/tailwindcss" = "4.3.5"
+"npm:cf" = "latest"
 
 [env]
 # oxlint, oxfmt, tsc and vitest are workspace binaries. On PATH, a task can name
