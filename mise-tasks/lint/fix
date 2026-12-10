@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Lint and auto-fix"
+set -euo pipefail
+oxlint --fix "$@"

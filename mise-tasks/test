@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Run the test suite (vitest on Node — Pulumi needs Node's v8)"
+set -euo pipefail
+vitest run "$@"

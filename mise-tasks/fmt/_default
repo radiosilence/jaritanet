@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Format with oxfmt"
+set -euo pipefail
+oxfmt --write "$@"

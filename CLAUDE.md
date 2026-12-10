@@ -25,6 +25,8 @@ The same gateway also fronts a censorship-resistant VPN/proxy layer: Xray VLESS-
 
 ### Development
 
+Tasks are executable files under `mise-tasks/`, one per task; a directory is a namespace (`mise-tasks/lint/fix` is `lint:fix`, and `_default` is the namespace's own task). Their dependencies and `dir` are `#MISE` headers in the file. `mise.toml` holds tools and env only.
+
 - `mise run typecheck` - Type check every package
 - `mise run test` - Run tests (vitest on Node — Pulumi needs Node's v8)
 - `mise run lint` - Lint code with oxlint
@@ -34,10 +36,11 @@ The same gateway also fronts a censorship-resistant VPN/proxy layer: Xray VLESS-
 - `mise run css` - Check auth's templates against the koan web kit (kit-check), then rebuild its committed stylesheet from the `koan-kit-web` crate's source after changing `apps/auth/styles` or a template
 - `mise run fmt:check` - Check formatting with oxfmt
 - `mise run preview` / `mise run deploy` - Wrap the Pulumi CLI. The credentials come from the stack, so both need a Pulumi login and nothing else. CI runs the same CLI directly.
+- `mise run check:profiles` - Run the real sing-box binary over every profile shape (needs docker)
 - `mise run check` - Lint, actionlint, format, typecheck and test. They are independent, so mise runs them in parallel and a failure stops only its dependents.
 - `mise run deps:audit` - Report npm and RustSec advisories and outdated dependencies, without changing anything
 - `mise run deps:bump` - Bump the npm packages `aube outdated` reports (which respects `minimumReleaseAge`), refresh the lockfile for transitive advisories, and `cargo update` each Rust app. `@radiosilence/*` is left to `update-apps`, and `@types/node` stays on its node major. Cargo has no age gate, so read the lockfile diff
-- `./scripts/update-apps/update-apps.ts --dry-run` - Report which tracked components have moved, without writing or committing anything
+- `mise run update:apps --dry-run` - Report which tracked components have moved, without writing or committing anything
 
 ### Git Hooks
 
@@ -395,11 +398,11 @@ A base image this repository builds on (nginx under `apps/files`, upstream hyste
   compiled by `mise run css` into the committed `assets/app.css`, so building
   the binary needs neither Node nor Tailwind
 
-## Utility Scripts
+## Node Provisioning Tasks
 
-- **`scripts/k3s-node-token`** - Prints the k3s join token, read off the control-plane node through the API. The token exists only on that box and nothing in the stack reads it back, so a privileged pod is the way in until SSH exists
-- **`scripts/make-seed-drive`** - Builds the cloud-init seed drive that provisions a bare-metal node. A node is flashed with Ubuntu's cloud image directly rather than booted from an installer, which avoids betting on the boot order and BIOS password of a second-hand machine; the config arrives separately on a FAT32 volume labelled `CIDATA`, because macOS cannot write the image's ext4 root
-- **`scripts/lima-node`** - Joins a throwaway Lima VM to the cluster as a k3s agent, on the tailnet so the control plane can reach its kubelet back. Exercises the agent join path without hardware
+- **`mise run k3s:token`** - Prints the k3s join token, read off the control-plane node through the API. The token exists only on that box and nothing in the stack reads it back, so a privileged pod is the way in until SSH exists
+- **`mise run seed`** - Builds the cloud-init seed drive that provisions a bare-metal node. A node is flashed with Ubuntu's cloud image directly rather than booted from an installer, which avoids betting on the boot order and BIOS password of a second-hand machine; the config arrives separately on a FAT32 volume labelled `CIDATA`, because macOS cannot write the image's ext4 root
+- **`mise run lima:node`** - Joins a throwaway Lima VM to the cluster as a k3s agent, on the tailnet so the control plane can reach its kubelet back. Exercises the agent join path without hardware
 
 ## Development Notes
 

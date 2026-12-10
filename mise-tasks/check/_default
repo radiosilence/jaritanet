@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Everything CI checks"
+#MISE depends=["lint", "lint:workflows", "fmt:check", "typecheck", "test"]
+#
+# No body of its own. The dependencies are independent, so mise fans them out
+# across its job pool instead of running a list in an order nothing requires,
+# and a failure stops the dependents rather than the whole run.

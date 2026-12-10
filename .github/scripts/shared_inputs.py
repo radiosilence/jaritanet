@@ -16,9 +16,13 @@ for the change between two commits:
   they reach `ts` alone. A change to the lockfile's settings or format reaches
   both.
 - mise.toml: a tool a domain's jobs install (node and aube for `ts`; those and
-  pulumi for `deploy`; rust for `rust`; node, rust and Tailwind for `styles`), a task they run or one those tasks
-  depend on, or anything outside [tools] and [tasks], such as [env], which
-  every job reads.
+  pulumi for `deploy`; rust for `rust`; node, rust and Tailwind for `styles`),
+  or anything outside [tools], such as [env], which every job reads.
+- mise-tasks/: a task a domain's jobs run, or one those tasks depend on. A
+  task is a file there, named by its path (`lint/fix` is `lint:fix`, and
+  `_default` names its directory), and lists its dependencies in a
+  `#MISE depends=[...]` header. A TypeScript file is also a source the `ts`
+  checks lint, format and typecheck.
 
     python3 shared_inputs.py BASE HEAD
 """
@@ -160,22 +164,46 @@ def lock_reaches_deploy(old, new, members):
     )
 
 
-def mise_reaches(old, new):
-    """(ts, deploy, rust, styles) for a change to mise.toml."""
+def task_name(path):
+    """The mise task a file under mise-tasks/ defines."""
+    parts = path.removeprefix("mise-tasks/").split("/")
+    parts[-1] = parts[-1].removesuffix(".ts")
+    if parts[-1] == "_default":
+        parts.pop()
+    return ":".join(parts)
+
+
+def file_tasks(rev):
+    """Task name to (path, text) for every task file at a revision."""
+    out = subprocess.run(["git", "ls-tree", "-r", "--name-only", rev, "mise-tasks"], capture_output=True, text=True)
+    paths = out.stdout.split() if out.returncode == 0 else []
+    return {task_name(path): (path, show(rev, path)) for path in paths}
+
+
+def task_depends(text):
+    match = re.search(r"^(?:#|//)MISE depends=(\[.*\])\s*$", text, re.M)
+    return json.loads(match.group(1)) if match else []
+
+
+def mise_reaches(old, new, tasks_before, tasks_after):
+    """(ts, deploy, rust, styles) for a change to mise.toml or to a task file."""
     before = tomllib.loads(old) if old else {}
     after = tomllib.loads(new) if new else {}
     tools_before, tools_after = before.pop("tools", {}), after.pop("tools", {})
-    tasks_before, tasks_after = before.pop("tasks", {}), after.pop("tasks", {})
+    # Tasks are files now; a [tasks] table left in either revision is not one.
+    before.pop("tasks", None), after.pop("tasks", None)
     if before != after:
         return True, True, True, True
     tools = {t for t in tools_before.keys() | tools_after.keys() if tools_before.get(t) != tools_after.get(t)}
     tasks = {t for t in tasks_before.keys() | tasks_after.keys() if tasks_before.get(t) != tasks_after.get(t)}
+    typescript = any(
+        entry[0].endswith(".ts") for name in tasks for entry in (tasks_before.get(name), tasks_after.get(name)) if entry
+    )
 
     graph = {}
     for table in (tasks_before, tasks_after):
-        for name, task in table.items():
-            listed = task.get("depends", []) if isinstance(task, dict) else []
-            graph.setdefault(name, set()).update(d.split()[0] for d in ([listed] if isinstance(listed, str) else listed))
+        for name, (_, text) in table.items():
+            graph.setdefault(name, set()).update(d.split()[0] for d in task_depends(text))
 
     def reached(roots):
         seen, stack = set(), list(roots)
@@ -187,7 +215,7 @@ def mise_reaches(old, new):
         return bool(seen & tasks)
 
     return (
-        bool(tools & TS_TOOLS) or reached(TS_TASKS),
+        bool(tools & TS_TOOLS) or typescript or reached(TS_TASKS),
         bool(tools & DEPLOY_TOOLS) or reached(DEPLOY_TASKS),
         bool(tools & RUST_TOOLS),
         bool(tools & STYLES_TOOLS) or reached(STYLES_TASKS),
@@ -214,7 +242,9 @@ def main():
     old_lock, new_lock = show(base, "aube-lock.yaml"), show(head, "aube-lock.yaml")
     lock_ts = old_lock != new_lock
     lock_deploy = lock_ts and lock_reaches_deploy(old_lock, new_lock, workspace_members((base, old_lock), (head, new_lock)))
-    mise_ts, mise_deploy, mise_rust, mise_styles = mise_reaches(show(base, "mise.toml"), show(head, "mise.toml"))
+    mise_ts, mise_deploy, mise_rust, mise_styles = mise_reaches(
+        show(base, "mise.toml"), show(head, "mise.toml"), file_tasks(base), file_tasks(head)
+    )
     print(f"ts={str(lock_ts or mise_ts).lower()}")
     print(f"deploy={str(lock_deploy or mise_deploy).lower()}")
     print(f"rust={str(mise_rust).lower()}")

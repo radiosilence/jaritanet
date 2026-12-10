@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#MISE description="Type check every package"
+#
+# `-e` guards the globs: one that matches nothing is left unexpanded, and tsc
+# would be handed the literal.
+set -euo pipefail
+for p in packages/*/tsconfig.json apps/*/deploy/pulumi/tsconfig.json scripts/tsconfig.json; do
+  [ -e "$p" ] || continue
+  echo "→ $p"
+  tsc -p "$p"
+done

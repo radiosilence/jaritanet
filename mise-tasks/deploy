@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Deploy the stack"
+#MISE dir="packages/infra"
+set -euo pipefail
+pulumi up "$@"
