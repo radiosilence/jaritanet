@@ -1,4 +1,6 @@
-#!/bin/bash
+#!/usr/bin/env bash
+#MISE description="Join a throwaway Lima VM to the cluster as a k3s agent (needs TS_AUTHKEY)"
+#
 # Joins a throwaway Lima VM to the cluster as a k3s agent.
 #
 # Useful for exercising the agent join path without hardware — which is how the
@@ -31,7 +33,7 @@
 # dropped from the tailnet when it goes offline, taking the address kubelet
 # advertises with it) and tagged, since tagged nodes have no key expiry.
 #
-# Usage: TS_AUTHKEY=tskey-auth-… scripts/lima-node [name]
+# Usage: TS_AUTHKEY=tskey-auth-… mise run lima:node [name]
 # Remove with: limactl delete -f <name> && kubectl delete node lima-<name>
 set -euo pipefail
 
@@ -44,7 +46,7 @@ SERVER="$(kubectl --context "$CONTEXT" config view --minify \
 VERSION="$(kubectl --context "$CONTEXT" get nodes \
   -l node-role.kubernetes.io/control-plane \
   -o jsonpath='{.items[0].status.nodeInfo.kubeletVersion}')"
-TOKEN="$(scripts/k3s-node-token "$CONTEXT")"
+TOKEN="$(mise run -q k3s:token "$CONTEXT")"
 
 limactl start --name="$NAME" --vm-type=vz --cpus=2 --memory=4 --tty=false \
   template://ubuntu-lts

@@ -1,4 +1,6 @@
 #!/usr/bin/env -S node --experimental-strip-types
+//MISE description="Validate every profile shape against the real sing-box binary (needs docker)"
+//MISE depends=["setup"]
 /**
  * Runs the real sing-box binary over every profile shape we deliver.
  *
@@ -19,7 +21,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { buildProfile } from "../packages/vpn/src/singbox.ts";
+import { buildProfile } from "../../packages/vpn/src/singbox.ts";
 
 /**
  * The oldest core a delivered profile must work on. Raising it is a deliberate
@@ -68,8 +70,8 @@ hQ2uAiARvbMllWO/lUT1EV3lKn/SLI2+hROeHL6EGKFHgosE0w==
 const edge = { ...node, name: "helsinki", server: "5.6.7.8" };
 // `server` is the exit's tailnet address, and it was missing here — so every
 // profile this validated carried an exit outbound with no server at all, which
-// is not a shape any device is ever handed. Nothing caught it because scripts/
-// was not typechecked.
+// is not a shape any device is ever handed. Nothing caught it because
+// these tasks were not typechecked.
 const exits = [
   {
     name: "home",

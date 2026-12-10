@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Check formatting"
+#MISE depends=["setup"]
+set -euo pipefail
+oxfmt --check "$@"

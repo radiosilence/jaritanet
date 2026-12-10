@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+#MISE description="Report advisories and outdated dependencies, npm and Rust"
+#MISE depends=["setup"]
+#
+# Report only: an advisory or a newer release is something to read before
+# acting on, so this exits zero and leaves the tree alone.
+aube audit || true
+aube outdated -r || true
+for d in apps/*/; do
+  [ -e "$d/Cargo.toml" ] || continue
+  echo "→ $d"
+  (cd "$d" && cargo audit -q; cargo update --dry-run) || true
+done

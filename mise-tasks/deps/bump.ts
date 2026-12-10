@@ -1,4 +1,6 @@
 #!/usr/bin/env -S node --experimental-strip-types --no-warnings
+//MISE description="Bump npm and Cargo dependencies to the newest releases the age gate admits"
+//MISE depends=["setup"]
 /**
  * Moves every npm dependency to the newest release the age gate admits,
  * refreshes the lockfile for advisories in transitive dependencies, and runs

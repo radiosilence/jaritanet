@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#MISE description="Report or apply upstream version bumps"
+#MISE depends=["setup"]
+#
+# The updater stays in scripts/update-apps: it is a module with unit tests and
+# a workflow trigger of its own, which a task file would not carry.
+set -euo pipefail
+exec ./scripts/update-apps/update-apps.ts "$@"

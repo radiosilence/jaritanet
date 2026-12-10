@@ -50,7 +50,7 @@ export function createK3s(
   // `node-ip` is the box's tailnet address. The rest of the cluster reaches a
   // node at whatever it reports as its InternalIP, and the home node is behind
   // NAT with no forwarded ports, so its tailnet address is the only one that
-  // can be reached at all. Agents set theirs the same way (make-seed-drive).
+  // can be reached at all. Agents set theirs the same way (mise-tasks/seed).
   //
   // Read on the box rather than passed in: this program never learns the
   // address, and reading it here means a node that re-registers with a new one
@@ -70,7 +70,7 @@ export function createK3s(
   // of any update that needs it, so the age rule fires only in quiet weeks; the
   // thresholds are the guarantee. An image removed
   // and wanted again is pulled again. Agents carry the same file
-  // (make-seed-drive).
+  // (mise-tasks/seed).
   const nodeConfig = new command.remote.Command(
     "k3s-node-config",
     {
@@ -256,7 +256,7 @@ export function readK3sAgentToken(
 /**
  * Joins a box to the cluster as a k3s agent, over SSH.
  *
- * The join a seeded home node makes at first boot (scripts/make-seed-drive),
+ * The join a seeded home node makes at first boot (mise-tasks/seed),
  * for a box this program reaches instead: the same tailnet address as
  * `node-ip`, since that is how the control plane reaches every kubelet, the
  * same image collection drop-in, the server's k3s version, and the CNI plugin

@@ -1184,7 +1184,7 @@ Live tradeoffs worth knowing, not necessarily bugs:
 - **MPTCP is off on every node.** Go opens listeners as MPTCP by default, so
   every Go daemon on a node (the k3s API included, which is public) accepted it
   while nothing used it. CVE-2026-98432 made that remote root on unpatched
-  kernels. `createNetworkHardening` (cloud boxes) and `make-seed-drive` (home
+  kernels. `createNetworkHardening` (cloud boxes) and `mise-tasks/seed` (home
   nodes) carry the same sysctl file.
 
   There is no persistent nftables rule for that CVE's IP-options trigger. A

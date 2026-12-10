@@ -165,7 +165,7 @@ ${reload}`,
  * intervals in days, checked against stamp files: a timer firing more often
  * than they allow does nothing. The cost is a reboot of a minute or two at an
  * unpredictable hour, a few times a week, which a VPN client rides out by
- * reconnecting. Home nodes keep the 04:00 window `scripts/make-seed-drive`
+ * reconnecting. Home nodes keep the 04:00 window `mise-tasks/seed`
  * gives them, since nothing reaches them from the internet.
  *
  * Each box upgrades at its own minute past every second hour, derived from its
@@ -370,7 +370,7 @@ test "$(sysctl -n net.core.wmem_max)" = 16777216`,
  *
  * The hostNetwork transports share the host namespace and so the sysctl;
  * a pod's own namespace starts with MPTCP enabled regardless.
- * `scripts/make-seed-drive` carries the same file for home nodes.
+ * `mise-tasks/seed` carries the same file for home nodes.
  */
 export function createNetworkHardening(
   name: string,
@@ -821,7 +821,7 @@ ${trial ? "[ -f /var/lib/kernel-trial/pending ] || /usr/local/sbin/kernel-trial 
  * cache, that is space the logs, which mostly repeat k3s's, have no use for.
  * The restart is what makes journald read the drop-in; the vacuum trims what is
  * already there instead of waiting for journald to rotate down to the cap.
- * `scripts/make-seed-drive` carries the same file for home nodes.
+ * `mise-tasks/seed` carries the same file for home nodes.
  */
 export function createJournalLimit(
   name: string,
