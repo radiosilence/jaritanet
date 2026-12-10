@@ -83,10 +83,13 @@ Nothing here can be extracted, because there is nothing to extract it *to*.
 ### Packages
 
 Components live in their own packages and know nothing about this deployment;
-`packages/infra` is the only thing that knows what jaritanet is. Nothing imports
+`packages/infra` is the only thing that knows what jaritanet is, apart from
+`packages/update-apps`, which edits this repository's pins and is not part of
+the deploy. Nothing imports
 `infra`, and the only sideways imports are `@jaritanet/k8s` and
 `@jaritanet/remote`, both of which are leaves.
 
+- **`@jaritanet/update-apps`** — the version updater `update-apps.yml` runs through `mise run update:apps`: see App Version Updates below
 - **`@jaritanet/k8s`** — Deployment/Service/PV/PVC templates and the primitives the others share (`ImageSchema`, `ResourcesSchema`, `sha256hex`). `ResourcesSchema` carries the sizing policy: requests from measured usage, generous memory limits, no CPU limits
 - **`@jaritanet/remote`** — `remotePreamble`, the shell every `command.remote.Command` opens with: wait for cloud-init, then set a dpkg lock timeout apt honours on its own so the vendor installers inherit it. It has no dependencies and belongs to no cloud, which is what lets the `-systemd` transports and the k3s install share one copy without either depending on the other
 - **`@jaritanet/vpn`** — the transports: Xray VLESS-REALITY, Hysteria2, tailnet relay, `unbound`, ss-rust exits, and the sing-box profile builder. Xray and Hysteria2 each have a DaemonSet form and a `-systemd` form; `unbound` and the exits run only in the cluster, and the tailnet relay runs as a systemd unit, because k3s takes its address as `node-ip`. A `-systemd` form takes an SSH connection and opaque `dependsOn`, so it works on any reachable box rather than one cloud's server type

@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from "node:child_process";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -10,8 +10,8 @@ import { buildProfile } from "./singbox.ts";
  * Runs the real sing-box binary over every profile shape we deliver.
  *
  * sing-box's published schema always describes the latest release, so it
- * cannot answer the question that costs us:
- * will the core our devices run accept this? July's outage was `store_dns`,
+ * cannot answer the question that costs us: will the core our devices run
+ * accept this? July's outage was `store_dns`,
  * valid in current sing-box and rejected by the 1.13 cores every device was on,
  * and every device fetches the same file, so the whole fleet went down at once.
  *
@@ -21,7 +21,8 @@ import { buildProfile } from "./singbox.ts";
  * to be 32 bytes of base64url, a UUID has to parse and the pinned hy2
  * certificate has to be a PEM certificate.
  *
- * Skipped without a docker daemon. CI always has one.
+ * Outside CI it is skipped when docker cannot run the image: no daemon, or no
+ * copy of the image and no network to pull one. In CI it always runs.
  */
 
 /**
@@ -88,38 +89,48 @@ const profiles = [
   ["admin-xhttp", { name: "jc", role: "admin" } as const, [xhttpNode]],
 ] as const;
 
-const docker = (() => {
+const docker = (args: string[], timeout: number) => {
   try {
-    execFileSync("docker", ["version"], { stdio: "ignore" });
+    execFileSync("docker", args, { stdio: "ignore", timeout });
     return true;
   } catch {
     return false;
   }
-})();
+};
 
-describe.skipIf(!docker)(`sing-box ${MIN_CORE} accepts`, () => {
+const runnable =
+  Boolean(process.env.CI) ||
+  (docker(["version"], 10_000) &&
+    (docker(["image", "inspect", IMAGE], 10_000) ||
+      docker(["pull", "--quiet", IMAGE], 120_000)));
+
+describe.skipIf(!runnable)(`sing-box ${MIN_CORE} accepts`, () => {
   it.concurrent.each(profiles)(
     "%s",
     { timeout: 120_000 },
     async (label, user, nodes) => {
       const dir = await mkdtemp(join(tmpdir(), "jaritanet-profile-"));
-      const file = join(dir, `${label}.json`);
-      await writeFile(
-        file,
-        JSON.stringify(buildProfile(user, [...nodes], "ts.net", exits)),
-      );
-      await promisify(execFile)("docker", [
-        "run",
-        "--rm",
-        "-v",
-        `${file}:/config.json:ro`,
-        "--entrypoint",
-        "sing-box",
-        IMAGE,
-        "check",
-        "-c",
-        "/config.json",
-      ]);
+      try {
+        const file = join(dir, `${label}.json`);
+        await writeFile(
+          file,
+          JSON.stringify(buildProfile(user, [...nodes], "ts.net", exits)),
+        );
+        await promisify(execFile)("docker", [
+          "run",
+          "--rm",
+          "-v",
+          `${file}:/config.json:ro`,
+          "--entrypoint",
+          "sing-box",
+          IMAGE,
+          "check",
+          "-c",
+          "/config.json",
+        ]);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
     },
   );
 });

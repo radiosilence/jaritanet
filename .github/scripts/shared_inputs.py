@@ -27,6 +27,7 @@ for the change between two commits:
     python3 shared_inputs.py BASE HEAD
 """
 
+import fnmatch
 import json
 import os
 import re
@@ -179,11 +180,12 @@ def tasks_at(rev, toml):
     tasks = {}
     for path in out.stdout.split() if out.returncode == 0 else []:
         text = show(rev, path)
-        match = re.search(r"^#MISE depends=(\[.*\])\s*$", text, re.M)
+        match = re.search(r"^#MISE depends=(.*?)\s*$", text, re.M)
         tasks[task_name(path)] = (text, json.loads(match.group(1)) if match else [])
     for name, task in toml.get("tasks", {}).items():
         tasks[name] = (json.dumps(task, sort_keys=True), task.get("depends", []))
-    return tasks
+    # mise takes a lone name as well as a list.
+    return {name: (text, [depends] if isinstance(depends, str) else depends) for name, (text, depends) in tasks.items()}
 
 
 def mise_reaches(old, new, rev_before, rev_after):
@@ -198,10 +200,14 @@ def mise_reaches(old, new, rev_before, rev_after):
     tools = {t for t in tools_before.keys() | tools_after.keys() if tools_before.get(t) != tools_after.get(t)}
     tasks = {t for t in tasks_before.keys() | tasks_after.keys() if tasks_before.get(t) != tasks_after.get(t)}
 
+    # A dependency may be a glob (`lint:*`), which depends on every task it
+    # matches.
+    names = tasks_before.keys() | tasks_after.keys()
     graph = {}
     for table in (tasks_before, tasks_after):
         for name, (_, depends) in table.items():
-            graph.setdefault(name, set()).update(d.split()[0] for d in depends)
+            for d in depends:
+                graph.setdefault(name, set()).update(fnmatch.filter(names, d.split()[0]) or [d.split()[0]])
 
     def reached(roots):
         seen, stack = set(), list(roots)

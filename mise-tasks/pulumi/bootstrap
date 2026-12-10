@@ -26,6 +26,8 @@ token_name=jaritanet-state
 service_account=jaritanet-github-actions
 permission="Workers R2 Storage Bucket Item Write"
 secret="$MISE_TASK_DIR/../secret"
+# The notes of an item `secret` creates.
+export ITEM_NOTE="Read by mise run pulumi: the env section is exported as environment variables, and the secrets section reaches packages/infra/src/secrets.ts."
 
 say() { echo "→ $*" >&2; }
 die() {
@@ -70,7 +72,10 @@ field() {
   ' <<<"$item"
 }
 
-if ! op vault get "$vault" >/dev/null 2>&1; then
+if ! op vault get "$vault" >/dev/null 2>"$errors"; then
+  # 1Password allows two vaults of one name, after which every --vault is
+  # ambiguous, so only a vault that is certainly missing is made.
+  grep -q "isn't a vault" "$errors" || die "op vault get $vault: $(cat "$errors")"
   say "creating the $vault vault"
   op vault create "$vault" --description "jaritanet: what Pulumi and its CI read" >/dev/null
 fi
@@ -115,27 +120,37 @@ if [ -z "$existing_id" ] || [ "$held_id" != "$existing_id" ] || [ -z "$held_key"
     policies=$(jq -cn --arg g "$group" --arg r "com.cloudflare.edge.r2.bucket.${CLOUDFLARE_ACCOUNT_ID}_default_$bucket" \
       '[{effect: "allow", permission_groups: [{id: $g}], resources: {($r): "*"}}]')
     created=$(cf accounts tokens create --name "$token_name" --policies "$policies")
-    id=$(jq -er '.id // error("no id")' <<<"$created") || die "cf accounts tokens create answered without an id: $created"
+    id=$(jq -er '.id // error("no id")' <<<"$created") ||
+      die "cf accounts tokens create answered without an id; its keys: $(jq -c keys <<<"$created" 2>/dev/null)"
     value=$(jq -er '.value // error("no value")' <<<"$created") ||
       die "the $token_name token was created but its value could not be read; run this again, which rolls it"
   else
     say "rolling the $token_name token, whose secret 1Password does not hold"
     id=$existing_id
-    # Printed as a bare string, a JSON string, or an object holding it.
+    # Printed as a bare string, a JSON string, or an object holding it; JSON of
+    # any other shape is refused rather than stored as the token.
     rolled=$(cf accounts tokens roll "$id" --force)
-    value=$(jq -er 'if type == "object" then .value else . end | strings' <<<"$rolled" 2>/dev/null || printf '%s' "$rolled")
+    if jq -e . <<<"$rolled" >/dev/null 2>&1; then
+      value=$(jq -r 'if type == "object" then .value else . end | strings' <<<"$rolled")
+    else
+      value=$rolled
+    fi
     [ -n "$value" ] && [[ "$value" != *[[:space:]]* ]] ||
       die "the $token_name token was rolled but its new value could not be read; run this again, which rolls it again"
   fi
-  printf '%s' "$id" | "$secret" env.AWS_ACCESS_KEY_ID
+  # The key first: a held id matching the live token is what marks the pair as
+  # complete, so a run that stops between the two writes rolls it next time.
   printf '%s' "$value" | openssl dgst -sha256 -r | cut -d' ' -f1 | "$secret" env.AWS_SECRET_ACCESS_KEY
+  printf '%s' "$id" | "$secret" env.AWS_ACCESS_KEY_ID
 fi
 
 service_token=$(field github-actions env OP_SERVICE_ACCOUNT_TOKEN)
 if [ -z "$service_token" ]; then
   say "creating the $service_account service account, which can only read the $vault vault"
   service_token=$(op service-account create "$service_account" --vault "$vault:read_items" --raw)
-  printf '%s' "$service_token" | "$secret" github-actions/env.OP_SERVICE_ACCOUNT_TOKEN ||
+  printf '%s' "$service_token" |
+    ITEM_NOTE="The token of the service account CI reads the vault with. mise run pulumi:bootstrap sets it as the repository's OP_SERVICE_ACCOUNT_TOKEN." \
+      "$secret" github-actions/env.OP_SERVICE_ACCOUNT_TOKEN ||
     die "the $service_account service account exists but its token could not be stored: delete it under Developer → Service Accounts in 1Password, then run this again"
 fi
 say "setting the repository's OP_SERVICE_ACCOUNT_TOKEN"
