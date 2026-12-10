@@ -119,7 +119,7 @@ the version and `exports` fields are for; it needs a `tsc` emit and
 
 ### Single Pulumi Stack
 
-Everything still deploys in one `pulumi up` from `packages/infra/`.
+Everything deploys in one `pulumi up` from `packages/infra/`.
 
 ### State in R2, secrets in 1Password
 
