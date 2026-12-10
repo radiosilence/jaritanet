@@ -361,11 +361,11 @@ export function createServices(ctx: EstateContext) {
     // this bounds a script pulling packages in a loop, not a router.
     const middleware = (name: string, spec: object) =>
       new k8s.apiextensions.CustomResource(
-        `sbr-openwrt-feed-${name}`,
+        `sbr-site-openwrt-feed-${name}`,
         {
           apiVersion: "traefik.io/v1alpha1",
           kind: "Middleware",
-          metadata: { name: `sbr-openwrt-feed-${name}`, namespace: ns },
+          metadata: { name: `sbr-site-openwrt-feed-${name}`, namespace: ns },
           spec,
         },
         { provider, dependsOn: ctx.traefik ? [ctx.traefik] : [] },
