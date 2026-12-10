@@ -25,7 +25,7 @@ The same gateway also fronts a censorship-resistant VPN/proxy layer: Xray VLESS-
 
 ### Development
 
-Tasks are executable files under `mise-tasks/`, one per task; a directory is a namespace (`mise-tasks/lint/fix` is `lint:fix`, and `_default` is the namespace's own task). Their dependencies and `dir` are `#MISE` headers in the file. `mise.toml` holds tools and env only. A task is a shell script unless it needs the workspace's TypeScript; code that does lives in a package, tested there, and the task only runs it. Every task that runs a workspace binary or imports a workspace package depends on `setup`, which installs when `node_modules` is older than the lockfile, so a fresh worktree needs no manual install.
+A task that runs one command is an entry in `mise.toml`'s `[tasks]`. Anything longer is an executable script under `mise-tasks/`, where a directory is a namespace (`mise-tasks/pulumi/bootstrap` is `pulumi:bootstrap`, and `_default` is the namespace's own task) and dependencies and `dir` are `#MISE` headers. Scripts are shell unless they need the workspace's TypeScript; code that does lives in a package with its tests and is run through that package's `bin`, as `update-apps` is. Every task that runs a workspace binary or imports a workspace package depends on `setup`, which installs when `node_modules` is older than the lockfile, so a fresh worktree needs no manual install.
 
 - `mise run typecheck` - Type check every package
 - `mise run test` - Run tests (vitest on Node — Pulumi needs Node's v8)
@@ -35,8 +35,7 @@ Tasks are executable files under `mise-tasks/`, one per task; a directory is a n
 - `mise run fmt` - Format code with oxfmt
 - `mise run css` - Check auth's templates against the koan web kit (kit-check), then rebuild its committed stylesheet from the `koan-kit-web` crate's source after changing `apps/auth/styles` or a template
 - `mise run fmt:check` - Check formatting with oxfmt
-- `mise run pulumi -- <args>` - The Pulumi CLI with the stack's secrets from 1Password, and the only way to reach the stack, since the state's credentials are among them. CI runs it too
-- `mise run preview` / `mise run deploy` - `pulumi preview` / `pulumi up` through `mise run pulumi`. On a laptop they need `op` signed in through the 1Password app, and nothing else
+- `mise run pulumi -- <args>` - The Pulumi CLI with the stack's secrets from 1Password, and the only way to reach the stack, since the state's credentials are among them: `mise run pulumi -- preview`, `mise run pulumi -- up`. CI runs it too. On a laptop it needs `op` signed in through the 1Password app, and nothing else
 - `mise run secret [<item>/]<section>.<name>` - Set a field of the `pulumi` item, or of `<item>`, (`secrets.<name>` or `env.<VARIABLE>`) from stdin, in place of `pulumi config set --secret`
 - `mise run pulumi:bootstrap` - Make or repair everything Pulumi needs before it can run: the R2 state bucket and its token, the 1Password vault and passphrase, and CI's service account. Each step looks before it makes anything, so it is safe to run again
 - `mise run check` - Lint, actionlint, format, typecheck and test. They are independent, so mise runs them in parallel and a failure stops only its dependents.

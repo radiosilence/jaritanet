@@ -1,5 +1,0 @@
-#!/usr/bin/env bash
-#MISE description="Lint with oxlint"
-#MISE depends=["setup"]
-set -euo pipefail
-oxlint "$@"

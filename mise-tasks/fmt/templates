@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-#MISE description="Format auth's askama templates with askama-analyzer"
-set -euo pipefail
-askama-analyzer fmt apps/auth

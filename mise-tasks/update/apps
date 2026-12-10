@@ -1,5 +1,0 @@
-#!/usr/bin/env bash
-#MISE description="Report or apply upstream version bumps (--dry-run to only report)"
-#MISE depends=["setup"]
-set -euo pipefail
-exec node --experimental-strip-types --no-warnings packages/update-apps/src/main.ts "$@"

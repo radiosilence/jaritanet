@@ -1,3 +1,4 @@
+#!/usr/bin/env -S node --experimental-strip-types --no-warnings
 /**
  * Walks the tracked components, bumps whichever moved, and pushes a commit per
  * component.

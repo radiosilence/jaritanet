@@ -12,6 +12,9 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      '@jaritanet/update-apps':
+        specifier: workspace:*
+        version: link:packages/update-apps
       '@tsconfig/node-ts':
         specifier: 23.6.5
         version: 23.6.5

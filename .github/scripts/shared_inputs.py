@@ -18,11 +18,11 @@ for the change between two commits:
 - mise.toml: a tool a domain's jobs install (node and aube for `ts`; those,
   pulumi, op and jq for `deploy`; rust for `rust`; node, rust and Tailwind for
   `styles`),
-  or anything outside [tools], such as [env], which every job reads.
-- mise-tasks/: a task a domain's jobs run, or one those tasks depend on. A
-  task is a file there, named by its path (`lint/fix` is `lint:fix`, and
-  `_default` names its directory), and lists its dependencies in a
-  `#MISE depends=[...]` header.
+  or anything outside [tools] and [tasks], such as [env], which every job reads.
+- Tasks: one a domain's jobs run, or one those tasks depend on. A task is an
+  entry of mise.toml's [tasks], or a file under mise-tasks/ named by its path
+  (`pulumi/bootstrap` is `pulumi:bootstrap`, and `_default` names its
+  directory) that lists its dependencies in a `#MISE depends=[...]` header.
 
     python3 shared_inputs.py BASE HEAD
 """
@@ -172,24 +172,26 @@ def task_name(path):
     return ":".join(parts)
 
 
-def file_tasks(rev):
-    """Task name to (path, text) for every task file at a revision."""
+def tasks_at(rev, toml):
+    """Task name to (definition, dependencies) for every task at a revision:
+    the files under mise-tasks/ and the [tasks] table of mise.toml."""
     out = subprocess.run(["git", "ls-tree", "-r", "--name-only", rev, "mise-tasks"], capture_output=True, text=True)
-    paths = out.stdout.split() if out.returncode == 0 else []
-    return {task_name(path): (path, show(rev, path)) for path in paths}
+    tasks = {}
+    for path in out.stdout.split() if out.returncode == 0 else []:
+        text = show(rev, path)
+        match = re.search(r"^#MISE depends=(\[.*\])\s*$", text, re.M)
+        tasks[task_name(path)] = (text, json.loads(match.group(1)) if match else [])
+    for name, task in toml.get("tasks", {}).items():
+        tasks[name] = (json.dumps(task, sort_keys=True), task.get("depends", []))
+    return tasks
 
 
-def task_depends(text):
-    match = re.search(r"^(?:#|//)MISE depends=(\[.*\])\s*$", text, re.M)
-    return json.loads(match.group(1)) if match else []
-
-
-def mise_reaches(old, new, tasks_before, tasks_after):
-    """(ts, deploy, rust, styles) for a change to mise.toml or to a task file."""
+def mise_reaches(old, new, rev_before, rev_after):
+    """(ts, deploy, rust, styles) for a change to mise.toml or to a task."""
     before = tomllib.loads(old) if old else {}
     after = tomllib.loads(new) if new else {}
+    tasks_before, tasks_after = tasks_at(rev_before, before), tasks_at(rev_after, after)
     tools_before, tools_after = before.pop("tools", {}), after.pop("tools", {})
-    # Tasks are files now; a [tasks] table left in either revision is not one.
     before.pop("tasks", None), after.pop("tasks", None)
     if before != after:
         return True, True, True, True
@@ -198,8 +200,8 @@ def mise_reaches(old, new, tasks_before, tasks_after):
 
     graph = {}
     for table in (tasks_before, tasks_after):
-        for name, (_, text) in table.items():
-            graph.setdefault(name, set()).update(d.split()[0] for d in task_depends(text))
+        for name, (_, depends) in table.items():
+            graph.setdefault(name, set()).update(d.split()[0] for d in depends)
 
     def reached(roots):
         seen, stack = set(), list(roots)
@@ -239,7 +241,7 @@ def main():
     lock_ts = old_lock != new_lock
     lock_deploy = lock_ts and lock_reaches_deploy(old_lock, new_lock, workspace_members((base, old_lock), (head, new_lock)))
     mise_ts, mise_deploy, mise_rust, mise_styles = mise_reaches(
-        show(base, "mise.toml"), show(head, "mise.toml"), file_tasks(base), file_tasks(head)
+        show(base, "mise.toml"), show(head, "mise.toml"), base, head
     )
     print(f"ts={str(lock_ts or mise_ts).lower()}")
     print(f"deploy={str(lock_deploy or mise_deploy).lower()}")

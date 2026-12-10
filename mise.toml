@@ -18,8 +18,7 @@ shellcheck = "0.11.0"
 # rustfmt and clippy are not in the minimal profile mise installs by default,
 # and the container workflows' check jobs need both.
 rust = { version = "stable", components = "rustfmt,clippy" }
-# Formats auth's askama templates (`mise run fmt:templates`) and checks them in CI,
-# as the editor does. Our own tool, so mise's wait before installing a new release
+# Formats auth's askama templates in the editor, and checks them in CI. Our own tool, so mise's wait before installing a new release
 # is off: CI runs the release the editor runs.
 "github:radiosilence/askama-analyzer" = { version = "latest", minimum_release_age = "0" }
 # Compiles auth's stylesheet (`mise run css`). Exact, because CI checks the
@@ -33,3 +32,46 @@ rust = { version = "stable", components = "rustfmt,clippy" }
 # the tool it runs instead of forwarding through the package manager to a
 # package.json script that only forwards again.
 _.path = ["node_modules/.bin"]
+
+# One-command tasks. Anything longer is a script in mise-tasks/. Tasks that run
+# a workspace binary depend on `setup`, so a fresh worktree installs first.
+[tasks.lint]
+description = "Lint with oxlint"
+depends = ["setup"]
+run = "oxlint"
+
+[tasks."lint:fix"]
+description = "Lint and auto-fix"
+depends = ["setup"]
+run = "oxlint --fix"
+
+[tasks.fmt]
+description = "Format with oxfmt"
+depends = ["setup"]
+run = "oxfmt --write"
+
+[tasks."fmt:check"]
+description = "Check formatting"
+depends = ["setup"]
+run = "oxfmt --check"
+
+[tasks.typecheck]
+description = "Type check every package"
+depends = ["setup"]
+run = 'for p in packages/*/tsconfig.json apps/*/deploy/pulumi/tsconfig.json; do echo "→ $p"; tsc -p "$p" || exit 1; done'
+
+[tasks.test]
+description = "Run the test suite (vitest on Node: Pulumi needs Node's v8)"
+depends = ["setup"]
+run = "vitest run"
+
+# No body: the dependencies are independent, so mise fans them out and a
+# failure stops only its dependents.
+[tasks.check]
+description = "Everything CI checks"
+depends = ["lint", "lint:workflows", "fmt:check", "typecheck", "test"]
+
+[tasks."update:apps"]
+description = "Report or apply upstream version bumps (--dry-run to only report)"
+depends = ["setup"]
+run = "update-apps"

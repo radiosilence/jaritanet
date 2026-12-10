@@ -435,8 +435,8 @@ mise run lint:fix    # Lint and auto-fix
 mise run fmt         # Format with oxfmt
 mise run deps:audit  # Advisories and outdated dependencies, npm and Rust
 mise run deps:bump   # Bump them; npm within the release-age gate
-mise run preview     # Preview the stack
-mise run deploy      # Deploy it
+mise run pulumi -- preview         # Preview the stack
+mise run pulumi -- up              # Deploy it
 mise run pulumi -- stack history  # Any Pulumi command, with the secrets
 mise run secret secrets.<name>    # Set a secret, from stdin
 mise run pulumi:bootstrap        # Make or repair the state bucket, the vault and CI's service account
