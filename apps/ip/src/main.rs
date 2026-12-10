@@ -97,10 +97,12 @@ fn client_address(headers: &HeaderMap, peer: SocketAddr) -> IpAddr {
         .to_canonical()
 }
 
-/// Headers every response carries, and one log line each: method and status,
-/// never the path's caller.
+/// Headers every response carries, and one log line each, method and status
+/// and never the caller. Not for the probe path: kubelet asks it every ten
+/// seconds, and a line for each would bury the requests that matter.
 async fn headers_and_log(request: Request, next: Next) -> Response {
     let method = request.method().clone();
+    let probe = request.uri().path() == "/healthz";
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
     // The answer is the caller's own: a shared cache would hand one person's
@@ -116,7 +118,9 @@ async fn headers_and_log(request: Request, next: Next) -> Response {
         header::ACCESS_CONTROL_ALLOW_ORIGIN,
         HeaderValue::from_static("*"),
     );
-    println!("{method} {}", response.status().as_u16());
+    if !probe {
+        println!("{method} {}", response.status().as_u16());
+    }
     response
 }
 
@@ -248,12 +252,17 @@ mod tests {
     const CITY: &[u8] = include_bytes!("../testdata/GeoIP2-City-Test.mmdb");
     const ASN: &[u8] = include_bytes!("../testdata/GeoLite2-ASN-Test.mmdb");
 
+    /// Any month: the server reports whichever it holds.
     fn month() -> Month {
         Month::now()
     }
 
     fn loaded() -> Held {
-        let db = Databases::from_bytes(month(), CITY.to_vec(), ASN.to_vec()).expect("fixtures");
+        loaded_for(month())
+    }
+
+    fn loaded_for(month: Month) -> Held {
+        let db = Databases::from_bytes(month, CITY.to_vec(), ASN.to_vec()).expect("fixtures");
         Arc::new(RwLock::new(Some(Arc::new(db))))
     }
 
@@ -269,7 +278,10 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn answers_with_the_forwarded_address_and_its_place() {
-        let port = spawn(loaded()).await;
+        // One reading, so a run across midnight at a month's end cannot
+        // load one month and expect the next.
+        let held_month = month();
+        let port = spawn(loaded_for(held_month)).await;
         let (head, body) = request(port, "GET / HTTP/1.1", &["X-Real-Ip: 81.2.69.142"]);
         assert!(head.starts_with("HTTP/1.1 200"), "{head}");
         assert!(
@@ -287,7 +299,7 @@ mod tests {
         assert_eq!(json["country"]["flag"], "🇬🇧");
         assert_eq!(
             json["source"],
-            format!("DB-IP Lite {} (CC BY 4.0), https://db-ip.com", month())
+            format!("DB-IP Lite {held_month} (CC BY 4.0), https://db-ip.com")
         );
         assert!(body.ends_with("}\n"));
     }

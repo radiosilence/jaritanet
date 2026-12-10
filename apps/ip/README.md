@@ -1,10 +1,12 @@
 # ip
 
 Answers `GET /` with the caller's address, and where that address is, as JSON.
-Served at [ip.blit.cc](https://ip.blit.cc).
+Served at [ip.blit.cc](https://ip.blit.cc), over HTTPS only: plain HTTP is
+redirected, as everywhere in the estate, because port 80 reaches Traefik without
+the PROXY header that carries the client's address.
 
 ```console
-$ curl ip.blit.cc
+$ curl https://ip.blit.cc
 {
   "ip": "81.2.69.160",
   "version": 4,
@@ -41,7 +43,7 @@ address resolves to, not the caller.
 | Request                 | Response                                    |
 | ----------------------- | ------------------------------------------- |
 | `GET`/`HEAD /`          | the answer above                            |
-| `GET /healthz`          | `ok`                                        |
+| `GET /healthz`          | `ok`, not logged                            |
 | anything else           | 404, or 405 for methods other than GET/HEAD |
 
 Every response is `no-store`, since the answer is the caller's own, and carries
@@ -56,7 +58,8 @@ only because nothing but Traefik can reach the pod; the chart's NetworkPolicy is
 what holds that. Without the header the peer address is used, which is what a
 local run sees. An IPv4-mapped IPv6 address is reported as IPv4.
 
-Nothing logs an address: each request logs its method and status.
+Nothing logs an address: each request logs its method and status, and the
+probe path nothing.
 
 ## Geolocation
 
