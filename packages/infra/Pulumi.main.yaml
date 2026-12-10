@@ -8,10 +8,8 @@
 #
 # What jaritanet *is* lives in `src/stack.ts`, where the compiler checks it.
 config:
-  # Configures the provider; nothing can read this copy back out.
   cloudflare:apiToken:
     secure: AAABANBVLlF+4BZc8TTIp+L1/dg08h1kNuKk+VRUm/292g6Xwd2hZbkZ8RJN1urnl7+byorbjV8fDFhe1SIpStMJozvmL2SErMrs6iHQbzflxpz1Ow==
-  # Configures the provider; nothing can read this copy back out.
   hcloud:token:
     secure: AAABAB/Sd+JBJZj9q8Nlyg3W7fxEu0oqGLCh69UDpYhJvPOuqQIzPQvA9IDnRG8R0YCk/DRuElxSIxQL/6aFiRPTDowNG9w/2l/SoWboJZHrL9dP/cf+SlQ1dYhBw1Zy
   jaritanet:secrets:

@@ -34,7 +34,7 @@ import {
   op,
   readItem,
   writeFields,
-} from "../scripts/onepassword.ts";
+} from "../../scripts/onepassword.ts";
 
 const REPOSITORY = "radiosilence/jaritanet";
 const TOKEN = "jaritanet-state";
@@ -101,19 +101,21 @@ if (
   ]);
 }
 
-// The passphrase. A missing one beside existing bucket credentials means it
-// was lost rather than never made, and a new one would read nothing.
+// The passphrase. Once the stack file holds its salt, the state is encrypted
+// with it, so a missing one was lost rather than never made, and a new one
+// would read nothing.
 let item = readItem("pulumi");
 if (
   item === undefined ||
   fieldValue(item, "env", "PULUMI_CONFIG_PASSPHRASE") === undefined
 ) {
   if (
-    item !== undefined &&
-    fieldValue(item, "env", "AWS_ACCESS_KEY_ID") !== undefined
+    readFileSync("packages/infra/Pulumi.main.yaml", "utf8").includes(
+      "encryptionsalt:",
+    )
   ) {
     throw new Error(
-      "the pulumi item has bucket credentials but no PULUMI_CONFIG_PASSPHRASE: restore it from the item's history in 1Password, since a new one cannot read the state",
+      "the pulumi item has no PULUMI_CONFIG_PASSPHRASE, but Pulumi.main.yaml holds the salt of one the state is encrypted with: restore it from the item's history in 1Password, since a new one cannot read the state",
     );
   }
   say("generating the state passphrase");
@@ -258,7 +260,7 @@ if (serviceToken === undefined) {
     writeFields(
       "github-actions",
       { env: { OP_SERVICE_ACCOUNT_TOKEN: serviceToken } },
-      "The token of the service account CI reads the vault with. `mise run bootstrap` sets it as the repository's OP_SERVICE_ACCOUNT_TOKEN.",
+      "The token of the service account CI reads the vault with. `mise run pulumi:bootstrap` sets it as the repository's OP_SERVICE_ACCOUNT_TOKEN.",
     );
   } catch (error) {
     throw new Error(
@@ -281,7 +283,7 @@ execFileSync(
 // few seconds to be accepted.
 for (let attempt = 1; ; attempt++) {
   const result = spawnSync(
-    resolve("mise-tasks/pulumi"),
+    resolve("mise-tasks/pulumi/_default"),
     ["stack", "ls", "--json"],
     {
       cwd: "packages/infra",

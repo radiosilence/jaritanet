@@ -77,7 +77,7 @@ choices and the `:443` multiplexing.
 ### The gateway is not optional any more
 
 `gateway.k3s` (in `stack.ts`) is required, and the Hetzner provider reads its
-token from the `hcloud:token` provider key: the cluster runs on the VPS that
+token from `HCLOUD_TOKEN` in the `pulumi` item: the cluster runs on the VPS that
 token provisions, so there is no cluster without it.
 
 | | |
@@ -259,7 +259,7 @@ mise run secret secrets.githubClientSecret       # type it, then Ctrl-D
 mise run secret secrets.koanApnsKey < AuthKey.p8
 ```
 
-`mise run bootstrap` makes everything this rests on and repairs whatever is
+`mise run pulumi:bootstrap` makes everything this rests on and repairs whatever is
 missing, so it is safe to run again: the vault and the item, the passphrase
 (generated once and never replaced, since the state cannot be read without
 it), the bucket, an account API token that reaches only that bucket's objects,
@@ -280,7 +280,7 @@ could name a host.
 ### GitHub Actions secrets
 
 The deploy holds one value: the token of a 1Password service account that can
-read the `JARITANET` vault and nothing else. `mise run bootstrap` creates it and
+read the `JARITANET` vault and nothing else. `mise run pulumi:bootstrap` creates it and
 sets it here.
 
 | Secret | Workflow | Purpose |
@@ -300,8 +300,8 @@ TypeScript, and `secrets.ts` is the only thing that reads secrets.
 
 | Field | Required | Purpose |
 |---|---|---|
-| `env.PULUMI_CONFIG_PASSPHRASE` | Yes | Encrypts the secrets in the state. Made by `mise run bootstrap` |
-| `env.AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | Yes | The state bucket, through an account token that reaches only its objects. Made by `mise run bootstrap` |
+| `env.PULUMI_CONFIG_PASSPHRASE` | Yes | Encrypts the secrets in the state. Made by `mise run pulumi:bootstrap` |
+| `env.AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | Yes | The state bucket, through an account token that reaches only its objects. Made by `mise run pulumi:bootstrap` |
 | `env.CLOUDFLARE_API_TOKEN` | Yes | The Cloudflare provider's token, also handed to Traefik for the ACME DNS-01 challenge (DNS:Edit, Zone:Read) |
 | `env.HCLOUD_TOKEN` | Yes | Hetzner API token, read by the provider. The cluster runs on the VPS it provisions, so this is not optional |
 | `secrets.githubClientSecret` | Yes | The OAuth app the identity provider authenticates people against |
@@ -439,7 +439,7 @@ mise run preview     # Preview the stack
 mise run deploy      # Deploy it
 mise run pulumi -- stack history  # Any Pulumi command, with the secrets
 mise run secret secrets.<name>    # Set a secret, from stdin
-mise run bootstrap   # Make or repair the state bucket, the vault and CI's service account
+mise run pulumi:bootstrap        # Make or repair the state bucket, the vault and CI's service account
 ```
 
 `check` declares the other checks as `depends`, so mise fans them out across its

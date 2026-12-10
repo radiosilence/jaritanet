@@ -42,6 +42,14 @@ if [ "${GITHUB_ACTIONS:-}" = true ]; then
     done
 fi
 
+# A label is exported as a variable's name, and `export` would print the value
+# in its complaint about one that cannot be.
+bad=$(fields env | jq -r '.label // "" | select(test("^[A-Za-z_][A-Za-z0-9_]*$") | not)')
+if [ -n "$bad" ]; then
+  echo "env fields of the pulumi item must be named as variables; these are not: $bad" >&2
+  exit 1
+fi
+
 while IFS= read -r -d '' pair; do
   export "${pair?}"
 done < <(fields env | jq -j 'select((.value // "") != "") | "\(.label)=\(.value)\u0000"')

@@ -1,6 +1,6 @@
 name: jaritanet
 description: Unified personal infrastructure — Hetzner gateway, K8s services, Cloudflare DNS
-# The state lives in R2, made by `mise run bootstrap`; its credentials are in
+# The state lives in R2, made by `mise run pulumi:bootstrap`; its credentials are in
 # 1Password, so only `mise run pulumi` can reach it. Named here rather than per
 # login, so a bare `pulumi` fails for want of them instead of finding some other
 # backend's copy of the stack.

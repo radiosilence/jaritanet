@@ -14,10 +14,11 @@
  * uses can only read.
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { text } from "node:stream/consumers";
 import { writeFields } from "../scripts/onepassword.ts";
 
-const match = /^(env|secrets)\.([\w-]+)$/.exec(process.argv[2] ?? "");
+/** Both sections' labels become identifiers: a variable's name, or a key. */
+const match = /^(env|secrets)\.([A-Za-z_]\w*)$/.exec(process.argv[2] ?? "");
 if (match === null) {
   throw new Error(
     "usage: mise run secret secrets.<name> | env.<VARIABLE>, with the value on stdin",
@@ -30,21 +31,30 @@ if (process.env.OP_SERVICE_ACCOUNT_TOKEN) {
   );
 }
 
+// Typed input is hidden. The read is asynchronous so that Ctrl-C can still
+// reach the handler that turns echo back on.
 const tty = process.stdin.isTTY;
+const echo = (on: boolean) =>
+  execFileSync("stty", [on ? "echo" : "-echo"], { stdio: "inherit" });
 if (tty) {
   console.error(`${path}, then Ctrl-D:`);
-  execFileSync("stty", ["-echo"], { stdio: "inherit" });
+  echo(false);
+  process.once("SIGINT", () => {
+    echo(true);
+    process.exit(130);
+  });
 }
 let value: string;
 try {
-  value = readFileSync(0, "utf8").replace(/\r?\n$/, "");
+  value = (await text(process.stdin)).replace(/\r?\n$/, "");
 } finally {
-  if (tty) execFileSync("stty", ["echo"], { stdio: "inherit" });
+  if (tty) echo(true);
 }
-if (value === "")
+if (value === "") {
   throw new Error(
     `no value for ${path}: remove a field in the 1Password app instead`,
   );
+}
 
 writeFields("pulumi", { [section]: { [label]: value } });
 console.error(`→ set ${path}`);

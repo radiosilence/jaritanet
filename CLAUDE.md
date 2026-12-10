@@ -38,8 +38,8 @@ Tasks are executable files under `mise-tasks/`, one per task; a directory is a n
 - `mise run pulumi -- <args>` - The Pulumi CLI with the stack's secrets from 1Password, and the only way to reach the stack, since the state's credentials are among them. CI runs it too
 - `mise run preview` / `mise run deploy` - `pulumi preview` / `pulumi up` through `mise run pulumi`. On a laptop they need `op` signed in through the 1Password app, and nothing else
 - `mise run secret <section>.<name>` - Set a field of the `pulumi` item (`secrets.<name>` or `env.<VARIABLE>`) from stdin, in place of `pulumi config set --secret`
-- `mise run bootstrap` - Make or repair everything Pulumi needs before it can run: the R2 state bucket and its token, the 1Password vault and passphrase, and CI's service account. Each step looks before it makes anything, so it is safe to run again
-- `mise run migrate-from-cloud` - The one-time move of the secrets and the state off Pulumi Cloud, after bootstrap
+- `mise run pulumi:bootstrap` - Make or repair everything Pulumi needs before it can run: the R2 state bucket and its token, the 1Password vault and passphrase, and CI's service account. Each step looks before it makes anything, so it is safe to run again
+- `mise run pulumi:migrate-from-cloud` - The one-time move of the secrets and the state off Pulumi Cloud, after bootstrap
 - `mise run check:profiles` - Run the real sing-box binary over every profile shape (needs docker)
 - `mise run check` - Lint, actionlint, format, typecheck and test. They are independent, so mise runs them in parallel and a failure stops only its dependents.
 - `mise run deps:audit` - Report npm and RustSec advisories and outdated dependencies, without changing anything
@@ -126,7 +126,7 @@ Everything still deploys in one `pulumi up` from `packages/infra/`.
 Nothing depends on Pulumi Cloud. The state is a DIY backend in the R2 bucket
 that `backend.url` in `Pulumi.yaml` names, and every secret, the bucket's own
 credentials included, is a field of the `pulumi` item in the JARITANET vault.
-`mise-tasks/pulumi` is the way in: it reads the item, exports its `env`
+`mise run pulumi` (`mise-tasks/pulumi/_default`) is the way in: it reads the item, exports its `env`
 section, hands its `secrets` section to `infra/src/secrets.ts` as JSON, and
 runs the Pulumi CLI. The one secret kept anywhere else is CI's
 `OP_SERVICE_ACCOUNT_TOKEN`, a service account that can read that vault and
@@ -346,10 +346,12 @@ touching branch protection.
 --refresh`, with the plan in the job's log. It surfaces resource
 **replacements** (the gateway VPS) before merge, and the refresh is what makes
 it call the cloud APIs, so a credential revoked since the last deploy fails
-here rather than mid-deploy. It is the only CI job holding the 1Password token,
-and needs no write scope; the only CI job with one is `image`, whose
-`packages: write` pushes to GHCR. It skips with a notice when a fork's pull
-request is given no secrets.
+here rather than mid-deploy. It is the only CI job holding the 1Password token
+(CD's deploy holds the same one), so a pull request's program runs with every
+credential the stack has, the state bucket's write access included; a fork's
+pull request is given no secrets, and the job skips with a notice. Its GitHub
+token needs no write scope; the only CI job with one is `image`, whose
+`packages: write` pushes to GHCR.
 
 #### Containers
 

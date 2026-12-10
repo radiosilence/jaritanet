@@ -3,4 +3,4 @@
 #MISE depends=["setup"]
 #MISE dir="packages/infra"
 set -euo pipefail
-exec "$MISE_TASK_DIR/pulumi" preview "$@"
+exec "$MISE_TASK_DIR/pulumi/_default" preview "$@"

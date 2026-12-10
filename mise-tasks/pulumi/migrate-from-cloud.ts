@@ -2,7 +2,7 @@
 //MISE description="Move the stack's secrets into 1Password and its state into R2, once, after bootstrap"
 //MISE depends=["setup"]
 /**
- * Moves the stack off Pulumi Cloud. Run it once, after `mise run bootstrap`,
+ * Moves the stack off Pulumi Cloud. Run it once, after `mise run pulumi:bootstrap`,
  * signed in to 1Password as yourself and with the Pulumi CLI still logged in
  * to Pulumi Cloud, then commit `packages/infra/Pulumi.main.yaml`.
  *
@@ -31,7 +31,7 @@ import {
   readItem,
   writeFields,
   type Fields,
-} from "../scripts/onepassword.ts";
+} from "../../scripts/onepassword.ts";
 
 const REPOSITORY = "radiosilence/jaritanet";
 const CLOUD = "https://api.pulumi.com";
@@ -60,7 +60,7 @@ delete env.PULUMI_BACKEND_URL;
 
 /** Runs Pulumi against R2, through the task every run goes through. */
 const r2 = (args: string[], inherit = false) =>
-  execFileSync(resolve("mise-tasks/pulumi"), args, {
+  execFileSync(resolve("mise-tasks/pulumi/_default"), args, {
     cwd: DIR,
     env,
     encoding: "utf8",
@@ -83,7 +83,7 @@ if (
   fieldValue(item, "env", "AWS_SECRET_ACCESS_KEY") === undefined
 ) {
   throw new Error(
-    "the pulumi item has no passphrase or bucket credentials yet: run `mise run bootstrap` first",
+    "the pulumi item has no passphrase or bucket credentials yet: run `mise run pulumi:bootstrap` first",
   );
 }
 

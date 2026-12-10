@@ -22,7 +22,7 @@ rust = { version = "stable", components = "rustfmt,clippy" }
 # Compiles auth's stylesheet (`mise run css`). Exact, because CI checks the
 # committed stylesheet against a rebuild.
 "github:tailwindlabs/tailwindcss" = "4.3.5"
-# Makes the state bucket and its token (`mise run bootstrap`).
+# Makes the state bucket and its token (`mise run pulumi:bootstrap`).
 "npm:cf" = "latest"
 
 [env]
