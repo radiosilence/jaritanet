@@ -105,6 +105,7 @@ export const hostnames: Record<string, string> = {
   dither: "dither.win",
   files: "files.radiosilence.dev",
   groglog: "groglog.io",
+  ip: "ip.blit.cc",
   mariastew: "dl.blit.cc",
   koan: "koan.blit.cc",
   "koan-site": "koan.rocks",
