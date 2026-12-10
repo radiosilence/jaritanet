@@ -61,11 +61,11 @@ export function createProfileServer(
   const app = "singbox-profiles";
 
   // Each user's profile, plus an sbr variant when a node has an entry only sbr
-  // can dial (see buildProfile). `.sbr` cannot collide with a user's own path:
-  // user names exclude dots.
+  // can dial: XHTTP through the CDN or over REALITY (see buildProfile). `.sbr`
+  // cannot collide with a user's own path: user names exclude dots.
   const variants = [
     { suffix: "", client: "sing-box" as const },
-    ...(nodes.some((n) => n.xhttp)
+    ...(nodes.some((n) => n.xhttp || n.reality.xhttpPort)
       ? [{ suffix: ".sbr", client: "sbr" as const }]
       : []),
   ];

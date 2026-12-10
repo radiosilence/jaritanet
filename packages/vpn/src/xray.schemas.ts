@@ -61,8 +61,9 @@ export const XrayConfSchema = z.object({
    * multiplexes, since Vision cannot. Many application connections share a
    * few long-lived ones, which is what a rule counting parallel handshakes to
    * one address misses and what Xue et al. (USENIX Security 2024) found blunts
-   * TLS-in-TLS classification best. XHTTP pads its requests and varies its
-   * connection reuse by default. The client gets it for the first server name.
+   * TLS-in-TLS classification best. XHTTP pads its requests by default, and
+   * the client varies how long it reuses a connection (XMUX). The client gets
+   * it for the first server name.
    */
   xhttpRealityPort: Port.optional(),
 });

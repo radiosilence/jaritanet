@@ -382,7 +382,7 @@ subscribed to the plain link never sees the XHTTP leaves, and since sbr sends no
 every leaf of the ordinary profile plus `xhttp-<node>-2053` on each node (see
 "XHTTP over REALITY") and `xhttp-sympathy`, last in the urltest because it is
 the slowest path. With more than one node the leaves sit inside each node's
-group in `entry-select`, not at its top level. Its server
+group in `entry-select`, not at its top level. The CDN leaf's server
 is the CDN hostname, resolved by the network's own resolver (`local`), since
 every other resolver in the profile needs the tunnel. `check:profiles` and
 `singbox.schema.test.ts` test only the sing-box profile.
@@ -496,9 +496,10 @@ Vision inbound's REALITY keys, names and users. Vision cannot be multiplexed, so
 every application connection through it is a handshake to the node and an
 inner TLS handshake whose packet sizes show through: Russia's 2026 rules count
 the first, and TLS-in-TLS classifiers (Xue et al., USENIX Security 2024) key on
-the second. XHTTP carries many connections over a few long-lived HTTP/2 ones,
-pads each request and varies how long a connection is reused, all by Xray's
-defaults; multiplexing is the countermeasure that paper found most effective.
+the second. XHTTP carries many connections over a few long-lived HTTP/2 ones and
+pads its requests by default; how long a connection is reused is the client's
+XMUX setting, which sbr takes from Xray's defaults and varies per connection.
+Multiplexing is the countermeasure that paper found most effective.
 It costs Vision's splice, so it is slower, and the profile puts it after the
 Vision leaves. Only the sbr profile carries it (`xhttp-<node>-2053`), for the
 reason given under "CDN-fronted XHTTP". The path is a constant, since REALITY

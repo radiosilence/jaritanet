@@ -155,6 +155,23 @@ export function createXray(
   }
   const cdn = cdnEntries[0]?.xray.xhttp;
 
+  // Two inbounds on one port and Xray cannot start, which takes every entry on
+  // that node down with it. Checked here rather than in the schema because the
+  // entry nodes pick fields from it, and zod refuses to pick from a refined one.
+  for (const { node, xray } of entries) {
+    const ports = [
+      443,
+      ...xray.altPorts,
+      ...(xray.xhttpRealityPort ? [xray.xhttpRealityPort] : []),
+      ...(xray.xhttp ? [xray.xhttp.port] : []),
+    ];
+    if (new Set(ports).size !== ports.length) {
+      throw new Error(
+        `xray on ${node} listens twice on one port: ${ports.join(", ")}`,
+      );
+    }
+  }
+
   // The path is what keeps the XHTTP inbound from answering anyone who finds
   // the CDN hostname, so it lives in state rather than in the repository.
   const xhttpPath = cdn
@@ -220,17 +237,12 @@ export function createXray(
                     routeOnly: true,
                   },
                 })),
-                // Reached only through Traefik, which terminates the CDN's TLS
-                // and forwards the secret path here in the clear. All interfaces
-                // because Traefik is a pod and dials the node's address, not its
-                // loopback; the cloud firewall keeps the port off the internet.
-                // No `flow`: Vision needs the raw TLS stream, which XHTTP is not.
-                // The same users under the same emails, so the guest rule below
-                // applies here as it does to REALITY.
-                // The REALITY settings of the Vision inbound, on XHTTP: no
-                // `flow`, for the reason above. XHTTP's own defaults pad each
-                // request and randomise XMUX reuse; the path is fixed, since
-                // REALITY already turns away anyone without the key.
+                // The Vision inbound's REALITY settings and users, on XHTTP and
+                // open to the internet on its own port. No `flow`: Vision needs
+                // the raw TLS stream, which XHTTP is not. Padding is XHTTP's
+                // default on both ends; how connections are reused is the
+                // client's XMUX setting. The path is fixed, since REALITY
+                // already turns away anyone without the key.
                 ...(xray.xhttpRealityPort
                   ? [
                       {
@@ -267,6 +279,13 @@ export function createXray(
                       },
                     ]
                   : []),
+                // Reached only through Traefik, which terminates the CDN's TLS
+                // and forwards the secret path here in the clear. All interfaces
+                // because Traefik is a pod and dials the node's address, not its
+                // loopback; the cloud firewall keeps the port off the internet.
+                // No `flow`: Vision needs the raw TLS stream, which XHTTP is not.
+                // The same users under the same emails, so the guest rule below
+                // applies here as it does to REALITY.
                 ...(xray.xhttp
                   ? [
                       {
