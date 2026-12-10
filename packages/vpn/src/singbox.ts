@@ -310,7 +310,9 @@ export function buildProfile(
   const xhttpNodes = client === "sbr" ? nodes.filter((n) => n.xhttp) : [];
   const xhttpRealityPort = (n: ResolvedNode) =>
     client === "sbr" ? n.reality.xhttpPort : undefined;
-  // Direct before the CDN: the CDN leaf is the slowest path and the last resort.
+  // Direct before the CDN: the CDN leaf is the slowest path and the last
+  // resort. Order matters to sbr's urltest, which keeps an earlier member
+  // unless a later one is more than `tolerance` faster.
   const xhttpTags = (n: ResolvedNode) => {
     const port = xhttpRealityPort(n);
     return [

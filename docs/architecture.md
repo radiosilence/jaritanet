@@ -506,10 +506,15 @@ the second. XHTTP carries many connections over a few long-lived HTTP/2 ones and
 pads its requests by default; how long a connection is reused is the client's
 XMUX setting, which sbr takes from Xray's defaults and varies per connection.
 Multiplexing is the countermeasure that paper found most effective.
-It costs Vision's splice, so it is slower, and the profile puts it after the
-Vision leaves. Only the sbr profile carries it (`xhttp-<node>-2053`), for the
-reason given under "CDN-fronted XHTTP". The path is a constant, since REALITY
-already turns away anyone without the key.
+It costs Vision's splice and moves about half of Vision's throughput, so the
+profile lists it after the Vision leaves. That order is what decides: sbr's
+urltest walks members in order and lets a later one take over only when it
+measures more than `tolerance` (100 ms) faster. Its pooled connections are
+retired after 300 s idle, shorter than the 10-minute probe interval, so its
+probe pays a full handshake like Vision's, and in practice it carries traffic
+when the leaves before it fail or are demoted. Only the sbr profile carries it
+(`xhttp-<node>-2053`), for the reason given under "CDN-fronted XHTTP". The path
+is a constant, since REALITY already turns away anyone without the key.
 
 **Why REALITY is slow on lossy links:** it's TCP, and tunnelled app traffic is
 mostly TCP, so you stack TCP-in-TCP. Two retransmit + congestion loops fight
@@ -714,7 +719,8 @@ On the next deploy each edge is set up, gets a `<name>.<zone>` A record
 Every node (the gateway, the entry nodes and the edges) feeds Pulumi's
 `buildProfile`, which renders a per-user profile with a **location picker**;
 Pulumi writes each to the file server (change-detected by content hash) and
-pushes every user's URL to Telegram. So: edit config, push, get a working URL.
+pushes each user's URL to Telegram (the sbr profile's, where there is one). So:
+edit config, push, get a working URL.
 
 With multiple gateways, `entry-select` becomes nested: it chooses `auto-all`
 (fastest node anywhere) or a per-host group. Each host is its own selector

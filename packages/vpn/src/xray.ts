@@ -155,15 +155,21 @@ export function createXray(
   }
   const cdn = cdnEntries[0]?.xray.xhttp;
 
-  // Two inbounds on one port and Xray cannot start, which takes every entry on
-  // that node down with it. Checked here rather than in the schema because the
+  // Two listeners on one port and Xray cannot start, which takes every entry
+  // on that node down with it. This covers Xray's own inbounds and a loopback
+  // `dest`, which is Traefik's hostPort on the gateway; other host listeners
+  // are not known here. Checked here rather than in the schema because the
   // entry nodes pick fields from it, and zod refuses to pick from a refined one.
   for (const { node, xray } of entries) {
+    const loopbackDest = /^(127\.[0-9.]+|localhost|\[::1\]):(\d+)$/.exec(
+      xray.dest,
+    );
     const ports = [
       443,
       ...xray.altPorts,
       ...(xray.xhttpRealityPort ? [xray.xhttpRealityPort] : []),
       ...(xray.xhttp ? [xray.xhttp.port] : []),
+      ...(loopbackDest ? [Number(loopbackDest[2])] : []),
     ];
     if (new Set(ports).size !== ports.length) {
       throw new Error(

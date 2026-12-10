@@ -41,6 +41,9 @@ const text = [
   ...section("Admins", "admin"),
   ...section("Guests", "guest"),
   'Add/refresh as a Remote profile (auto-updates every device on "Update").',
+  ...(users.some((u) => u.name.endsWith(".sbr"))
+    ? ["Links named .sbr are for the sbr app; stock sing-box cannot load them."]
+    : []),
   "Tap a URL or its Copy button to clipboard it. Keep these secret — the",
   "unguessable path is the only thing guarding each profile.",
 ].join("\n");

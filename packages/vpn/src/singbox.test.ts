@@ -358,6 +358,8 @@ describe("buildProfile XHTTP over REALITY", () => {
     expect(out?.transport).toEqual({ type: "xhttp", path: "/" });
   });
 
+  // sbr's urltest prefers earlier members within `tolerance`, so this order is
+  // what keeps Vision the main path.
   it("comes after the Vision leaves and before the CDN leaf", () => {
     const p = buildProfile(guest, [muxNode], "ts.net", [], "sbr");
     expect(outs(p).find((o) => o.tag === "auto")?.outbounds).toEqual([
