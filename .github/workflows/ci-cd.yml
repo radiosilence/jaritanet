@@ -686,7 +686,7 @@ jobs:
       - name: Deploy
         if: steps.current.outputs.deploy == 'true'
         working-directory: packages/infra
-        run: timeout --signal=INT --kill-after=10m 40m ../mise-tasks/pulumi/_default up --yes --non-interactive --refresh -s main
+        run: timeout --signal=INT --kill-after=10m 40m "$GITHUB_WORKSPACE/mise-tasks/pulumi/_default" up --yes --non-interactive --refresh -s main
         env:
           # The one secret CI holds. It reads the JARITANET vault in 1Password
           # and nothing else, and the vault holds everything else the stack
