@@ -375,10 +375,11 @@ rules are those of the REALITY inbound, since it is the same Xray.
 The client side is not sing-box. `xhttp` is an sbr transport that sing-box
 lacks, and a sing-box core rejects a profile containing it, so the profile
 every device fetches never carries it. Instead each user gets a second profile,
-`buildProfile(..., "sbr")`, at its own path, announced in the same Telegram
-message as `<name>.sbr` and marked as the one for the sbr app. A device
-subscribed to the plain link never sees the XHTTP leaves, and since sbr sends no
-`User-Agent`, the server cannot pick the variant for it. The sbr profile holds
+`buildProfile(..., "sbr")`, at its own path. Telegram announces only that link,
+as `<name>.sbr`: a device subscribed to the plain link never sees the XHTTP
+leaves, and since sbr sends no `User-Agent`, the server cannot pick the variant
+for it. The plain profile is still served, so an existing sing-box subscription
+keeps working, but it is no longer announced. The sbr profile holds
 every leaf of the ordinary profile plus `xhttp-<node>-2053` on each node (see
 "XHTTP over REALITY") and `xhttp-sympathy`, last in the urltest because it is
 the slowest path. With more than one node the leaves sit inside each node's

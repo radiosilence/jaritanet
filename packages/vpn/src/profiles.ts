@@ -114,12 +114,18 @@ export function createProfileServer(
     routes,
   );
 
+  // Telegram carries one link per user: the sbr profile where there is one,
+  // since the sbr app is what users run and the plain link left them without
+  // the XHTTP leaves. The plain profile is still served, so a sing-box
+  // subscription made earlier keeps working; it is just not announced.
+  const announced = entries.filter(
+    (e) => e.client === "sbr" || variants.length === 1,
+  );
   if (opts.telegram) {
     notifyProfileUrls(
-      entries.map((e) => ({
+      announced.map((e) => ({
         name: e.key,
         role: e.user.role,
-        client: e.client,
         url: pulumi
           .output(opts.slug)
           .apply((slug) => `https://${opts.hostname}${pathFor(slug, e.key)}`),
