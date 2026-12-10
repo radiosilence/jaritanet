@@ -350,7 +350,50 @@ export function createServices(ctx: EstateContext) {
       ],
     });
   }
-  add(createSbrSite(provider, "sbr-site", { hostname: hostnames["sbr-site"] }));
+  {
+    const site = createSbrSite(provider, "sbr-site", {
+      hostname: hostnames["sbr-site"],
+      namespace: ns,
+      traefik: ctx.traefik,
+    });
+    // Each request for the OpenWrt feeds costs the VPS a fetch from GitHub
+    // as well as the answer. An update and an install are a few requests, so
+    // this bounds a script pulling packages in a loop, not a router.
+    const middleware = (name: string, spec: object) =>
+      new k8s.apiextensions.CustomResource(
+        `sbr-site-openwrt-feed-${name}`,
+        {
+          apiVersion: "traefik.io/v1alpha1",
+          kind: "Middleware",
+          metadata: { name: `sbr-site-openwrt-feed-${name}`, namespace: ns },
+          spec,
+        },
+        { provider, dependsOn: ctx.traefik ? [ctx.traefik] : [] },
+      ).metadata.name;
+    const limits = [
+      middleware("rate", {
+        rateLimit: {
+          average: 30,
+          period: "1m",
+          burst: 30,
+          sourceCriterion: PER_CALLER,
+        },
+      }),
+      middleware("in-flight", {
+        inFlightReq: { amount: 4, sourceCriterion: PER_CALLER },
+      }),
+    ];
+    add({
+      routes: site.routes.map((route) =>
+        route.external
+          ? {
+              ...route,
+              middlewares: [...limits, ...(route.middlewares ?? [])],
+            }
+          : route,
+      ),
+    });
+  }
 
   // Callers' own addresses and where they are, answered from the VPS.
   if (hostnames.ip) {
@@ -850,6 +893,7 @@ export function publishRoutes(ctx: EstateContext, routes: Route[]) {
         priority: route.priority,
         middlewares: route.middlewares,
         dependsOn: route.dependsOn,
+        external: route.external,
         ...(again && {
           name: `${route.service}-${route.hostname.replaceAll(".", "-")}`,
         }),
