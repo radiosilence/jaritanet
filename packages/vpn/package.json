@@ -23,8 +23,5 @@
     "@pulumi/random": "4.21.6",
     "@pulumi/tls": "5.6.3",
     "zod": "4.6.7"
-  },
-  "devDependencies": {
-    "ajv": "8.20.0"
   }
 }

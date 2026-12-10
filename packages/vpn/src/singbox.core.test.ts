@@ -9,8 +9,8 @@ import { buildProfile } from "./singbox.ts";
 /**
  * Runs the real sing-box binary over every profile shape we deliver.
  *
- * `singbox.schema.test.ts` validates against the *published* schema, which is
- * always the latest release, so it cannot answer the question that costs us:
+ * sing-box's published schema always describes the latest release, so it
+ * cannot answer the question that costs us:
  * will the core our devices run accept this? July's outage was `store_dns`,
  * valid in current sing-box and rejected by the 1.13 cores every device was on,
  * and every device fetches the same file, so the whole fleet went down at once.

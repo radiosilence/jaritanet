@@ -174,9 +174,7 @@ describes shapes; Zod is kept for the relationships a type cannot express —
 that `k3s.version` and `k3s.ciliumVersion` are a tested pair, that no two
 REALITY server names share a first label.
 
-`packages/vpn/src/singbox.core.test.ts` runs the **real** sing-box binary (pinned to the oldest core the fleet is on, `MIN_CORE` in the test) over every profile shape via docker `check`. That is the only test that answers "will the devices accept this" — a schema cannot, since the published one is always the latest. It is skipped without a docker daemon; CI has one.
-
-`packages/vpn/schemas/sing-box.json` is different: it is sing-box's own published schema, vendored (`curl -o packages/vpn/schemas/sing-box.json https://sing-box.sagernet.org/schema.json`) so `singbox.schema.test.ts` can validate every generated profile offline. A profile that fails to parse fails on every device at once, so this check belongs in CI rather than on the fleet.
+`packages/vpn/src/singbox.core.test.ts` runs the **real** sing-box binary (pinned to the oldest core the fleet is on, `MIN_CORE` in the test) over every profile shape via docker `check`. That is the only test that answers "will the devices accept this": sing-box's published schema cannot, since it always describes the latest release. A profile that fails to parse fails on every device at once, so this check belongs in CI rather than on the fleet. It is skipped without a docker daemon; CI has one.
 
 ### Service Flow
 
