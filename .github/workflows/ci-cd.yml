@@ -189,7 +189,7 @@ jobs:
             # What the TypeScript checks read: the workspace, its scripts, the
             # vendored schema the tests validate against, and the tools'
             # configuration.
-            touches '^packages/|^apps/[^/]+/deploy/|^scripts/|^schemas/|^(package\.json|tsconfig\.json|vitest\.config\.ts|\.oxlintrc\.json|\.oxfmtrc\.json|\.npmrc|aube-workspace\.yaml)$'"$github" '\.md$' \
+            touches '^packages/|^apps/[^/]+/deploy/|^(package\.json|tsconfig\.json|vitest\.config\.ts|\.oxlintrc\.json|\.oxfmtrc\.json|\.npmrc|aube-workspace\.yaml)$'"$github" '\.md$' \
               || [ "$inputs_ts" = true ] || ts=false
             # What `pulumi up` runs: the program and every package it imports,
             # and what decides how they install. Tests are not part of it. The
@@ -291,14 +291,6 @@ jobs:
         run: mise run "$TASK"
         env:
           TASK: ${{ matrix.task }}
-
-      # The unit tests validate profile *shape* against sing-box's published
-      # (latest) schema. This runs the real binary of the oldest core the fleet
-      # is on, which is the only thing that answers "will the devices accept
-      # this" — the question July's outage turned on.
-      - name: Check profiles against the minimum sing-box core
-        if: matrix.task == 'test'
-        run: mise run check:profiles
 
   # auth's stylesheet is compiled from apps/auth/styles, the templates and the
   # koan-kit-web crate's source, and the output committed, because building
@@ -576,16 +568,22 @@ jobs:
           cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache
           cache-to: ${{ env.PUSH == 'true' && format('type=registry,ref={0}:buildcache,mode=max', env.IMAGE) || '' }}
 
-  # Workflow syntax, expressions and the shell in `run` steps (the image bundles
-  # shellcheck). Runs for every change: it takes seconds.
+  # Workflow syntax, expressions, the shell in `run` steps, and how each
+  # workflow installs (see mise-tasks/lint/workflows). Runs for every change:
+  # it takes seconds.
   actionlint:
     name: Actionlint
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: actionlint shellcheck yq
       - name: Lint the workflows
-        run: docker run --rm --volume "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.12 -color
+        run: mise run lint:workflows
 
   # The one status the ruleset requires. Skipped jobs are domains the change
   # does not touch and pass; anything failed or cancelled fails it.

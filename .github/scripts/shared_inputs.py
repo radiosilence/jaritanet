@@ -22,8 +22,7 @@ for the change between two commits:
 - mise-tasks/: a task a domain's jobs run, or one those tasks depend on. A
   task is a file there, named by its path (`lint/fix` is `lint:fix`, and
   `_default` names its directory), and lists its dependencies in a
-  `#MISE depends=[...]` header. A TypeScript file is also a source the `ts`
-  checks lint, format and typecheck.
+  `#MISE depends=[...]` header.
 
     python3 shared_inputs.py BASE HEAD
 """
@@ -39,7 +38,7 @@ TS_TOOLS = {"node", "aube"}
 DEPLOY_TOOLS = {"node", "aube", "pulumi", "op", "jq"}
 RUST_TOOLS = {"rust"}
 STYLES_TOOLS = {"node", "rust", "github:tailwindlabs/tailwindcss"}
-TS_TASKS = {"auth", "lint", "fmt:check", "typecheck", "test", "check:profiles"}
+TS_TASKS = {"auth", "lint", "fmt:check", "typecheck", "test"}
 DEPLOY_TASKS = {"auth", "pulumi"}
 STYLES_TASKS = {"css"}
 
@@ -168,7 +167,6 @@ def lock_reaches_deploy(old, new, members):
 def task_name(path):
     """The mise task a file under mise-tasks/ defines."""
     parts = path.removeprefix("mise-tasks/").split("/")
-    parts[-1] = parts[-1].removesuffix(".ts")
     if parts[-1] == "_default":
         parts.pop()
     return ":".join(parts)
@@ -197,9 +195,6 @@ def mise_reaches(old, new, tasks_before, tasks_after):
         return True, True, True, True
     tools = {t for t in tools_before.keys() | tools_after.keys() if tools_before.get(t) != tools_after.get(t)}
     tasks = {t for t in tasks_before.keys() | tasks_after.keys() if tasks_before.get(t) != tasks_after.get(t)}
-    typescript = any(
-        entry[0].endswith(".ts") for name in tasks for entry in (tasks_before.get(name), tasks_after.get(name)) if entry
-    )
 
     graph = {}
     for table in (tasks_before, tasks_after):
@@ -216,7 +211,7 @@ def mise_reaches(old, new, tasks_before, tasks_after):
         return bool(seen & tasks)
 
     return (
-        bool(tools & TS_TOOLS) or typescript or reached(TS_TASKS),
+        bool(tools & TS_TOOLS) or reached(TS_TASKS),
         bool(tools & DEPLOY_TOOLS) or reached(DEPLOY_TASKS),
         bool(tools & RUST_TOOLS),
         bool(tools & STYLES_TOOLS) or reached(STYLES_TASKS),

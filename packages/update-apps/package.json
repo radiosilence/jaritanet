@@ -1,13 +1,12 @@
 {
-  "name": "@jaritanet/scripts",
+  "name": "@jaritanet/update-apps",
   "version": "0.0.0",
   "private": true,
-  "description": "The version updater and the workflow tests",
+  "description": "Moves the pins in .github/tracked-versions.yml to each component's latest published release",
   "license": "ISC",
   "author": "James Cleveland <jc@blit.cc>",
   "type": "module",
   "dependencies": {
-    "@jaritanet/vpn": "workspace:*",
     "yaml": "2.9.1",
     "zod": "4.6.7"
   }

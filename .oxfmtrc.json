@@ -11,7 +11,7 @@
   "bracketSameLine": false,
   "bracketSpacing": true,
   "ignorePatterns": [
-    "./schemas",
+    "./packages/vpn/schemas",
     "**/*.md",
     "**/*.yml",
     "**/*.yaml",

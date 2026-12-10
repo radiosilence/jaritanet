@@ -342,6 +342,15 @@ importers:
         specifier: 4.35.1
         version: 4.35.1(typescript@7.0.2)
 
+  packages/update-apps:
+    dependencies:
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
   packages/vpn:
     dependencies:
       '@jaritanet/k8s':
@@ -375,18 +384,6 @@ importers:
       ajv:
         specifier: 8.20.0
         version: 8.20.0
-
-  scripts:
-    dependencies:
-      '@jaritanet/vpn':
-        specifier: workspace:*
-        version: link:../packages/vpn
-      yaml:
-        specifier: 2.9.1
-        version: 2.9.1
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
 
 packages:
 

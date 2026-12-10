@@ -17,10 +17,7 @@ import { buildProfile } from "./singbox.ts";
  * (`sing-box schema -o`) and validate against both.
  */
 const schema = JSON.parse(
-  readFileSync(
-    join(import.meta.dirname, "../../../schemas/sing-box.json"),
-    "utf8",
-  ),
+  readFileSync(join(import.meta.dirname, "../schemas/sing-box.json"), "utf8"),
 );
 const validate = new Ajv2020({ strict: false, allErrors: true }).compile(
   schema,

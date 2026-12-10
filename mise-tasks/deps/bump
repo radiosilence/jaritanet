@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+#MISE description="Bump npm and Cargo dependencies to the newest releases the age gate admits"
+#MISE depends=["setup"]
+#
+# Names the packages `aube outdated` reports rather than running an unscoped
+# `aube update --latest`, which has been seen writing releases still inside
+# `minimumReleaseAge`. `@radiosilence/*` is left alone, because those pins are
+# deploys that `update-apps` makes, and `@types/node` stays on the node major it
+# is on, which follows `mise.toml` rather than the registry.
+#
+# Cargo has no release-age gate, so `cargo update` takes whatever crates.io
+# holds: read the lockfile diff before committing it.
+set -euo pipefail
+
+# One JSON object per workspace member, back to back. It exits 1 when anything
+# is outdated, so only an empty report counts as a failure.
+report=$(aube outdated -r --json || true)
+if [ -z "$report" ]; then
+  echo "aube outdated printed no report" >&2
+  exit 1
+fi
+outdated=$(jq -cs '[.[] | to_entries[] | select(.key | startswith("@radiosilence/") | not)
+  | {name: .key, current: (.value.current | split(".")[0]), latest: (.value.latest | split(".")[0])}]
+  | unique_by(.name)' <<<"$report")
+
+bumps=$(jq -r '.[] | select(.name != "@types/node" or .current == .latest) | .name' <<<"$outdated")
+if [ -n "$bumps" ]; then
+  echo "→ npm: ${bumps//$'\n'/ }"
+  # shellcheck disable=SC2086 # one argument per package name
+  aube update -r --latest --exact $bumps
+fi
+
+# `aube update` takes no range and `aube add` does: the newest release within
+# the current major. Only the workspace root depends on it.
+types_node=$(jq -r '.[] | select(.name == "@types/node" and .current != .latest) | .current' <<<"$outdated")
+if [ -n "$types_node" ]; then
+  echo "→ npm: @types/node@$types_node"
+  aube add -D -E -w "@types/node@$types_node"
+fi
+
+# Exits 1 while any advisory remains, often one whose fix is still inside the
+# age gate; `deps:audit` lists what remains.
+echo "→ npm: refreshing the lockfile for transitive advisories"
+aube audit --fix=update || true
+
+for manifest in apps/*/Cargo.toml; do
+  echo "→ cargo: ${manifest%/Cargo.toml}"
+  cargo update --manifest-path "$manifest"
+done

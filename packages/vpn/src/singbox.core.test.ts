@@ -1,0 +1,119 @@
+import { execFile, execFileSync } from "node:child_process";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { describe, it } from "vitest";
+import { buildProfile } from "./singbox.ts";
+
+/**
+ * Runs the real sing-box binary over every profile shape we deliver.
+ *
+ * `singbox.schema.test.ts` validates against the *published* schema, which is
+ * always the latest release, so it cannot answer the question that costs us:
+ * will the core our devices run accept this? July's outage was `store_dns`,
+ * valid in current sing-box and rejected by the 1.13 cores every device was on,
+ * and every device fetches the same file, so the whole fleet went down at once.
+ *
+ * `check` runs the version's own parser and initialises the outbounds, so it
+ * rejects a malformed REALITY key or an unknown field alike. The cost is that
+ * fixtures must be plausible rather than merely well-shaped: a REALITY key has
+ * to be 32 bytes of base64url, a UUID has to parse and the pinned hy2
+ * certificate has to be a PEM certificate.
+ *
+ * Skipped without a docker daemon. CI always has one.
+ */
+
+/**
+ * The oldest core a delivered profile must work on. Raising it is a deliberate
+ * act: every device has to be on the new version first, or the next profile
+ * change is free to use a field that bricks the ones that aren't. SagerNet does
+ * not publish a container image for every release, so pick one that has one.
+ */
+const MIN_CORE = "v1.14.0-alpha.47";
+const IMAGE = `ghcr.io/sagernet/sing-box:${MIN_CORE}`;
+
+const node = {
+  name: "primary",
+  server: "1.2.3.4",
+  hysteria: {
+    altPorts: [3478, 4500],
+    certificate: `-----BEGIN CERTIFICATE-----
+MIIBQTCB6KADAgECAgkA/0yZM3FAWr4wCgYIKoZIzj0EAwIwFzEVMBMGA1UEAwwM
+d3d3LmJpbmcuY29tMCAXDTI2MTAyMTExNDMwOFoYDzIxMjYwOTI3MTE0MzA4WjAX
+MRUwEwYDVQQDDAx3d3cuYmluZy5jb20wWTATBgcqhkjOPQIBBggqhkjOPQMBBwNC
+AAT+EIeW4b1uncVX98gFcfgrKnnu4CGAOGw5R3dWEshggK1fS18epQOqTtvoGubc
+ZTqenf+jPBJI0jkCOqYPAI4woxswGTAXBgNVHREEEDAOggx3d3cuYmluZy5jb20w
+CgYIKoZIzj0EAwIDSAAwRQIhAMcWK5G+jfX0oRLFHoMy2SHjMPDYgOo/8O37eeNV
+hQ2uAiARvbMllWO/lUT1EV3lKn/SLI2+hROeHL6EGKFHgosE0w==
+-----END CERTIFICATE-----`,
+    hop: { from: 50000, to: 59999 },
+    obfsPassword: "obfs-password",
+    passwords: { guest1: "guest-pw", jc: "admin-pw" },
+    port: 443,
+    sni: "www.bing.com",
+  },
+  reality: {
+    altPorts: [2083],
+    publicKey: "VQw0Oi7DtJ4Ck_-cPdrjma1wlbCzpkQe_AE3UzjmY5Y",
+    serverNames: ["www.google.co.uk", "www.bing.com", "www.apple.com"],
+    shortId: "0123456789abcdef",
+    uuids: {
+      guest1: "22222222-2222-2222-2222-222222222222",
+      jc: "11111111-1111-1111-1111-111111111111",
+    },
+  },
+};
+const edge = { ...node, name: "helsinki", server: "5.6.7.8" };
+const exits = [
+  {
+    name: "home",
+    port: 9000,
+    method: "aes-128-gcm",
+    password: "ss-psk",
+    server: "100.64.0.1",
+  },
+];
+
+const profiles = [
+  ["admin-single", { name: "jc", role: "admin" } as const, [node]],
+  ["guest-single", { name: "guest1", role: "guest" } as const, [node]],
+  ["admin-multi", { name: "jc", role: "admin" } as const, [node, edge]],
+  ["guest-multi", { name: "guest1", role: "guest" } as const, [node, edge]],
+] as const;
+
+const docker = (() => {
+  try {
+    execFileSync("docker", ["version"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+describe.skipIf(!docker)(`sing-box ${MIN_CORE} accepts`, () => {
+  it.concurrent.each(profiles)(
+    "%s",
+    { timeout: 120_000 },
+    async (label, user, nodes) => {
+      const dir = await mkdtemp(join(tmpdir(), "jaritanet-profile-"));
+      const file = join(dir, `${label}.json`);
+      await writeFile(
+        file,
+        JSON.stringify(buildProfile(user, [...nodes], "ts.net", exits)),
+      );
+      await promisify(execFile)("docker", [
+        "run",
+        "--rm",
+        "-v",
+        `${file}:/config.json:ro`,
+        "--entrypoint",
+        "sing-box",
+        IMAGE,
+        "check",
+        "-c",
+        "/config.json",
+      ]);
+    },
+  );
+});

@@ -1,4 +1,3 @@
-#!/usr/bin/env -S node --experimental-strip-types --no-warnings
 /**
  * Walks the tracked components, bumps whichever moved, and pushes a commit per
  * component.
@@ -38,7 +37,7 @@ import {
   writeTarget,
 } from "./versions.ts";
 
-const ROOT = join(import.meta.dirname, "..", "..");
+const ROOT = join(import.meta.dirname, "..", "..", "..");
 const TRACKED = join(ROOT, ".github", "tracked-versions.yml");
 
 const MANIFEST_ACCEPT = [

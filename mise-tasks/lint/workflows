@@ -1,4 +1,42 @@
 #!/usr/bin/env bash
-#MISE description="Lint the GitHub Actions workflows with actionlint (and shellcheck for their scripts)"
+#MISE description="Lint the GitHub Actions workflows: actionlint (and shellcheck for their scripts), and how they install"
+#
+# Every workflow that installs with aube-action has to:
+#
+# - write the GitHub Packages token file first (`mise run auth`). `.npmrc` names
+#   a file rather than an ${ENV}, because aube refuses to expand environment
+#   variables in auth settings a project controls, and a missing token fails the
+#   install with a 401 that reads like a broken registry. The nightly updater
+#   once lacked the step while three other workflows had it.
+# - grant itself `packages: read`, for the same registry.
+# - pass the aube version mise.toml pins. aube-action installs the latest aube
+#   unless told otherwise, and versions disagree on how the lockfile writes
+#   workspace members, so a local install and CI on different versions rewrite
+#   each other's lockfile.
 set -euo pipefail
 actionlint
+
+pinned=$(sed -n 's/^aube = "\([0-9.]*\)"$/\1/p' mise.toml)
+if [ -z "$pinned" ]; then
+  echo "mise.toml pins no exact aube" >&2
+  exit 1
+fi
+
+failed=0
+fail() {
+  echo "$1: $2" >&2
+  failed=1
+}
+for wf in .github/workflows/*.yml; do
+  install=$(grep -n -m1 'endevco/aube-action@' "$wf" | cut -d: -f1 || true)
+  [ -n "$install" ] || continue
+  auth=$(grep -n -m1 'mise run auth' "$wf" | cut -d: -f1 || true)
+  if [ -z "$auth" ] || [ "$auth" -gt "$install" ]; then
+    fail "$wf" "runs aube-action without 'mise run auth' before it"
+  fi
+  grep -q 'packages: read' "$wf" || fail "$wf" "installs without 'packages: read'"
+  while IFS= read -r version; do
+    [ "$version" = "$pinned" ] || fail "$wf" "aube-action version $version, but mise.toml pins $pinned"
+  done < <(yq '.jobs[].steps[]? | select(.uses // "" | test("^endevco/aube-action@")) | .with.version' "$wf")
+done
+exit "$failed"
