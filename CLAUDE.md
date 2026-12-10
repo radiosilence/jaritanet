@@ -99,6 +99,7 @@ Components live in their own packages and know nothing about this deployment;
 - **`@jaritanet/dns`** — Cloudflare A records, Fastmail MX/DKIM, Bluesky ATProto, and the cache settings for a proxied name
 - **`apps/auth/deploy/pulumi`** (`@jaritanet/auth`) — the login and consent provider Hydra delegates to, and a Redis holding one nonce per login in flight. Shares Hydra's hostname, split by path
 - **`@jaritanet/metrics`** — VictoriaMetrics single-node, node-exporter and `vmagent` as DaemonSets, and Grafana signed in through the estate's own provider. Each agent scrapes its own node and remote-writes, rather than one scraper reaching across the tailnet to a residential uplink where a missed scrape is simply lost. Not kube-prometheus-stack: the operator, Alertmanager, kube-state-metrics and ~30 CRDs are monitoring outweighing the monitored on the box whose scheduler already refused a transport for lack of CPU
+- **`apps/ip/deploy/pulumi`** (`@jaritanet/ip`) — ip.blit.cc on the VPS: the caller's address and its DB-IP geolocation as JSON. Only Traefik may reach it, because the address is the `X-Real-Ip` Traefik writes; its one egress is HTTPS to the public internet, for the monthly databases the process fetches itself
 - **`apps/serve-from-env/deploy/pulumi`** (`@jaritanet/serve-from-env`) — a Secret of path → body, a Deployment serving exactly those paths, and the annotation that restarts it when the table changes. The caller keeps what the table *means*; this knows only that it is JSON
 - **Extracted, and consumed as published packages** — `@radiosilence/mcp-gateway-pulumi`, `@radiosilence/mariastew-pulumi` and `@radiosilence/seanced-pulumi` (séanced, the Soulseek client and music library manager: shares and files into the music library on the file node). Each is published by the repository that builds the app, at that app's own version, so pinning the package says exactly which build runs and what image that is stops being this repository's business
 - **`packages/infra`** — this stack. `main.ts` orchestrates, `stack.ts` says what jaritanet is, `services.ts` builds everything in the cluster and publishes it, `secrets.ts` is the only reader of stack config, `gateway.ts` and `edge.ts` compose a Hetzner box with transports on it, and `schemas.ts` holds the shapes that exist only because they are composed. `checkout.ts` warns when the deploy is not running from a clean, current `main`: the plan is whatever the tree contains, so a branch that is behind reverts what main has and it lacks, which twice nearly downgraded mariastew as an incidental line in an unrelated diff
@@ -261,7 +262,7 @@ so CD ships what CI built in the same run.
 touches: `ts` (lint, format, typecheck, tests and the sing-box profile check),
 `deploy` (the Pulumi program and everything it imports), `styles` (auth's
 compiled stylesheet: `mise run css` checks the templates with kit-check,
-rebuilds it from the kit crate's source, and compares the result with the committed `apps/auth/assets`), and one per container (`auth`, `serve_from_env`, `files`,
+rebuilds it from the kit crate's source, and compares the result with the committed `apps/auth/assets`), and one per container (`auth`, `serve_from_env`, `ip`, `files`,
 `koan_demo`, `hysteria`). `deploy`, `ts` and `styles` are outputs
 of `changes`, and each job they gate runs under an `if:` on its output. The
 container domains are not outputs: they select which apps enter the `rust`,
@@ -324,7 +325,7 @@ request is given no secrets.
 Each container is built only when its app changes; a pin bump in
 `apps/<x>/deploy/` is a deploy, not a new image.
 
-The Rust apps (`auth`, `serve-from-env`) carry a `rust` job — fmt, clippy,
+The Rust apps (`auth`, `serve-from-env`, `ip`) carry a `rust` job — fmt, clippy,
 `cargo test` — on the floating `rust = "stable"` from `mise.toml`, where a compiler
 bump breaking is the point. Alongside it, `binary` compiles the release build on
 a runner of each architecture (`ubuntu-24.04`, `ubuntu-24.04-arm`) with the
@@ -380,6 +381,11 @@ A base image this repository builds on (nginx under `apps/files`, upstream hyste
   nothing else; static musl binary on `scratch`. Built for the sing-box
   profiles, whose paths are secret and whose bodies Pulumi already holds as
   strings — so there is no volume to mount and no file to go stale.
+- `apps/ip/` - Answers `GET /` with the caller's address, and where it is, as
+  JSON; static musl binary on `scratch`. Fetches DB-IP's City and ASN Lite
+  databases (CC BY 4.0, no key) from download.db-ip.com each month and holds them
+  in memory, so the image never ages a database; answers without a place until
+  they arrive
 - `apps/koan-demo/` - The music image koan's public demo mounts; built by `build.py` from `library.json`
 - `apps/hysteria/` - Upstream's Hysteria2 image with `cap_net_bind_service` set on the binary as a file capability and `USER 65534`, so it can bind :443 on the host network without root. Its base is tracked by the version updater as a Dockerfile target
 - `apps/auth/` - Hydra's login and consent provider; see `apps/auth/README.md`.

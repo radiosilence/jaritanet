@@ -14,6 +14,7 @@
     "@jaritanet/hetzner": "workspace:*",
     "@jaritanet/home": "workspace:*",
     "@jaritanet/ingress": "workspace:*",
+    "@jaritanet/ip": "workspace:*",
     "@jaritanet/k8s": "workspace:*",
     "@jaritanet/koan-demo": "workspace:*",
     "@jaritanet/koan-site": "workspace:*",

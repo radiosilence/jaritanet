@@ -70,6 +70,18 @@ importers:
         specifier: 4.35.1
         version: 4.35.1(typescript@7.0.2)
 
+  apps/ip/deploy/pulumi:
+    dependencies:
+      '@jaritanet/k8s':
+        specifier: workspace:*
+        version: link:../../../../packages/k8s
+      '@pulumi/kubernetes':
+        specifier: 4.35.1
+        version: 4.35.1(typescript@7.0.2)
+      '@pulumi/pulumi':
+        specifier: 3.278.0
+        version: 3.278.0(typescript@7.0.2)
+
   apps/koan-demo/deploy/pulumi:
     dependencies:
       '@pulumi/kubernetes':
@@ -186,6 +198,9 @@ importers:
       '@jaritanet/ingress':
         specifier: workspace:*
         version: link:../ingress
+      '@jaritanet/ip':
+        specifier: workspace:*
+        version: link:../../apps/ip/deploy/pulumi
       '@jaritanet/k8s':
         specifier: workspace:*
         version: link:../k8s
