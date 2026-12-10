@@ -1,0 +1,16 @@
+{
+  "name": "@jaritanet/update-apps",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Moves the pins in .github/tracked-versions.yml to each component's latest published release",
+  "license": "ISC",
+  "author": "James Cleveland <jc@blit.cc>",
+  "bin": {
+    "update-apps": "./src/main.ts"
+  },
+  "type": "module",
+  "dependencies": {
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  }
+}

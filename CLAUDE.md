@@ -25,22 +25,19 @@ The same gateway also fronts a censorship-resistant VPN/proxy layer: Xray VLESS-
 
 ### Development
 
-Tasks are executable files under `mise-tasks/`, one per task; a directory is a namespace (`mise-tasks/lint/fix` is `lint:fix`, and `_default` is the namespace's own task). Their dependencies and `dir` are `#MISE` headers in the file. `mise.toml` holds tools and env only. Every task that runs a workspace binary or imports a workspace package depends on `setup`, which installs when `node_modules` is older than the lockfile, so a fresh worktree needs no manual install.
+A task that runs one command is an entry in `mise.toml`'s `[tasks]`. Anything longer is an executable script under `mise-tasks/`, where a directory is a namespace (`mise-tasks/pulumi/bootstrap` is `pulumi:bootstrap`, and `_default` is the namespace's own task) and dependencies and `dir` are `#MISE` headers. Scripts are shell unless they need the workspace's TypeScript; code that does lives in a package with its tests and is run through that package's `bin`, as `update-apps` is. Every task that runs a workspace binary or imports a workspace package depends on `setup`, which installs when `node_modules` is older than the lockfile, so a fresh worktree needs no manual install.
 
 - `mise run typecheck` - Type check every package
 - `mise run test` - Run tests (vitest on Node — Pulumi needs Node's v8)
 - `mise run lint` - Lint code with oxlint
 - `mise run lint:fix` - Lint and auto-fix with oxlint
-- `mise run lint:workflows` - Lint `.github/workflows` with actionlint, which runs shellcheck over the `run` scripts
+- `mise run lint:workflows` - Lint `.github/workflows` with actionlint, which runs shellcheck over the `run` scripts, and check that every workflow installing with aube authenticates first, can read packages, and passes the aube version `mise.toml` pins
 - `mise run fmt` - Format code with oxfmt
 - `mise run css` - Check auth's templates against the koan web kit (kit-check), then rebuild its committed stylesheet from the `koan-kit-web` crate's source after changing `apps/auth/styles` or a template
 - `mise run fmt:check` - Check formatting with oxfmt
-- `mise run pulumi -- <args>` - The Pulumi CLI with the stack's secrets from 1Password, and the only way to reach the stack, since the state's credentials are among them. CI runs it too
-- `mise run preview` / `mise run deploy` - `pulumi preview` / `pulumi up` through `mise run pulumi`. On a laptop they need `op` signed in through the 1Password app, and nothing else
-- `mise run secret <section>.<name>` - Set a field of the `pulumi` item (`secrets.<name>` or `env.<VARIABLE>`) from stdin, in place of `pulumi config set --secret`
+- `mise run pulumi -- <args>` - The Pulumi CLI with the stack's secrets from 1Password, and the only way to reach the stack, since the state's credentials are among them: `mise run pulumi -- preview`, `mise run pulumi -- up`. CI runs it too. On a laptop it needs `op` signed in through the 1Password app, and nothing else
+- `mise run secret [<item>/]<section>.<name>` - Set a field of the `pulumi` item, or of `<item>`, (`secrets.<name>` or `env.<VARIABLE>`) from stdin, in place of `pulumi config set --secret`
 - `mise run pulumi:bootstrap` - Make or repair everything Pulumi needs before it can run: the R2 state bucket and its token, the 1Password vault and passphrase, and CI's service account. Each step looks before it makes anything, so it is safe to run again
-- `mise run pulumi:migrate-from-cloud` - The one-time move of the secrets and the state off Pulumi Cloud, after bootstrap
-- `mise run check:profiles` - Run the real sing-box binary over every profile shape (needs docker)
 - `mise run check` - Lint, actionlint, format, typecheck and test. They are independent, so mise runs them in parallel and a failure stops only its dependents.
 - `mise run deps:audit` - Report npm and RustSec advisories and outdated dependencies, without changing anything
 - `mise run deps:bump` - Bump the npm packages `aube outdated` reports (which respects `minimumReleaseAge`), refresh the lockfile for transitive advisories, and `cargo update` each Rust app. `@radiosilence/*` is left to `update-apps`, and `@types/node` stays on its node major. Cargo has no age gate, so read the lockfile diff
@@ -66,7 +63,7 @@ that somehow exists cannot abort a run that already did its work.
 - Every package declares its own dependencies; the root holds only tooling
 - Run commands from root directory
 - Build-script allowlist and supply-chain defaults live in `aube-workspace.yaml`
-- aube is pinned to one exact version in `mise.toml`, and every `endevco/aube-action` step passes the same `version` (`scripts/workflows.test.ts` checks it). Versions differ in how the lockfile writes workspace members, so a mismatch makes local installs and CI rewrite each other's lockfile
+- aube is pinned to one exact version in `mise.toml`, and every `endevco/aube-action` step passes the same `version` (`mise run lint:workflows` checks it). Versions differ in how the lockfile writes workspace members, so a mismatch makes local installs and CI rewrite each other's lockfile
 
 ## Architecture
 
@@ -80,16 +77,19 @@ and mariastew left.
 
 **`packages/<x>` is deploy code for software built somewhere else**, whether
 upstream (Traefik, VictoriaMetrics, the transports) or another
-repository of ours (blit, groglog, koan-site, sbr-site) — plus the two shared primitives, `k8s` and `remote`.
+repository of ours (blit, groglog, koan-site, sbr-site) — plus the two shared primitives, `k8s` and `remote`, and `update-apps`, the version updater's code.
 Nothing here can be extracted, because there is nothing to extract it *to*.
 
 ### Packages
 
 Components live in their own packages and know nothing about this deployment;
-`packages/infra` is the only thing that knows what jaritanet is. Nothing imports
+`packages/infra` is the only thing that knows what jaritanet is, apart from
+`packages/update-apps`, which edits this repository's pins and is not part of
+the deploy. Nothing imports
 `infra`, and the only sideways imports are `@jaritanet/k8s` and
 `@jaritanet/remote`, both of which are leaves.
 
+- **`@jaritanet/update-apps`** — the version updater `update-apps.yml` runs through `mise run update:apps`: see App Version Updates below
 - **`@jaritanet/k8s`** — Deployment/Service/PV/PVC templates and the primitives the others share (`ImageSchema`, `ResourcesSchema`, `sha256hex`). `ResourcesSchema` carries the sizing policy: requests from measured usage, generous memory limits, no CPU limits
 - **`@jaritanet/remote`** — `remotePreamble`, the shell every `command.remote.Command` opens with: wait for cloud-init, then set a dpkg lock timeout apt honours on its own so the vendor installers inherit it. It has no dependencies and belongs to no cloud, which is what lets the `-systemd` transports and the k3s install share one copy without either depending on the other
 - **`@jaritanet/vpn`** — the transports: Xray VLESS-REALITY, Hysteria2, tailnet relay, `unbound`, ss-rust exits, and the sing-box profile builder. Xray and Hysteria2 each have a DaemonSet form and a `-systemd` form; `unbound` and the exits run only in the cluster, and the tailnet relay runs as a systemd unit, because k3s takes its address as `node-ip`. A `-systemd` form takes an SSH connection and opaque `dependsOn`, so it works on any reachable box rather than one cloud's server type
@@ -190,9 +190,7 @@ describes shapes; Zod is kept for the relationships a type cannot express —
 that `k3s.version` and `k3s.ciliumVersion` are a tested pair, that no two
 REALITY server names share a first label.
 
-`mise run check:profiles` runs the **real** sing-box binary (pinned to the oldest core the fleet is on, `MIN_CORE` in the script) over every profile shape via docker `check`. That is the only test that answers "will the devices accept this" — a schema cannot, since the published one is always the latest. Skips silently without a docker daemon.
-
-`schemas/sing-box.json` is different: it is sing-box's own published schema, vendored (`curl -o schemas/sing-box.json https://sing-box.sagernet.org/schema.json`) so `singbox.schema.test.ts` can validate every generated profile offline. A profile that fails to parse fails on every device at once, so this check belongs in CI rather than on the fleet.
+`packages/vpn/src/singbox.core.test.ts` runs the **real** sing-box binary (pinned to the oldest core the fleet is on, `MIN_CORE` in the test) over every profile shape via docker `check`. That is the only test that answers "will the devices accept this": sing-box's published schema cannot, since it always describes the latest release. A profile that fails to parse fails on every device at once, so this check belongs in CI rather than on the fleet. It is skipped without a docker daemon; CI has one.
 
 ### Service Flow
 
@@ -414,7 +412,7 @@ Checks three times a day for new releases of the components listed in `.github/t
 
 It stays a workflow of its own because it is not part of the change pipeline: it produces commits rather than checking them. Its pushes reach `main` like any other, and `ci-cd.yml` checks and deploys them.
 
-The workflow only supplies tokens; the work is `scripts/update-apps/`, with the decisions it makes — tag normalisation, image reference parsing, and whether an entry moved — isolated in `versions.ts` where they are unit tested. A release tag is never trusted on its own: the registry is asked whether the image actually published, including for entries already up to date, so a pin that stopped resolving is reported rather than waiting for the next pod restart to find it.
+The workflow only supplies tokens; the work is `packages/update-apps`, with the decisions it makes — tag normalisation, image reference parsing, and whether an entry moved — isolated in `versions.ts` where they are unit tested. A release tag is never trusted on its own: the registry is asked whether the image actually published, including for entries already up to date, so a pin that stopped resolving is reported rather than waiting for the next pod restart to find it.
 
 A missing image fails the run only when it is the *pinned* one — that is a live deployment referencing something that no longer exists. A newer release whose image has not published yet warns and leaves the entry alone: several upstreams build their container separately from the release it tracks, so lag is their normal operation and there is nothing here to act on. Failing on it left the workflow permanently red, which costs the alarm rather than fixing anything.
 

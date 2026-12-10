@@ -390,8 +390,8 @@ every leaf of the ordinary profile plus `xhttp-<node>-2053` on each node (see
 the slowest path. With more than one node the leaves sit inside each node's
 group in `entry-select`, not at its top level. The CDN leaf's server
 is the CDN hostname, resolved by the network's own resolver (`local`), since
-every other resolver in the profile needs the tunnel. `check:profiles` and
-`singbox.schema.test.ts` test only the sing-box profile.
+every other resolver in the profile needs the tunnel. `singbox.core.test.ts` tests only
+the sing-box profile.
 
 To enable it:
 

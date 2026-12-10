@@ -255,7 +255,7 @@ appears in no argument list and no shell history, or edit the item in the
 1Password app; removing a field there unsets it.
 
 ```bash
-mise run secret secrets.githubClientSecret       # type it, then Ctrl-D
+mise run secret secrets.githubClientSecret       # type or paste it (hidden), then Ctrl-D
 mise run secret secrets.koanApnsKey < AuthKey.p8
 ```
 
@@ -438,8 +438,8 @@ mise run lint:fix    # Lint and auto-fix
 mise run fmt         # Format with oxfmt
 mise run deps:audit  # Advisories and outdated dependencies, npm and Rust
 mise run deps:bump   # Bump them; npm within the release-age gate
-mise run preview     # Preview the stack
-mise run deploy      # Deploy it
+mise run pulumi -- preview         # Preview the stack
+mise run pulumi -- up              # Deploy it
 mise run pulumi -- stack history  # Any Pulumi command, with the secrets
 mise run secret secrets.<name>    # Set a secret, from stdin
 mise run pulumi:bootstrap        # Make or repair the state bucket, the vault and CI's service account

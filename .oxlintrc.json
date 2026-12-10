@@ -30,7 +30,6 @@
     "builtin": true
   },
   "ignorePatterns": [
-    "schemas/**",
     "node_modules/**",
     "apps/*/assets/*.css",
     "apps/*/assets/*.js",
