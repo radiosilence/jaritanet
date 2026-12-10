@@ -117,16 +117,21 @@ if (actionsSecrets.some((s) => s.name === "PULUMI_ACCESS_TOKEN")) {
 
 // A deploy that started before the secret went would still be writing to
 // Pulumi Cloud, and a copy taken now would miss what it does next.
-const cloudStack = z
-  .array(
-    z.object({ name: z.string(), updateInProgress: z.boolean().optional() }),
-  )
-  .parse(JSON.parse(cloud(["stack", "ls", "--all", "--json"])))
-  .find((s) => s.name === CLOUD_STACK);
-if (!migrated && cloudStack?.updateInProgress) {
-  throw new Error(
-    `${CLOUD_STACK} is being updated: let that deploy finish, then run this again`,
-  );
+if (!migrated) {
+  const cloudStack = z
+    .array(
+      z.object({ name: z.string(), updateInProgress: z.boolean().optional() }),
+    )
+    .parse(JSON.parse(cloud(["stack", "ls", "--all", "--json"])))
+    .find((s) => s.name === CLOUD_STACK);
+  if (cloudStack === undefined) {
+    throw new Error(`Pulumi Cloud has no ${CLOUD_STACK} to copy`);
+  }
+  if (cloudStack.updateInProgress) {
+    throw new Error(
+      `${CLOUD_STACK} is being updated: let that deploy finish, then run this again`,
+    );
+  }
 }
 
 // 2. The secrets, read through whichever backend encrypted them: Pulumi
