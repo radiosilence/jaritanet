@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Type check every package"
+#MISE depends=["setup"]
 #
 # `-e` guards the globs: one that matches nothing is left unexpanded, and tsc
 # would be handed the literal.

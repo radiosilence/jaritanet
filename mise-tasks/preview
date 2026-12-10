@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Preview the stack"
+#MISE depends=["setup"]
 #MISE dir="packages/infra"
 #
 # Config lives in the stack, credentials included, so this needs a Pulumi login

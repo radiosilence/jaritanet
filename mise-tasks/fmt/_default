@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
 #MISE description="Format with oxfmt"
+#MISE depends=["setup"]
 set -euo pipefail
 oxfmt --write "$@"

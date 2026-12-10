@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
 #MISE description="Lint and auto-fix"
+#MISE depends=["setup"]
 set -euo pipefail
 oxlint --fix "$@"

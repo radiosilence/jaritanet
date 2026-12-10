@@ -1,5 +1,6 @@
 #!/usr/bin/env -S node --experimental-strip-types
 //MISE description="Validate every profile shape against the real sing-box binary (needs docker)"
+//MISE depends=["setup"]
 /**
  * Runs the real sing-box binary over every profile shape we deliver.
  *

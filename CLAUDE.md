@@ -25,7 +25,7 @@ The same gateway also fronts a censorship-resistant VPN/proxy layer: Xray VLESS-
 
 ### Development
 
-Tasks are executable files under `mise-tasks/`, one per task; a directory is a namespace (`mise-tasks/lint/fix` is `lint:fix`, and `_default` is the namespace's own task). Their dependencies and `dir` are `#MISE` headers in the file. `mise.toml` holds tools and env only.
+Tasks are executable files under `mise-tasks/`, one per task; a directory is a namespace (`mise-tasks/lint/fix` is `lint:fix`, and `_default` is the namespace's own task). Their dependencies and `dir` are `#MISE` headers in the file. `mise.toml` holds tools and env only. Every task that runs a workspace binary or imports a workspace package depends on `setup`, which installs when `node_modules` is older than the lockfile, so a fresh worktree needs no manual install.
 
 - `mise run typecheck` - Type check every package
 - `mise run test` - Run tests (vitest on Node — Pulumi needs Node's v8)

@@ -1,8 +1,19 @@
 #!/usr/bin/env bash
-#MISE description="Toolchain, dependencies and git hooks, from a fresh clone"
+#MISE description="Install dependencies and git hooks, unless node_modules is already current"
+#
+# The tasks that run workspace binaries or import workspace packages depend on
+# this, so a fresh clone or worktree installs before the first lint or test
+# rather than failing with a missing binary. It is a no-op when the install
+# is newer than the lockfile, which is always the case in CI, where
+# aube-action has installed already and no GitHub token is in reach of a
+# later step.
 #
 # `prepare` installs lefthook, so the hooks come with the dependencies. It
 # no-ops under `CI`: a runner has no commits to lint, and a half-written
 # `.git/hooks/pre-commit` is what broke the workflows that do commit.
 set -euo pipefail
-aube install
+if [ node_modules/.modules.yaml -nt aube-lock.yaml ] && [ node_modules/.modules.yaml -nt package.json ]; then
+  exit 0
+fi
+mise run -q auth
+aube install --frozen-lockfile
