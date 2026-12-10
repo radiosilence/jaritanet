@@ -255,7 +255,7 @@ appears in no argument list and no shell history, or edit the item in the
 1Password app; removing a field there unsets it.
 
 ```bash
-mise run secret secrets.githubClientSecret       # type it (hidden), then Enter
+mise run secret secrets.githubClientSecret       # type or paste it (hidden), then Ctrl-D
 mise run secret secrets.koanApnsKey < AuthKey.p8
 ```
 

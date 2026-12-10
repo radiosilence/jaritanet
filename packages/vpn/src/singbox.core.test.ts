@@ -65,6 +65,11 @@ hQ2uAiARvbMllWO/lUT1EV3lKn/SLI2+hROeHL6EGKFHgosE0w==
   },
 };
 const edge = { ...node, name: "helsinki", server: "5.6.7.8" };
+const xhttpNode = {
+  ...node,
+  reality: { ...node.reality, xhttpPort: 2053 },
+  xhttp: { host: "cdn.example.com", path: "/secret" },
+};
 const exits = [
   {
     name: "home",
@@ -80,6 +85,7 @@ const profiles = [
   ["guest-single", { name: "guest1", role: "guest" } as const, [node]],
   ["admin-multi", { name: "jc", role: "admin" } as const, [node, edge]],
   ["guest-multi", { name: "guest1", role: "guest" } as const, [node, edge]],
+  ["admin-xhttp", { name: "jc", role: "admin" } as const, [xhttpNode]],
 ] as const;
 
 const docker = (() => {

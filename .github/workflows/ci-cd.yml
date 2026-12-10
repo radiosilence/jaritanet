@@ -186,8 +186,7 @@ jobs:
             inputs=$(python3 .github/scripts/shared_inputs.py "$base" HEAD) || inputs=$'ts=true\ndeploy=true\nrust=true\nstyles=true'
             eval "$(printf '%s\n' "$inputs" | sed 's/^/inputs_/')"
 
-            # What the TypeScript checks read: the workspace, its scripts, the
-            # vendored schema the tests validate against, and the tools'
+            # What the TypeScript checks read: the workspace and the tools'
             # configuration.
             touches '^packages/|^apps/[^/]+/deploy/|^(package\.json|tsconfig\.json|vitest\.config\.ts|\.oxlintrc\.json|\.oxfmtrc\.json|\.npmrc|aube-workspace\.yaml)$'"$github" '\.md$' \
               || [ "$inputs_ts" = true ] || ts=false
@@ -195,7 +194,8 @@ jobs:
             # and what decides how they install. Tests are not part of it. The
             # root package.json holds tooling; its runtime dependencies reach
             # the program through the lockfile, which shared_inputs.py follows.
-            touches '^packages/|^apps/[^/]+/deploy/|^(\.npmrc|aube-workspace\.yaml)$'"$github" '\.test\.ts$|\.md$' \
+            # The version updater is a package the program never imports.
+            touches '^packages/|^apps/[^/]+/deploy/|^(\.npmrc|aube-workspace\.yaml)$'"$github" '\.test\.ts$|\.md$|^packages/update-apps/' \
               || [ "$inputs_deploy" = true ] || deploy=false
             # auth's compiled stylesheet: its source, the templates it scans,
             # the code kit-check reads, the committed output, and the lockfile

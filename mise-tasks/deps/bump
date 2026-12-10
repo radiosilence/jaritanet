@@ -12,12 +12,12 @@
 # holds: read the lockfile diff before committing it.
 set -euo pipefail
 
-# One JSON object per workspace member, back to back. It exits 1 when anything
-# is outdated, so only an empty report counts as a failure.
-report=$(aube outdated -r --json || true)
-if [ -z "$report" ]; then
-  echo "aube outdated printed no report" >&2
-  exit 1
+# One JSON object per workspace member, back to back, or nothing. It exits 1
+# when anything is outdated, so only a status above 1 is a failure.
+status=0
+report=$(aube outdated -r --json) || status=$?
+if [ "$status" -gt 1 ]; then
+  exit "$status"
 fi
 outdated=$(jq -cs '[.[] | to_entries[] | select(.key | startswith("@radiosilence/") | not)
   | {name: .key, current: (.value.current | split(".")[0]), latest: (.value.latest | split(".")[0])}]

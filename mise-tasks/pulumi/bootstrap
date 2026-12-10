@@ -42,21 +42,28 @@ url=$(yq '.backend.url' packages/infra/Pulumi.yaml)
 bucket=${BASH_REMATCH[1]}
 export CLOUDFLARE_ACCOUNT_ID=${BASH_REMATCH[2]}
 
+errors=$(mktemp)
+trap 'rm -f "$errors"' EXIT
+
+# stdout only, so a notice on stderr cannot corrupt the JSON that follows.
 cf() {
-  local out
-  if ! out=$(command cf "$@" 2>&1); then
-    [[ "$out" == *"[10042]"* ]] &&
+  if ! command cf "$@" 2>"$errors"; then
+    grep -q '\[10042\]' "$errors" &&
       die "R2 is not enabled on the account: turn it on in the Cloudflare dashboard (R2 Object Storage), then run this again"
-    die "cf ${*:1:3}: $out"
+    die "cf ${*:1:3}: $(cat "$errors")"
   fi
-  printf '%s' "$out"
 }
 
 # The value of a field, found by its section's label and its own; empty when
-# the item or the field is missing.
+# the item or the field is missing. Any other failure of `op` is fatal: read as
+# "missing", it would roll a live token or make a second service account.
+# Assign the result before testing it, so that `set -e` sees the failure.
 field() {
   local item
-  item=$(op item get "$1" --vault "$vault" --format json 2>/dev/null) || return 0
+  if ! item=$(op item get "$1" --vault "$vault" --format json 2>"$errors"); then
+    grep -q "isn't an item" "$errors" && return 0
+    die "op item get $1: $(cat "$errors")"
+  fi
   jq -r --arg s "$2" --arg l "$3" '
     (.sections // [] | map(select(.label == $s).id)) as $ids
     | first(.fields[] | select(.label == $l and (.section.id as $i | $ids | index($i)))).value // empty
@@ -71,14 +78,16 @@ fi
 # Once the stack file holds its salt, the state is encrypted with the
 # passphrase, so a missing one was lost rather than never made, and a new one
 # would read nothing.
-if [ -z "$(field pulumi env PULUMI_CONFIG_PASSPHRASE)" ]; then
+passphrase=$(field pulumi env PULUMI_CONFIG_PASSPHRASE)
+if [ -z "$passphrase" ]; then
   grep -q '^encryptionsalt:' packages/infra/Pulumi.main.yaml &&
     die "the pulumi item has no PULUMI_CONFIG_PASSPHRASE, but Pulumi.main.yaml holds the salt of one the state is encrypted with: restore it from the item's history in 1Password, since a new one cannot read the state"
   say "generating the state passphrase"
   openssl rand -base64 48 | tr '+/' '-_' | tr -d '=\n' | "$secret" env.PULUMI_CONFIG_PASSPHRASE
 fi
 
-if ! cf r2 buckets list | jq -e --arg b "$bucket" '(.buckets? // .) | any(.[]; .name == $b)' >/dev/null; then
+buckets=$(cf r2 buckets list)
+if ! jq -e --arg b "$bucket" '(.buckets? // .) | any(.[]; .name == $b)' <<<"$buckets" >/dev/null; then
   say "creating the $bucket bucket"
   cf r2 buckets create --name "$bucket" --location-hint weur >/dev/null
 fi
@@ -95,9 +104,9 @@ if [ -n "$existing_id" ]; then
   [ "$status" = active ] || die "the $token_name token is $status: delete it in the dashboard, then run this again"
 fi
 
-if [ -z "$existing_id" ] ||
-  [ "$(field pulumi env AWS_ACCESS_KEY_ID)" != "$existing_id" ] ||
-  [ -z "$(field pulumi env AWS_SECRET_ACCESS_KEY)" ]; then
+held_id=$(field pulumi env AWS_ACCESS_KEY_ID)
+held_key=$(field pulumi env AWS_SECRET_ACCESS_KEY)
+if [ -z "$existing_id" ] || [ "$held_id" != "$existing_id" ] || [ -z "$held_key" ]; then
   if [ -z "$existing_id" ]; then
     say "creating the $token_name token, for $bucket's objects only"
     group=$(cf accounts tokens permission-groups list --name "$permission" |
@@ -106,12 +115,17 @@ if [ -z "$existing_id" ] ||
     policies=$(jq -cn --arg g "$group" --arg r "com.cloudflare.edge.r2.bucket.${CLOUDFLARE_ACCOUNT_ID}_default_$bucket" \
       '[{effect: "allow", permission_groups: [{id: $g}], resources: {($r): "*"}}]')
     created=$(cf accounts tokens create --name "$token_name" --policies "$policies")
-    id=$(jq -r .id <<<"$created")
-    value=$(jq -r .value <<<"$created")
+    id=$(jq -er '.id // error("no id")' <<<"$created") || die "cf accounts tokens create answered without an id: $created"
+    value=$(jq -er '.value // error("no value")' <<<"$created") ||
+      die "the $token_name token was created but its value could not be read; run this again, which rolls it"
   else
     say "rolling the $token_name token, whose secret 1Password does not hold"
     id=$existing_id
-    value=$(cf accounts tokens roll "$id" --force | jq -r 'if type == "object" then .value else . end')
+    # Printed as a bare string, a JSON string, or an object holding it.
+    rolled=$(cf accounts tokens roll "$id" --force)
+    value=$(jq -er 'if type == "object" then .value else . end | strings' <<<"$rolled" 2>/dev/null || printf '%s' "$rolled")
+    [ -n "$value" ] && [[ "$value" != *[[:space:]]* ]] ||
+      die "the $token_name token was rolled but its new value could not be read; run this again, which rolls it again"
   fi
   printf '%s' "$id" | "$secret" env.AWS_ACCESS_KEY_ID
   printf '%s' "$value" | openssl dgst -sha256 -r | cut -d' ' -f1 | "$secret" env.AWS_SECRET_ACCESS_KEY
@@ -130,11 +144,11 @@ printf '%s' "$service_token" | gh secret set OP_SERVICE_ACCOUNT_TOKEN --repo "$r
 # The backend, reached the way every run reaches it. A new token can take a few
 # seconds to be accepted.
 for attempt in 1 2 3 4 5 6; do
-  if stacks=$(cd packages/infra && "$MISE_TASK_DIR/_default" stack ls --json 2>&1); then
+  if stacks=$(cd packages/infra && "$MISE_TASK_DIR/_default" stack ls --json 2>"$errors"); then
     say "the backend answers; stacks: $(jq -r 'map(.name) | join(", ") | if . == "" then "none yet" else . end' <<<"$stacks")"
     exit 0
   fi
   [ "$attempt" -lt 6 ] && sleep 5
 done
 die "pulumi cannot reach the backend. If the bucket refuses the credentials, delete AWS_ACCESS_KEY_ID from the pulumi item and run this again, which rolls the token:
-$stacks"
+$(cat "$errors")"
