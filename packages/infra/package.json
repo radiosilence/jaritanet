@@ -29,7 +29,7 @@
     "@pulumi/random": "4.21.6",
     "@pulumi/tailscale": "0.30.0",
     "@pulumi/tls": "5.6.3",
-    "@radiosilence/dither-pulumi": "0.18.6",
+    "@radiosilence/dither-pulumi": "0.18.7",
     "@radiosilence/koan-pulumi": "0.77.10",
     "@radiosilence/koan-relay-pulumi": "0.1.7",
     "@radiosilence/mariastew-pulumi": "0.10.9",
