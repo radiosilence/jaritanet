@@ -256,8 +256,8 @@ importers:
         specifier: 0.1.7
         version: 0.1.7(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)
       '@radiosilence/mariastew-pulumi':
-        specifier: 0.10.8
-        version: 0.10.8(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)
+        specifier: 0.10.9
+        version: 0.10.9(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)
       '@radiosilence/mcp-gateway-pulumi':
         specifier: 0.20.6
         version: 0.20.6(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(@pulumi/random@4.21.6(typescript@7.0.2))(zod@4.6.7)
@@ -888,8 +888,8 @@ packages:
       '@pulumi/pulumi': ^3
       zod: ^4
 
-  '@radiosilence/mariastew-pulumi@0.10.8':
-    resolution: {integrity: sha512-X2TRpY2QDVJ/Tl1/dWk+5JhuSA/ksUMYkgIR7RNBsGALYG4Pj3lQ25cWZGq2tP/tHAXJky89VBZdptEhKu5OKQ==, tarball: https://npm.pkg.github.com/download/@radiosilence/mariastew-pulumi/0.10.8/5965c33e8e2e09e292e9fe9529b73c81acb062fa}
+  '@radiosilence/mariastew-pulumi@0.10.9':
+    resolution: {integrity: sha512-dFRbOty9SjV4A0kJAfX4z4oPhcN01oTNTG9FzfPseSwR8xSiIF57R1ct5O/aXSopeTocj8hjrz0ckoK4UHyZ4Q==, tarball: https://npm.pkg.github.com/download/@radiosilence/mariastew-pulumi/0.10.9/0c59313d2f6232db617b9f74bb3e4aa3c8fe7499}
     peerDependencies:
       '@pulumi/kubernetes': ^4
       '@pulumi/pulumi': ^3
@@ -2273,7 +2273,7 @@ snapshots:
       '@pulumi/pulumi': 3.278.0(typescript@7.0.2)
       zod: 4.6.7
 
-  '@radiosilence/mariastew-pulumi@0.10.8(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)':
+  '@radiosilence/mariastew-pulumi@0.10.9(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)':
     dependencies:
       '@pulumi/kubernetes': 4.35.1(typescript@7.0.2)
       '@pulumi/pulumi': 3.278.0(typescript@7.0.2)
