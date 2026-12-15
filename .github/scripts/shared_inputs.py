@@ -15,14 +15,19 @@ for the change between two commits:
   cannot hide one. devDependencies are test tooling the deploy never loads, so
   they reach `ts` alone. A change to the lockfile's settings or format reaches
   both.
-- mise.toml: a tool a domain's jobs install (node and aube for `ts`; those and
-  pulumi for `deploy`; rust for `rust`; node, rust and Tailwind for `styles`), a task they run or one those tasks
-  depend on, or anything outside [tools] and [tasks], such as [env], which
-  every job reads.
+- mise.toml: a tool a domain's jobs install (node and aube for `ts`; those,
+  pulumi, op and jq for `deploy`; rust for `rust`; node, rust and Tailwind for
+  `styles`),
+  or anything outside [tools] and [tasks], such as [env], which every job reads.
+- Tasks: one a domain's jobs run, or one those tasks depend on. A task is an
+  entry of mise.toml's [tasks], or a file under mise-tasks/ named by its path
+  (`pulumi/bootstrap` is `pulumi:bootstrap`, and `_default` names its
+  directory) that lists its dependencies in a `#MISE depends=[...]` header.
 
     python3 shared_inputs.py BASE HEAD
 """
 
+import fnmatch
 import json
 import os
 import re
@@ -31,11 +36,11 @@ import sys
 import tomllib
 
 TS_TOOLS = {"node", "aube"}
-DEPLOY_TOOLS = {"node", "aube", "pulumi"}
+DEPLOY_TOOLS = {"node", "aube", "pulumi", "op", "jq"}
 RUST_TOOLS = {"rust"}
 STYLES_TOOLS = {"node", "rust", "github:tailwindlabs/tailwindcss"}
-TS_TASKS = {"auth", "lint", "fmt:check", "typecheck", "test", "check:profiles"}
-DEPLOY_TASKS = {"auth"}
+TS_TASKS = {"auth", "lint", "fmt:check", "typecheck", "test"}
+DEPLOY_TASKS = {"auth", "pulumi"}
 STYLES_TASKS = {"css"}
 
 ENTRY_SECTIONS = {"importers", "packages", "snapshots"}
@@ -160,22 +165,49 @@ def lock_reaches_deploy(old, new, members):
     )
 
 
-def mise_reaches(old, new):
-    """(ts, deploy, rust, styles) for a change to mise.toml."""
+def task_name(path):
+    """The mise task a file under mise-tasks/ defines."""
+    parts = path.removeprefix("mise-tasks/").split("/")
+    if parts[-1] == "_default":
+        parts.pop()
+    return ":".join(parts)
+
+
+def tasks_at(rev, toml):
+    """Task name to (definition, dependencies) for every task at a revision:
+    the files under mise-tasks/ and the [tasks] table of mise.toml."""
+    out = subprocess.run(["git", "ls-tree", "-r", "--name-only", rev, "mise-tasks"], capture_output=True, text=True)
+    tasks = {}
+    for path in out.stdout.split() if out.returncode == 0 else []:
+        text = show(rev, path)
+        match = re.search(r"^#MISE depends=(.*?)\s*$", text, re.M)
+        tasks[task_name(path)] = (text, json.loads(match.group(1)) if match else [])
+    for name, task in toml.get("tasks", {}).items():
+        tasks[name] = (json.dumps(task, sort_keys=True), task.get("depends", []))
+    # mise takes a lone name as well as a list.
+    return {name: (text, [depends] if isinstance(depends, str) else depends) for name, (text, depends) in tasks.items()}
+
+
+def mise_reaches(old, new, rev_before, rev_after):
+    """(ts, deploy, rust, styles) for a change to mise.toml or to a task."""
     before = tomllib.loads(old) if old else {}
     after = tomllib.loads(new) if new else {}
+    tasks_before, tasks_after = tasks_at(rev_before, before), tasks_at(rev_after, after)
     tools_before, tools_after = before.pop("tools", {}), after.pop("tools", {})
-    tasks_before, tasks_after = before.pop("tasks", {}), after.pop("tasks", {})
+    before.pop("tasks", None), after.pop("tasks", None)
     if before != after:
         return True, True, True, True
     tools = {t for t in tools_before.keys() | tools_after.keys() if tools_before.get(t) != tools_after.get(t)}
     tasks = {t for t in tasks_before.keys() | tasks_after.keys() if tasks_before.get(t) != tasks_after.get(t)}
 
+    # A dependency may be a glob (`lint:*`), which depends on every task it
+    # matches.
+    names = tasks_before.keys() | tasks_after.keys()
     graph = {}
     for table in (tasks_before, tasks_after):
-        for name, task in table.items():
-            listed = task.get("depends", []) if isinstance(task, dict) else []
-            graph.setdefault(name, set()).update(d.split()[0] for d in ([listed] if isinstance(listed, str) else listed))
+        for name, (_, depends) in table.items():
+            for d in depends:
+                graph.setdefault(name, set()).update(fnmatch.filter(names, d.split()[0]) or [d.split()[0]])
 
     def reached(roots):
         seen, stack = set(), list(roots)
@@ -214,7 +246,9 @@ def main():
     old_lock, new_lock = show(base, "aube-lock.yaml"), show(head, "aube-lock.yaml")
     lock_ts = old_lock != new_lock
     lock_deploy = lock_ts and lock_reaches_deploy(old_lock, new_lock, workspace_members((base, old_lock), (head, new_lock)))
-    mise_ts, mise_deploy, mise_rust, mise_styles = mise_reaches(show(base, "mise.toml"), show(head, "mise.toml"))
+    mise_ts, mise_deploy, mise_rust, mise_styles = mise_reaches(
+        show(base, "mise.toml"), show(head, "mise.toml"), base, head
+    )
     print(f"ts={str(lock_ts or mise_ts).lower()}")
     print(f"deploy={str(lock_deploy or mise_deploy).lower()}")
     print(f"rust={str(mise_rust).lower()}")

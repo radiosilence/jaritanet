@@ -68,6 +68,8 @@ export const VPN_RESERVED_TAINT = "jaritanet.radiosilence.dev/vpn-only";
  * HTTPS port someone chose.
  */
 const REALITY_ALT_PORTS = [2083, 2096];
+// XHTTP over REALITY, on another of Cloudflare's alternative HTTPS ports.
+const XHTTP_REALITY_PORT = 2053;
 
 /**
  * Break-glass admin key, installed on the gateway and every edge over SSH
@@ -84,7 +86,7 @@ export const ADMIN_SSH_KEY =
  * should not hand out the list, while conceding that every one of them carries
  * a certificate and is therefore in the Certificate Transparency logs already.
  * That distinction rested on the logs being awkward to search, and it has not
- * survived: crt.name will list every name under a domain in one query. The
+ * survived: crt.sh will list every name under a domain in one query. The
  * encryption was buying nothing and costing a rule that every doc and comment
  * in the repository had to avoid naming a host.
  *
@@ -103,6 +105,7 @@ export const hostnames: Record<string, string> = {
   dither: "dither.win",
   files: "files.radiosilence.dev",
   groglog: "groglog.io",
+  ip: "ip.blit.cc",
   mariastew: "dl.blit.cc",
   koan: "koan.blit.cc",
   "koan-site": "koan.rocks",
@@ -185,6 +188,7 @@ export const gateway = GatewayConfSchema.parse({
     // (`createCdnCache`), which this entry requires.
     xhttp: { hostname: "upload.dither.win" },
     altPorts: REALITY_ALT_PORTS,
+    xhttpRealityPort: XHTTP_REALITY_PORT,
   },
   // Hysteria2 (QUIC/UDP) on 443/udp — the fast, loss-tolerant daily driver.
   // Empty and present anyway: the key is what deploys it, and everything about
@@ -212,6 +216,7 @@ export const entryNodes = z.array(EntryNodeConfSchema).parse([
     installed: "2026-11-30",
     reality: {
       altPorts: REALITY_ALT_PORTS,
+      xhttpRealityPort: XHTTP_REALITY_PORT,
       serverNames: [
         "www.microsoft.com",
         "www.apple.com",

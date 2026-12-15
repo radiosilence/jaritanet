@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+#MISE description="Install dependencies and git hooks, unless node_modules is already current"
+#
+# The tasks that run workspace binaries or import workspace packages depend on
+# this, so a fresh clone or worktree installs before the first lint or test
+# rather than failing with a missing binary. CI installs in its own step, and a
+# later step holds no token `auth` could use, so it is skipped there.
+#
+# Not frozen: editing a package.json is what makes node_modules stale, and the
+# install that follows is what updates the lockfile.
+#
+# A lock, because lefthook runs several `mise run` processes at once and mise
+# only deduplicates dependencies within one of them.
+#
+# `prepare` installs lefthook, so the hooks come with the dependencies. It
+# no-ops under `CI`: a runner has no commits to lint, and a half-written
+# `.git/hooks/pre-commit` is what broke the workflows that do commit.
+set -euo pipefail
+[ -z "${CI:-}" ] || exit 0
+
+current() {
+  [ node_modules/.modules.yaml -nt aube-lock.yaml ] && [ node_modules/.modules.yaml -nt package.json ]
+}
+
+current && exit 0
+lock="${TMPDIR:-/tmp}/jaritanet-setup-$(pwd | cksum | cut -d' ' -f1).lock"
+until mkdir "$lock" 2>/dev/null; do sleep 1; done
+trap 'rmdir "$lock"' EXIT
+current && exit 0
+mise run -q auth
+aube install

@@ -432,9 +432,14 @@ export default async function () {
       gatewayConf.credentialRotation,
       transportDeps,
     );
-  const realityFor = (conf: { altPorts: number[]; serverNames: string[] }) =>
+  const realityFor = (conf: {
+    altPorts: number[];
+    serverNames: string[];
+    xhttpRealityPort?: number;
+  }) =>
     xray && {
       altPorts: conf.altPorts,
+      xhttpPort: conf.xhttpRealityPort,
       publicKey: xray.publicKey,
       serverNames: conf.serverNames,
       shortId: xray.shortId,
@@ -468,7 +473,12 @@ export default async function () {
       cdn.hostname,
       nsName,
       traefikRelease,
-      { paths: [xhttpPath.apply((p) => `PathPrefix(\`${p}\`)`)] },
+      {
+        paths: [xhttpPath.apply((p) => `PathPrefix(\`${p}\`)`)],
+        // Only the gateway's Xray listens on the XHTTP port; see the Service
+        // in createXray.
+        nativeLB: true,
+      },
     );
   }
   const xhttp: SingboxNode["xhttp"] =

@@ -12,6 +12,9 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      '@jaritanet/update-apps':
+        specifier: workspace:*
+        version: link:packages/update-apps
       '@tsconfig/node-ts':
         specifier: 23.6.5
         version: 23.6.5
@@ -69,6 +72,18 @@ importers:
       '@pulumi/kubernetes':
         specifier: 4.35.1
         version: 4.35.1(typescript@7.0.2)
+
+  apps/ip/deploy/pulumi:
+    dependencies:
+      '@jaritanet/k8s':
+        specifier: workspace:*
+        version: link:../../../../packages/k8s
+      '@pulumi/kubernetes':
+        specifier: 4.35.1
+        version: 4.35.1(typescript@7.0.2)
+      '@pulumi/pulumi':
+        specifier: 3.278.0
+        version: 3.278.0(typescript@7.0.2)
 
   apps/koan-demo/deploy/pulumi:
     dependencies:
@@ -186,6 +201,9 @@ importers:
       '@jaritanet/ingress':
         specifier: workspace:*
         version: link:../ingress
+      '@jaritanet/ip':
+        specifier: workspace:*
+        version: link:../../apps/ip/deploy/pulumi
       '@jaritanet/k8s':
         specifier: workspace:*
         version: link:../k8s
@@ -229,23 +247,23 @@ importers:
         specifier: 5.6.3
         version: 5.6.3(typescript@7.0.2)
       '@radiosilence/dither-pulumi':
-        specifier: 0.18.6
-        version: 0.18.6(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))
+        specifier: 0.18.7
+        version: 0.18.7(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))
       '@radiosilence/koan-pulumi':
-        specifier: 0.77.9
-        version: 0.77.9(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)
+        specifier: 0.78.0
+        version: 0.78.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)
       '@radiosilence/koan-relay-pulumi':
         specifier: 0.1.7
         version: 0.1.7(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)
       '@radiosilence/mariastew-pulumi':
-        specifier: 0.10.8
-        version: 0.10.8(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)
+        specifier: 0.10.10
+        version: 0.10.10(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)
       '@radiosilence/mcp-gateway-pulumi':
-        specifier: 0.20.6
-        version: 0.20.6(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(@pulumi/random@4.21.6(typescript@7.0.2))(zod@4.6.7)
+        specifier: 0.20.7
+        version: 0.20.7(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(@pulumi/random@4.21.6(typescript@7.0.2))(zod@4.6.7)
       '@radiosilence/seanced-pulumi':
-        specifier: 0.36.0
-        version: 0.36.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)
+        specifier: 0.41.2
+        version: 0.41.2(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)
       '@radiosilence/transmet-pulumi':
         specifier: 0.3.4
         version: 0.3.4(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))
@@ -326,6 +344,18 @@ importers:
       '@pulumi/kubernetes':
         specifier: 4.35.1
         version: 4.35.1(typescript@7.0.2)
+      '@pulumi/pulumi':
+        specifier: 3.278.0
+        version: 3.278.0(typescript@7.0.2)
+
+  packages/update-apps:
+    dependencies:
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/vpn:
     dependencies:
@@ -353,22 +383,6 @@ importers:
       '@pulumi/tls':
         specifier: 5.6.3
         version: 5.6.3(typescript@7.0.2)
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
-    devDependencies:
-      ajv:
-        specifier: 8.20.0
-        version: 8.20.0
-
-  scripts:
-    dependencies:
-      '@jaritanet/vpn':
-        specifier: workspace:*
-        version: link:../packages/vpn
-      yaml:
-        specifier: 2.9.1
-        version: 2.9.1
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -854,14 +868,14 @@ packages:
   '@pulumi/tls@5.6.3':
     resolution: {integrity: sha512-glAX4KYmsEGOXPz7yFKcErSogfknYB/4h2/EdeVXifZGW8ic47HCjNI5zPHF4+0DcwmNdLGA7fm2qQz69wS9EA==}
 
-  '@radiosilence/dither-pulumi@0.18.6':
-    resolution: {integrity: sha512-3Sdooq+L83CbXnWVpzSg57LY4HUzfUkT1LwhpB7VPwg/9OH+pJxtyK9w2xffyp4j84QaIK/7/jL20UOhFYdzvQ==, tarball: https://npm.pkg.github.com/download/@radiosilence/dither-pulumi/0.18.6/1524699ffdef49ea66a0527890b9b9cf85470dbf}
+  '@radiosilence/dither-pulumi@0.18.7':
+    resolution: {integrity: sha512-JbO1Kl8q9apm8v599ca/qnkba1HPYinVdRwtiV5ZcJnJpcBrCQNH6EFyvgL9zRCsyF0GcDIqfEmliiG8oxOAjA==, tarball: https://npm.pkg.github.com/download/@radiosilence/dither-pulumi/0.18.7/f260f593fc454921dad36870a06f834cce464a4d}
     peerDependencies:
       '@pulumi/kubernetes': ^4
       '@pulumi/pulumi': ^3
 
-  '@radiosilence/koan-pulumi@0.77.9':
-    resolution: {integrity: sha512-mcWCOhdPoBJtu0ELegeB5Z/md1mvNSlevNp2Xm2Y69B45C5tLznO7qzY+W28QPV1o4P0TvHe3o56srE6z9+v/A==, tarball: https://npm.pkg.github.com/download/@radiosilence/koan-pulumi/0.77.9/a26cbd72a0b752333ee83f11dbb04cc6f83f0277}
+  '@radiosilence/koan-pulumi@0.78.0':
+    resolution: {integrity: sha512-JGF8m4X8QVZGdFu3eLhV9gL1fvhrmFuGPcV4hY9sslQKN/aiRn1iL1uG+WUNjQCODRFQqEUrxic2kh7CRs0Udg==, tarball: https://npm.pkg.github.com/download/@radiosilence/koan-pulumi/0.78.0/e9f20567cfc5da3ab5b21cb1a852b65cbeea4140}
     peerDependencies:
       '@pulumi/kubernetes': ^4
       '@pulumi/pulumi': ^3
@@ -874,23 +888,23 @@ packages:
       '@pulumi/pulumi': ^3
       zod: ^4
 
-  '@radiosilence/mariastew-pulumi@0.10.8':
-    resolution: {integrity: sha512-X2TRpY2QDVJ/Tl1/dWk+5JhuSA/ksUMYkgIR7RNBsGALYG4Pj3lQ25cWZGq2tP/tHAXJky89VBZdptEhKu5OKQ==, tarball: https://npm.pkg.github.com/download/@radiosilence/mariastew-pulumi/0.10.8/5965c33e8e2e09e292e9fe9529b73c81acb062fa}
+  '@radiosilence/mariastew-pulumi@0.10.10':
+    resolution: {integrity: sha512-PWj6YKOYe/ej8BSDAFHTWbxvd+QjCt36A6n0j4axDvql4MybsB8KehJTZ+YGauyXvV7K7UeO2o6NPACXriK8bw==, tarball: https://npm.pkg.github.com/download/@radiosilence/mariastew-pulumi/0.10.10/dd409e04afd7980e5d26a980e9cae06031cc01f6}
     peerDependencies:
       '@pulumi/kubernetes': ^4
       '@pulumi/pulumi': ^3
       zod: ^4
 
-  '@radiosilence/mcp-gateway-pulumi@0.20.6':
-    resolution: {integrity: sha512-NwxtHRqIeqBpHBg+DpaRWlFGLwDVU1Ga2WzsyuztV9NtaO5U5NH5T2jZOEL06VzmxUw6oAhetfyf/IWMZT+kuw==, tarball: https://npm.pkg.github.com/download/@radiosilence/mcp-gateway-pulumi/0.20.6/192083110ef553bd993b2eae8de507fdcbee6d37}
+  '@radiosilence/mcp-gateway-pulumi@0.20.7':
+    resolution: {integrity: sha512-8u44MBeXuG1ZunJzQqP9zvvrMwAvJTOY/MqHZURRsNNsgYIVOZtmkdsoyQkYuaPFXm6LkrcZ58eiIzMx/i9XTw==, tarball: https://npm.pkg.github.com/download/@radiosilence/mcp-gateway-pulumi/0.20.7/5107fa0073f67c0bfe417bb7d4f0c5800d04375b}
     peerDependencies:
       '@pulumi/kubernetes': ^4
       '@pulumi/pulumi': ^3
       '@pulumi/random': ^4
       zod: ^4
 
-  '@radiosilence/seanced-pulumi@0.36.0':
-    resolution: {integrity: sha512-6T9f5xZBbaWWi3+0+TTBKbur81U7k+VxL7QngxCWS+iF5iJAOIoNzvt2CeLZkMERSNGhZrA1cIlOk1ngFoTvyg==, tarball: https://npm.pkg.github.com/download/@radiosilence/seanced-pulumi/0.36.0/364eb6d97e1508323312ba7757f260c29b3c8e97}
+  '@radiosilence/seanced-pulumi@0.41.2':
+    resolution: {integrity: sha512-ol54VooC7kfzPb+cARbkKmMgnMk/kHPglHYk2H0vyGQnCfDR50hGpY+1ikf9KU93uwBDv/FLJy/OWUrJNvdlVg==, tarball: https://npm.pkg.github.com/download/@radiosilence/seanced-pulumi/0.41.2/1a3cf63f062bc0a91196f6d0207489d242098381}
     peerDependencies:
       '@pulumi/kubernetes': ^4
       '@pulumi/pulumi': ^3
@@ -1184,9 +1198,6 @@ packages:
   '@vitest/utils@5.1.2':
     resolution: {integrity: sha512-SledZ6XVTrtJlEs3ecDbuFWddjmc4QFCs1biOOaLjZGn6EHRwZuTJxgRN8KjHEb6a79XRIEdH9BtbFFXVelQKQ==}
 
-  ajv@8.20.0:
-    resolution: {integrity: sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA==}
-
   ansi-regex@5.0.1:
     resolution: {integrity: sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==}
     engines: {node: '>=8'}
@@ -1275,12 +1286,6 @@ packages:
     resolution: {integrity: sha512-KfYbmpRm0VbLjEvVa9yGwCi9GI34xvi7A/HXYWQO65CSD2u3MczUJSuwXKFIxlGsgBQizV9q5J9NHj4VG0n+pA==}
     engines: {node: '>=12.0.0'}
 
-  fast-deep-equal@3.1.3:
-    resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
-
-  fast-uri@3.1.9:
-    resolution: {integrity: sha512-hS/0Wt3Ya043oKXs0sIxrMpKQITXhMLIrVAKKXi4gozGC9v7YRWVnXIZzjNPTO02M9BdxLCWqK1yRXgNziVyJQ==}
-
   fdir@6.5.0:
     resolution: {integrity: sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg==}
     engines: {node: '>=12.0.0'}
@@ -1346,9 +1351,6 @@ packages:
   js-yaml@4.3.2:
     resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
     hasBin: true
-
-  json-schema-traverse@1.0.0:
-    resolution: {integrity: sha512-NM8/P9n3XjXhIZn1lLhkFaACTOURQXjWhV4BA/RnOv8xvgqtqpAX9IO4mRQxSx1Rlo4tqzeqb0sOlruaOy3dug==}
 
   lefthook-android-arm64@2.2.4:
     resolution: {integrity: sha512-bQX3VQiTVoWim+TkmpQVt0U9WvwrZ6UQfMnJZkWKLDafKaYus/jnFZteZUx56LqksA/iQy7qKlwq4/LjQ4MvGQ==}
@@ -2254,12 +2256,12 @@ snapshots:
       - ts-node
       - typescript
 
-  '@radiosilence/dither-pulumi@0.18.6(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))':
+  '@radiosilence/dither-pulumi@0.18.7(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))':
     dependencies:
       '@pulumi/kubernetes': 4.35.1(typescript@7.0.2)
       '@pulumi/pulumi': 3.278.0(typescript@7.0.2)
 
-  '@radiosilence/koan-pulumi@0.77.9(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)':
+  '@radiosilence/koan-pulumi@0.78.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)':
     dependencies:
       '@pulumi/kubernetes': 4.35.1(typescript@7.0.2)
       '@pulumi/pulumi': 3.278.0(typescript@7.0.2)
@@ -2271,13 +2273,13 @@ snapshots:
       '@pulumi/pulumi': 3.278.0(typescript@7.0.2)
       zod: 4.6.7
 
-  '@radiosilence/mariastew-pulumi@0.10.8(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)':
+  '@radiosilence/mariastew-pulumi@0.10.10(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)':
     dependencies:
       '@pulumi/kubernetes': 4.35.1(typescript@7.0.2)
       '@pulumi/pulumi': 3.278.0(typescript@7.0.2)
       zod: 4.6.7
 
-  '@radiosilence/mcp-gateway-pulumi@0.20.6(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(@pulumi/random@4.21.6(typescript@7.0.2))(zod@4.6.7)':
+  '@radiosilence/mcp-gateway-pulumi@0.20.7(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(@pulumi/random@4.21.6(typescript@7.0.2))(zod@4.6.7)':
     dependencies:
       '@pulumi/kubernetes': 4.35.1(typescript@7.0.2)
       '@pulumi/pulumi': 3.278.0(typescript@7.0.2)
@@ -2285,7 +2287,7 @@ snapshots:
       yaml: 2.9.1
       zod: 4.6.7
 
-  '@radiosilence/seanced-pulumi@0.36.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)':
+  '@radiosilence/seanced-pulumi@0.41.2(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.278.0(typescript@7.0.2))(zod@4.6.7)':
     dependencies:
       '@pulumi/kubernetes': 4.35.1(typescript@7.0.2)
       '@pulumi/pulumi': 3.278.0(typescript@7.0.2)
@@ -2469,13 +2471,6 @@ snapshots:
       convert-source-map: 2.0.0
       tinyrainbow: 3.2.0
 
-  ajv@8.20.0:
-    dependencies:
-      fast-deep-equal: 3.1.3
-      fast-uri: 3.1.9
-      json-schema-traverse: 1.0.0
-      require-from-string: 2.0.2
-
   ansi-regex@5.0.1: {}
 
   ansi-styles@4.3.0:
@@ -2550,10 +2545,6 @@ snapshots:
 
   expect-type@1.4.0: {}
 
-  fast-deep-equal@3.1.3: {}
-
-  fast-uri@3.1.9: {}
-
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
       picomatch: 4.0.7
@@ -2600,8 +2591,6 @@ snapshots:
   js-yaml@4.3.2:
     dependencies:
       argparse: 2.0.1
-
-  json-schema-traverse@1.0.0: {}
 
   lefthook-android-arm64@2.2.4:
     optional: true

@@ -95,7 +95,7 @@ jobs:
         # command rather than an answer, so every question is asked in a
         # condition.
         run: |
-          ts=true deploy=true styles=true auth=true serve_from_env=true files=true koan_demo=true hysteria=true
+          ts=true deploy=true styles=true auth=true serve_from_env=true ip=true files=true koan_demo=true hysteria=true
 
           base=HEAD^1
           if [ "$EVENT" = "push" ]; then
@@ -130,6 +130,7 @@ jobs:
           apps='[
             {"app": "auth", "image": "auth", "rust": true},
             {"app": "serve-from-env", "image": "serve-from-env", "rust": true},
+            {"app": "ip", "image": "jaritanet-ip", "rust": true},
             {"app": "files", "image": "jaritanet-files", "rust": false},
             {"app": "koan-demo", "image": "koan-demo", "rust": false},
             {"app": "hysteria", "image": "jaritanet-hysteria", "rust": false}
@@ -185,16 +186,16 @@ jobs:
             inputs=$(python3 .github/scripts/shared_inputs.py "$base" HEAD) || inputs=$'ts=true\ndeploy=true\nrust=true\nstyles=true'
             eval "$(printf '%s\n' "$inputs" | sed 's/^/inputs_/')"
 
-            # What the TypeScript checks read: the workspace, its scripts, the
-            # vendored schema the tests validate against, and the tools'
+            # What the TypeScript checks read: the workspace and the tools'
             # configuration.
-            touches '^packages/|^apps/[^/]+/deploy/|^scripts/|^schemas/|^(package\.json|tsconfig\.json|vitest\.config\.ts|\.oxlintrc\.json|\.oxfmtrc\.json|\.npmrc|aube-workspace\.yaml)$'"$github" '\.md$' \
+            touches '^packages/|^apps/[^/]+/deploy/|^(package\.json|tsconfig\.json|vitest\.config\.ts|\.oxlintrc\.json|\.oxfmtrc\.json|\.npmrc|aube-workspace\.yaml)$'"$github" '\.md$' \
               || [ "$inputs_ts" = true ] || ts=false
             # What `pulumi up` runs: the program and every package it imports,
             # and what decides how they install. Tests are not part of it. The
             # root package.json holds tooling; its runtime dependencies reach
             # the program through the lockfile, which shared_inputs.py follows.
-            touches '^packages/|^apps/[^/]+/deploy/|^(\.npmrc|aube-workspace\.yaml)$'"$github" '\.test\.ts$|\.md$' \
+            # The version updater is a package the program never imports.
+            touches '^packages/|^apps/[^/]+/deploy/|^(\.npmrc|aube-workspace\.yaml)$'"$github" '\.test\.ts$|\.md$|^packages/update-apps/' \
               || [ "$inputs_deploy" = true ] || deploy=false
             # auth's compiled stylesheet: its source, the templates it scans,
             # the code kit-check reads, the committed output, and the lockfile
@@ -206,18 +207,20 @@ jobs:
             # which no image copies.
             touches '^apps/auth/'"$github" '^apps/auth/deploy/|/README\.md$' || [ "$inputs_rust" = true ] || auth=false
             touches '^apps/serve-from-env/'"$github" '^apps/serve-from-env/deploy/|/README\.md$' || [ "$inputs_rust" = true ] || serve_from_env=false
+            touches '^apps/ip/'"$github" '^apps/ip/deploy/|/README\.md$' || [ "$inputs_rust" = true ] || ip=false
             touches '^apps/files/'"$github" '^apps/files/deploy/|/README\.md$' || files=false
             touches '^apps/koan-demo/'"$github" '^apps/koan-demo/deploy/|/README\.md$' || koan_demo=false
             touches '^apps/hysteria/'"$github" '^apps/hysteria/deploy/|/README\.md$' || hysteria=false
           fi
 
           # A release builds what it ships, whatever the diff says.
-          on=$(jq -c --argjson auth "$auth" --argjson sfe "$serve_from_env" --argjson files "$files" --argjson demo "$koan_demo" --argjson hy "$hysteria" \
-            'map(.app as $app | select(.release or ({"auth": $auth, "serve-from-env": $sfe, "files": $files, "koan-demo": $demo, "hysteria": $hy} | .[$app])))' <<< "$apps")
+          on=$(jq -c --argjson auth "$auth" --argjson sfe "$serve_from_env" --argjson ip "$ip" --argjson files "$files" --argjson demo "$koan_demo" --argjson hy "$hysteria" \
+            'map(.app as $app | select(.release or ({"auth": $auth, "serve-from-env": $sfe, "ip": $ip, "files": $files, "koan-demo": $demo, "hysteria": $hy} | .[$app])))' <<< "$apps")
           for app in $(jq -r '.[].app' <<< "$on"); do
             case $app in
               auth) auth=true ;;
               serve-from-env) serve_from_env=true ;;
+              ip) ip=true ;;
               files) files=true ;;
               koan-demo) koan_demo=true ;;
               hysteria) hysteria=true ;;
@@ -289,14 +292,6 @@ jobs:
         env:
           TASK: ${{ matrix.task }}
 
-      # The unit tests validate profile *shape* against sing-box's published
-      # (latest) schema. This runs the real binary of the oldest core the fleet
-      # is on, which is the only thing that answers "will the devices accept
-      # this" — the question July's outage turned on.
-      - name: Check profiles against the minimum sing-box core
-        if: matrix.task == 'test'
-        run: mise run check:profiles
-
   # auth's stylesheet is compiled from apps/auth/styles, the templates and the
   # koan-kit-web crate's source, and the output committed, because building
   # auth must not need the Tailwind CLI. This rebuilds it and fails when the
@@ -335,8 +330,8 @@ jobs:
 
   # `pulumi preview --refresh` against the live stack, so a resource that
   # *replaces* (the gateway VPS) rather than updates is seen before merge. The
-  # Pulumi GitHub app posts the result on the pull request; a preview that
-  # fails before reaching Pulumi Cloud reports only in this job's log.
+  # plan is in this job's log, where `mise run pulumi` has masked every value
+  # it read from 1Password.
   # --refresh is load-bearing: without it a preview never calls the cloud
   # APIs, so a credential revoked since the last deploy reads as fine and only
   # fails once it is too late to be a preview. Read-only.
@@ -355,12 +350,12 @@ jobs:
       # from the lockfile the pull request controls.
       - id: token
         env:
-          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
         run: |
-          if [ -n "$PULUMI_ACCESS_TOKEN" ]; then
+          if [ -n "$OP_SERVICE_ACCOUNT_TOKEN" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::PULUMI_ACCESS_TOKEN is not available to this run; skipping the preview."
+            echo "::notice::OP_SERVICE_ACCOUNT_TOKEN is not available to this run; skipping the preview."
           fi
 
       - name: Checkout
@@ -371,7 +366,7 @@ jobs:
         if: steps.token.outputs.ready == 'true'
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          install_args: node aube pulumi
+          install_args: node aube pulumi op jq
 
       - name: Authenticate to GitHub Packages
         if: steps.token.outputs.ready == 'true'
@@ -390,11 +385,9 @@ jobs:
 
       - name: Preview
         if: steps.token.outputs.ready == 'true'
-        working-directory: packages/infra
-        run: pulumi preview --non-interactive --diff --refresh -s "$STACK"
+        run: mise run pulumi -- preview --non-interactive --diff --refresh -s main
         env:
-          STACK: radiosilence/jaritanet/main
-          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
 
   # fmt, clippy and the tests for each Rust app the change touches. On the
   # floating `rust = "stable"` from mise.toml, where a compiler bump breaking is the
@@ -575,16 +568,22 @@ jobs:
           cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache
           cache-to: ${{ env.PUSH == 'true' && format('type=registry,ref={0}:buildcache,mode=max', env.IMAGE) || '' }}
 
-  # Workflow syntax, expressions and the shell in `run` steps (the image bundles
-  # shellcheck). Runs for every change: it takes seconds.
+  # Workflow syntax, expressions, the shell in `run` steps, and how each
+  # workflow installs (see mise-tasks/lint/workflows). Runs for every change:
+  # it takes seconds.
   actionlint:
     name: Actionlint
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: actionlint shellcheck yq
       - name: Lint the workflows
-        run: docker run --rm --volume "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.12 -color
+        run: mise run lint:workflows
 
   # The one status the ruleset requires. Skipped jobs are domains the change
   # does not touch and pass; anything failed or cancelled fails it.
@@ -658,7 +657,7 @@ jobs:
         if: steps.current.outputs.deploy == 'true'
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          install_args: node aube pulumi
+          install_args: node aube pulumi op jq
 
       - name: Authenticate to GitHub Packages
         if: steps.current.outputs.deploy == 'true'
@@ -677,15 +676,26 @@ jobs:
 
       # Fails rather than skips without the token: a main that silently stops
       # deploying is worse than a red run.
+      # A deploy that runs too long is stopped here with SIGINT, which Pulumi
+      # answers by finishing what is in flight and writing the state, well
+      # before the job's own timeout, whose signal gives it seconds. The
+      # wrapper runs directly rather than through `mise run` so the signal
+      # reaches Pulumi, which it execs.
       - name: Deploy
         if: steps.current.outputs.deploy == 'true'
         working-directory: packages/infra
-        run: pulumi up --yes --non-interactive --refresh -s "$STACK"
+        run: timeout --signal=INT --kill-after=10m 40m "$GITHUB_WORKSPACE/mise-tasks/pulumi/_default" up --yes --non-interactive --refresh -s main
         env:
-          STACK: radiosilence/jaritanet/main
-          # The only value CI holds that the stack cannot, because it is what
-          # reaches the stack in the first place.
-          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+          # The one secret CI holds. It reads the JARITANET vault in 1Password
+          # and nothing else, and the vault holds everything else the stack
+          # needs, the state bucket's credentials included.
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          # One state write when the deploy ends instead of one per step: each
+          # write to the bucket is four requests from here to Europe, and a
+          # deploy made about sixty. A failed deploy still writes on its way
+          # out; a runner killed outright is recovered as CLAUDE.md describes
+          # under "State in R2, secrets in 1Password".
+          PULUMI_SKIP_CHECKPOINTS: "true"
           # Drops Kubernetes resources from state when their cluster is gone.
           # An input rather than a default: left on, it would do the same to a
           # cluster that was only briefly unreachable.

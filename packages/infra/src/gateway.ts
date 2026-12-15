@@ -102,6 +102,9 @@ export function createGateway(
       ...(gateway.xray?.altPorts ?? []).map((port) =>
         inboundRule(`REALITY (alt ${port})`, port),
       ),
+      ...(gateway.xray?.xhttpRealityPort
+        ? [inboundRule("XHTTP over REALITY", gateway.xray.xhttpRealityPort)]
+        : []),
     ],
   });
 

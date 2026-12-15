@@ -44,6 +44,7 @@ import { createKoanDemo } from "@jaritanet/koan-demo";
 import { createKoanSite } from "@jaritanet/koan-site";
 import { createSbrSite } from "@jaritanet/sbr-site";
 import { createGroglog } from "@jaritanet/groglog";
+import { createIp } from "@jaritanet/ip";
 import {
   createProfileServer,
   type Exit,
@@ -187,7 +188,6 @@ export function createServices(ctx: EstateContext) {
   // a hostname of its own. MCP clients sign in with koan accounts through
   // koan's own OAuth, at https://<hostname>/mcp.
   if (hostnames.koan) {
-    adoptKoanChart();
     // Pushes to the apps go through the relay below, as every koan server's
     // do; the chart's default leaves push on.
     createKoan(provider, ns, {
@@ -350,7 +350,55 @@ export function createServices(ctx: EstateContext) {
       ],
     });
   }
-  add(createSbrSite(provider, "sbr-site", { hostname: hostnames["sbr-site"] }));
+  {
+    const site = createSbrSite(provider, "sbr-site", {
+      hostname: hostnames["sbr-site"],
+      namespace: ns,
+      traefik: ctx.traefik,
+    });
+    // Each request for the OpenWrt feeds costs the VPS a fetch from GitHub
+    // as well as the answer. An update and an install are a few requests, so
+    // this bounds a script pulling packages in a loop, not a router.
+    const middleware = (name: string, spec: object) =>
+      new k8s.apiextensions.CustomResource(
+        `sbr-site-openwrt-feed-${name}`,
+        {
+          apiVersion: "traefik.io/v1alpha1",
+          kind: "Middleware",
+          metadata: { name: `sbr-site-openwrt-feed-${name}`, namespace: ns },
+          spec,
+        },
+        { provider, dependsOn: ctx.traefik ? [ctx.traefik] : [] },
+      ).metadata.name;
+    const limits = [
+      middleware("rate", {
+        rateLimit: {
+          average: 30,
+          period: "1m",
+          burst: 30,
+          sourceCriterion: PER_CALLER,
+        },
+      }),
+      middleware("in-flight", {
+        inFlightReq: { amount: 4, sourceCriterion: PER_CALLER },
+      }),
+    ];
+    add({
+      routes: site.routes.map((route) =>
+        route.external
+          ? {
+              ...route,
+              middlewares: [...limits, ...(route.middlewares ?? [])],
+            }
+          : route,
+      ),
+    });
+  }
+
+  // Callers' own addresses and where they are, answered from the VPS.
+  if (hostnames.ip) {
+    add(createIp(provider, ns, { hostname: hostnames.ip, node: CLOUD_NODE }));
+  }
 
   // A daily London station game. Its boards and players' records are one
   // SQLite file on the VPS's disk, so it is pinned there and runs one replica.
@@ -845,6 +893,7 @@ export function publishRoutes(ctx: EstateContext, routes: Route[]) {
         priority: route.priority,
         middlewares: route.middlewares,
         dependsOn: route.dependsOn,
+        external: route.external,
         ...(again && {
           name: `${route.service}-${route.hostname.replaceAll(".", "-")}`,
         }),
@@ -857,24 +906,4 @@ export function publishRoutes(ctx: EstateContext, routes: Route[]) {
   }
 
   return published;
-}
-
-/**
- * koan's objects, as the Helm chart it used to be deployed from named them.
- * Aliased so the move to the package updates them in place: the names and
- * selector labels are the chart's, and a create would collide with them.
- */
-const KOAN_CHART = "urn:pulumi:main::jaritanet::kubernetes:helm.sh/v4:Chart";
-const KOAN_PREVIOUS: Record<string, string> = {
-  "kubernetes:apps/v1:Deployment/koan": `${KOAN_CHART}$kubernetes:apps/v1:Deployment::koan:jaritanet/koan`,
-  "kubernetes:core/v1:Service/koan-service": `${KOAN_CHART}$kubernetes:core/v1:Service::koan:jaritanet/koan-service`,
-  "kubernetes:networking.k8s.io/v1:NetworkPolicy/koan-netpol": `${KOAN_CHART}$kubernetes:networking.k8s.io/v1:NetworkPolicy::koan:jaritanet/koan`,
-};
-
-function adoptKoanChart() {
-  pulumi.runtime.registerResourceTransform(({ type, name, props, opts }) => {
-    const previous = KOAN_PREVIOUS[`${type}/${name}`];
-    if (!previous) return undefined;
-    return { props, opts: pulumi.mergeOptions(opts, { aliases: [previous] }) };
-  });
 }

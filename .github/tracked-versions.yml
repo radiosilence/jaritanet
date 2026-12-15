@@ -62,6 +62,13 @@
   key: serveFromEnv
   value: "ghcr.io/radiosilence/serve-from-env:{version}"
 
+- app: ip
+  repo: radiosilence/jaritanet
+  tagPrefix: ip-v
+  file: apps/ip/deploy/pulumi/src/versions.ts
+  key: ip
+  value: "ghcr.io/radiosilence/jaritanet-ip:{version}"
+
 - app: Files
   repo: radiosilence/jaritanet
   tagPrefix: files-v

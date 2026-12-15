@@ -4,11 +4,7 @@ export default defineConfig({
   test: {
     environment: "node",
     globals: true,
-    include: [
-      "packages/**/*.test.ts",
-      "apps/*/deploy/pulumi/**/*.test.ts",
-      "scripts/**/*.test.ts",
-    ],
+    include: ["packages/**/*.test.ts", "apps/*/deploy/pulumi/**/*.test.ts"],
     typecheck: {
       enabled: true,
     },

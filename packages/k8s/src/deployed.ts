@@ -33,6 +33,13 @@ export type Route = {
   dependsOn?: pulumi.Resource[];
   /** Served through Cloudflare's proxy rather than straight to the origin. */
   proxied?: boolean;
+  /**
+   * `<service>-service` is an ExternalName Service for a host outside the
+   * cluster, proxied over HTTPS on 443 with that host's own name as Host and
+   * SNI. Only for paths on a hostname whose bare route is in the cluster,
+   * which already redirects them from HTTP.
+   */
+  external?: boolean;
 };
 
 /**

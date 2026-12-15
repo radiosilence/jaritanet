@@ -45,3 +45,6 @@ export const realityKeypair = (seed: Buffer) => {
     publicKey: publicRaw.toString("base64url"),
   };
 };
+
+/** The XHTTP path of the REALITY-secured inbound, which the profile must match. */
+export const XHTTP_REALITY_PATH = "/";

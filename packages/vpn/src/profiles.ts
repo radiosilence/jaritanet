@@ -61,11 +61,11 @@ export function createProfileServer(
   const app = "singbox-profiles";
 
   // Each user's profile, plus an sbr variant when a node has an entry only sbr
-  // can dial (see buildProfile). `.sbr` cannot collide with a user's own path:
-  // user names exclude dots.
+  // can dial: XHTTP through the CDN or over REALITY (see buildProfile). `.sbr`
+  // cannot collide with a user's own path: user names exclude dots.
   const variants = [
     { suffix: "", client: "sing-box" as const },
-    ...(nodes.some((n) => n.xhttp)
+    ...(nodes.some((n) => n.xhttp || n.reality.xhttpPort)
       ? [{ suffix: ".sbr", client: "sbr" as const }]
       : []),
   ];
@@ -114,9 +114,16 @@ export function createProfileServer(
     routes,
   );
 
+  // Telegram carries one link per user: the sbr profile where there is one,
+  // since the sbr app is what users run and the plain link left them without
+  // the XHTTP leaves. The plain profile is still served, so a sing-box
+  // subscription made earlier keeps working; it is just not announced.
+  const announced = entries.filter(
+    (e) => e.client === "sbr" || variants.length === 1,
+  );
   if (opts.telegram) {
     notifyProfileUrls(
-      entries.map((e) => ({
+      announced.map((e) => ({
         name: e.key,
         role: e.user.role,
         url: pulumi

@@ -5,7 +5,7 @@ import type * as z from "zod";
 import type { XrayConfSchema } from "./xray.schemas.ts";
 import type { VpnUser } from "./users.ts";
 import { sha256hex } from "@jaritanet/k8s";
-import { realityKeypair } from "./reality.ts";
+import { realityKeypair, XHTTP_REALITY_PATH } from "./reality.ts";
 import { VERSIONS } from "./versions.ts";
 import { entryScheduling, type EntryPlacement } from "./placement.ts";
 
@@ -155,6 +155,29 @@ export function createXray(
   }
   const cdn = cdnEntries[0]?.xray.xhttp;
 
+  // Two listeners on one port and Xray cannot start, which takes every entry
+  // on that node down with it. This covers Xray's own inbounds and a loopback
+  // `dest`, which is Traefik's hostPort on the gateway; other host listeners
+  // are not known here. Checked here rather than in the schema because the
+  // entry nodes pick fields from it, and zod refuses to pick from a refined one.
+  for (const { node, xray } of entries) {
+    const loopbackDest = /^(127\.[0-9.]+|localhost|\[::1\]):(\d+)$/.exec(
+      xray.dest,
+    );
+    const ports = [
+      443,
+      ...xray.altPorts,
+      ...(xray.xhttpRealityPort ? [xray.xhttpRealityPort] : []),
+      ...(xray.xhttp ? [xray.xhttp.port] : []),
+      ...(loopbackDest ? [Number(loopbackDest[2])] : []),
+    ];
+    if (new Set(ports).size !== ports.length) {
+      throw new Error(
+        `xray on ${node} listens twice on one port: ${ports.join(", ")}`,
+      );
+    }
+  }
+
   // The path is what keeps the XHTTP inbound from answering anyone who finds
   // the CDN hostname, so it lives in state rather than in the repository.
   const xhttpPath = cdn
@@ -220,6 +243,48 @@ export function createXray(
                     routeOnly: true,
                   },
                 })),
+                // The Vision inbound's REALITY settings and users, on XHTTP and
+                // open to the internet on its own port. No `flow`: Vision needs
+                // the raw TLS stream, which XHTTP is not. Padding is XHTTP's
+                // default on both ends; how connections are reused is the
+                // client's XMUX setting. The path is fixed, since REALITY
+                // already turns away anyone without the key.
+                ...(xray.xhttpRealityPort
+                  ? [
+                      {
+                        listen: "0.0.0.0",
+                        port: xray.xhttpRealityPort,
+                        protocol: "vless",
+                        settings: {
+                          clients: users.map((u, i) => ({
+                            id: ids[i],
+                            email: u.name,
+                          })),
+                          decryption: "none",
+                        },
+                        streamSettings: {
+                          network: "xhttp",
+                          xhttpSettings: { path: XHTTP_REALITY_PATH },
+                          security: "reality",
+                          realitySettings: {
+                            show: false,
+                            dest: xray.dest,
+                            xver: /^(127\.|localhost:|\[::1\]:)/.test(xray.dest)
+                              ? 1
+                              : 0,
+                            serverNames: xray.serverNames,
+                            privateKey: kp.privateKey,
+                            shortIds: [sid],
+                          },
+                        },
+                        sniffing: {
+                          enabled: true,
+                          destOverride: ["http", "tls", "quic"],
+                          routeOnly: true,
+                        },
+                      },
+                    ]
+                  : []),
                 // Reached only through Traefik, which terminates the CDN's TLS
                 // and forwards the secret path here in the clear. All interfaces
                 // because Traefik is a pod and dials the node's address, not its
@@ -403,7 +468,10 @@ export function createXray(
   // Every entry node's pod matches the selector, and only the CDN node's
   // listens on the port, so the traffic has to stay on the node it arrived at:
   // Traefik runs beside the gateway's REALITY, which is the node carrying the
-  // CDN entry, and `Local` keeps it there.
+  // CDN entry, and `Local` keeps it there. That holds only for traffic sent to
+  // the cluster IP, so the route sets Traefik's `nativeLB`: by default Traefik
+  // balances over the endpoints itself, and every other request went to an
+  // entry node with nothing on the port.
   if (cdn) {
     new k8s.core.v1.Service(
       "xray-xhttp",
