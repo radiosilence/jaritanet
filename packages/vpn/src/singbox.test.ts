@@ -320,13 +320,17 @@ describe("buildProfile XHTTP variant", () => {
   });
 
   // sbr binds its own sockets to the physical interface whatever the profile
-  // says, and warns about a key it ignores.
-  it("differs only by auto_detect_interface for a node without XHTTP", () => {
+  // says, and warns about a key it ignores. It caps UDP apart from the tun MTU,
+  // so its tun can take a large one for TCP.
+  it("differs only by auto_detect_interface and the tun MTU for a node without XHTTP", () => {
     const singBox = buildProfile(admin, [node], "ts.net");
     expect(singBox.route.auto_detect_interface).toBe(true);
+    expect(singBox.inbounds[0]).toMatchObject({ mtu: 1280 });
+    expect(singBox.inbounds[0]).not.toHaveProperty("udp_mtu");
     const { auto_detect_interface: _, ...route } = singBox.route;
     expect(buildProfile(admin, [node], "ts.net", [], "sbr")).toEqual({
       ...singBox,
+      inbounds: [{ ...singBox.inbounds[0], mtu: 9000, udp_mtu: 1280 }],
       route,
     });
   });
