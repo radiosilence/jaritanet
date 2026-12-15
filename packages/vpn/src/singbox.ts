@@ -117,7 +117,7 @@ const exitTag = (e: ResolvedExit) => flagged(`exit-${e.name}`, e.country);
 // 1280, the IPv6 floor, keeps every datagram whole.
 //
 // sing-box has one knob for both, so its profiles stay at 1280 and pay for it
-// in TCP. sbr separates them: 9000, its own default on Apple, for TCP, and
+// in TCP. sbr separates them: 9000, its own default, for TCP, and
 // `udp_mtu` holding UDP to 1280. It drops DF and IPv6 datagrams over the cap,
 // which path MTU discovery reads as too big, and relays the rest whole, so the
 // nested AWS Client VPN keeps working (radiosilence/sbr#157).
