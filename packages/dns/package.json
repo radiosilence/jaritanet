@@ -15,8 +15,8 @@
   },
   "dependencies": {
     "@jaritanet/k8s": "workspace:*",
-    "@pulumi/cloudflare": "6.24.0",
-    "@pulumi/pulumi": "3.278.0",
+    "@pulumi/cloudflare": "6.25.0",
+    "@pulumi/pulumi": "3.280.0",
     "zod": "4.6.7"
   }
 }
