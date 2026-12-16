@@ -250,8 +250,8 @@ importers:
         specifier: 5.6.3
         version: 5.6.3(typescript@7.0.2)
       '@radiosilence/dither-pulumi':
-        specifier: 0.20.0
-        version: 0.20.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))
+        specifier: 0.21.0
+        version: 0.21.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))
       '@radiosilence/koan-pulumi':
         specifier: 0.78.0
         version: 0.78.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))(zod@4.6.7)
@@ -892,8 +892,8 @@ packages:
   '@pulumi/tls@5.6.3':
     resolution: {integrity: sha512-glAX4KYmsEGOXPz7yFKcErSogfknYB/4h2/EdeVXifZGW8ic47HCjNI5zPHF4+0DcwmNdLGA7fm2qQz69wS9EA==}
 
-  '@radiosilence/dither-pulumi@0.20.0':
-    resolution: {integrity: sha512-1sh00qyM+930rAp2UrbsR9ZCNNm0v8pG/z5SeGHZbamFpIpJ9cR8tvVhcB07Udp6Kw3M6NrXYVpmZ4dEd/aYfw==, tarball: https://npm.pkg.github.com/download/@radiosilence/dither-pulumi/0.20.0/2992736af1e40c840df13309001c7966c0dba2ad}
+  '@radiosilence/dither-pulumi@0.21.0':
+    resolution: {integrity: sha512-VuorZgt0qNoLQgc4I862rIXh4pfWze0KUwKyVdi8FFMa+o5fBvdM8rdQKRZDpgsuI3wToWj4edRBVC/T8RkGEg==, tarball: https://npm.pkg.github.com/download/@radiosilence/dither-pulumi/0.21.0/dd55545f93ad2878af1cf90db015766368a9b0fc}
     peerDependencies:
       '@pulumi/kubernetes': ^4
       '@pulumi/pulumi': ^3
@@ -2311,7 +2311,7 @@ snapshots:
       - ts-node
       - typescript
 
-  '@radiosilence/dither-pulumi@0.20.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))':
+  '@radiosilence/dither-pulumi@0.21.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))':
     dependencies:
       '@pulumi/kubernetes': 4.35.1(typescript@7.0.2)
       '@pulumi/pulumi': 3.280.0(typescript@7.0.2)
