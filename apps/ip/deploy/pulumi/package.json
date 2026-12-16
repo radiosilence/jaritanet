@@ -16,6 +16,6 @@
   "dependencies": {
     "@jaritanet/k8s": "workspace:*",
     "@pulumi/kubernetes": "4.35.1",
-    "@pulumi/pulumi": "3.278.0"
+    "@pulumi/pulumi": "3.280.0"
   }
 }
