@@ -3,6 +3,7 @@ export {
   createBlueskyRecords,
   createCdnCache,
   createFastmailRecords,
+  createPagesRecord,
   createServiceRecord,
   resolveZones,
   type Zone,

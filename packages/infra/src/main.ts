@@ -7,6 +7,7 @@ import {
 import {
   createBlueskyRecords,
   createFastmailRecords,
+  createPagesRecord,
   createServiceRecord,
   resolveZones,
 } from "@jaritanet/dns";
@@ -52,6 +53,7 @@ import {
   hostnames,
   MANAGED_BY,
   NAMESPACE,
+  pagesSites,
   tailnet,
   telegram,
   traefik,
@@ -256,6 +258,13 @@ export default async function () {
         createBlueskyRecords(zone, bluesky);
       }
     }
+  }
+
+  // --- DNS: projects on GitHub Pages ---
+  for (const hostname of pagesSites) {
+    const zone = zoneFor(zones, hostname);
+    if (!zone) throw new Error(`${hostname} is in no configured zone`);
+    createPagesRecord(zone, hostname);
   }
 
   // --- Kubernetes provider ---

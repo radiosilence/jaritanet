@@ -114,6 +114,7 @@ export const hostnames: Record<string, string> = {
   "koan-ui": "ui.koan.rocks",
   "mcp-gateway": "mcp.blit.cc",
   metrics: "dash.blit.cc",
+  "radiosilence-site": "radiosilence.dev",
   "sbr-site": "sbr.blit.cc",
   // Deliberately not on blit.cc: FortiGuard rates it "Other Adult Materials",
   // so a filtered network — exactly the network a VPN profile is wanted on —
@@ -123,6 +124,29 @@ export const hostnames: Record<string, string> = {
   transmet: "transmetropolitan.blit.cc",
   tubele: "tubele.blit.cc",
 };
+
+/**
+ * Projects served by GitHub Pages from their own repositories, each at
+ * `<name>.radiosilence.dev`. This makes the DNS records alone: the repository's
+ * Pages settings name the same domain, which is what has GitHub issue its
+ * certificate and redirect `radiosilence.github.io/<name>/` to it.
+ *
+ * Remove a name here before its Pages site is taken down. A record left pointing
+ * at GitHub lets any other account serve a site at that name.
+ *
+ * radiosilence.github.io itself must never be given a custom domain: GitHub then
+ * redirects every project beneath it, and sbr-site proxies sbr's OpenWrt feeds
+ * from there.
+ */
+export const pagesSites = [
+  "bpp-sun",
+  "gentlemen",
+  "rickyisms",
+  "rushey-sun",
+  "silo",
+  "slowhorses",
+  "tubele-solver",
+].map((name) => `${name}.radiosilence.dev`);
 
 export const cloudflare = CloudflareConfSchema.parse({
   accountId: "365e5168438376dc99d7ee2aedef4624",
