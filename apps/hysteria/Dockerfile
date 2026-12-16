@@ -15,7 +15,7 @@
 # Built FROM upstream rather than from source, so this image is upstream's
 # release plus one extended attribute. The base is tracked by the version
 # updater, which bumps VERSION with it so a new base releases.
-FROM docker.io/tobyxdd/hysteria:v2.14.0
+FROM docker.io/tobyxdd/hysteria:v2.14.1
 
 RUN apk add --no-cache libcap-setcap \
  && setcap cap_net_bind_service=+ep /usr/local/bin/hysteria \
