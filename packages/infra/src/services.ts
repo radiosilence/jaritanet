@@ -332,7 +332,7 @@ export function createServices(ctx: EstateContext) {
   add(
     createKoanSite(provider, "koan-site", { hostname: hostnames["koan-site"] }),
   );
-  // The kōan web kit's storybook, which the koan.rocks image carries under
+  // The storybook of the kōan kit for web, which the koan.rocks image carries under
   // /ui: a host of its own on the same workload, the prefix added on the way
   // in, so the pages and their relative assets resolve as they do at /ui/.
   // ui.koan.rocks was its first host, and is the one published versions of the
