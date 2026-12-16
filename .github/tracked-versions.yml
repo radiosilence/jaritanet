@@ -292,6 +292,16 @@
   value: "sha-{version}"
   image: "ghcr.io/radiosilence/groglog-site:sha-{version}"
 
+# radiosilence.dev, the index of the projects on its subdomains. Its repository
+# publishes an image for every commit on main, so the head always has one.
+- app: radiosilence-site
+  repo: radiosilence/radiosilence.github.io
+  branch: main
+  file: packages/radiosilence-site/src/versions.ts
+  key: radiosilenceSite
+  value: "sha-{version}"
+  image: "ghcr.io/radiosilence/radiosilence-site:sha-{version}"
+
 # The kōan server. Same shape as mariastew: the repository publishes the
 # component at the release's version, before the release itself.
 - app: koan

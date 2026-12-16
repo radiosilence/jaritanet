@@ -42,6 +42,7 @@ import { readFileSync } from "node:fs";
 import { createMetrics, GRAFANA, TEXTFILE_DIR } from "@jaritanet/metrics";
 import { createKoanDemo } from "@jaritanet/koan-demo";
 import { createKoanSite } from "@jaritanet/koan-site";
+import { createRadiosilenceSite } from "@jaritanet/radiosilence-site";
 import { createSbrSite } from "@jaritanet/sbr-site";
 import { createGroglog } from "@jaritanet/groglog";
 import { createIp } from "@jaritanet/ip";
@@ -323,6 +324,11 @@ export function createServices(ctx: EstateContext) {
   );
   add(createBlit(provider, "blit", { hostname: hostnames.blit }));
   add(createGroglog(provider, "groglog", { hostname: hostnames.groglog }));
+  add(
+    createRadiosilenceSite(provider, "radiosilence-site", {
+      hostname: hostnames["radiosilence-site"],
+    }),
+  );
   add(
     createKoanSite(provider, "koan-site", { hostname: hostnames["koan-site"] }),
   );

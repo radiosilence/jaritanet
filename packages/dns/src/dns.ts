@@ -61,6 +61,19 @@ export function createServiceRecord(
   });
 }
 
+/** Points a hostname at a site on the account's GitHub Pages. */
+export function createPagesRecord(zone: Zone, hostname: string) {
+  new cloudflare.DnsRecord(`${hostname}-pages`, {
+    content: "radiosilence.github.io",
+    name: hostname,
+    // GitHub issues the certificate, which it cannot do behind a proxy.
+    proxied: false,
+    ttl: 1,
+    type: "CNAME",
+    zoneId: zone.zoneId,
+  });
+}
+
 /**
  * Cloudflare's edge addresses, from which a request's `CF-Connecting-IP`
  * names the client it came from.
