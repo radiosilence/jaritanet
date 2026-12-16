@@ -295,7 +295,7 @@
 # radiosilence.dev, the index of the projects on its subdomains. Its repository
 # publishes an image for every commit on main, so the head always has one.
 - app: radiosilence-site
-  repo: radiosilence/radiosilence.github.io
+  repo: radiosilence/radiosilence.dev
   branch: main
   file: packages/radiosilence-site/src/versions.ts
   key: radiosilenceSite
