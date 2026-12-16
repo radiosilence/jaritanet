@@ -48,12 +48,9 @@ export function createServiceRecord(
   hostname: string,
   proxied = false,
 ) {
-  const parts = hostname.split(".");
-  const name = parts.length === 2 ? "@" : parts.slice(0, -2).join(".");
-
   return new cloudflare.DnsRecord(`${hostname}-a-record`, {
     content: vpsIp,
-    name,
+    name: hostname,
     proxied,
     ttl: 1,
     type: "A",
@@ -151,7 +148,7 @@ export function createFastmailRecords(
   for (const key of ["fm1", "fm2", "fm3", "fm4"]) {
     new cloudflare.DnsRecord(`${zone.name}-fm-dkim-${key}`, {
       content: `${key}.${zone.name}.${fastmail.dkimDomain}`,
-      name: `${key}.${fastmail.dkimSubdomain}`,
+      name: `${key}.${fastmail.dkimSubdomain}.${zone.name}`,
       proxied: false,
       ttl: 1,
       type: "CNAME",
@@ -169,7 +166,7 @@ export function createFastmailRecords(
 
   new cloudflare.DnsRecord(`${zone.name}-fm-dmarc`, {
     content: `"v=DMARC1; p=${fastmail.dmarcPolicy}; rua=mailto:${fastmail.dmarcAggEmail}"`,
-    name: fastmail.dmarcSubdomain,
+    name: `${fastmail.dmarcSubdomain}.${zone.name}`,
     ttl: 1,
     type: "TXT",
     zoneId: zone.zoneId,
@@ -185,7 +182,7 @@ export function createBlueskyRecords(
 ) {
   new cloudflare.DnsRecord(`${zone.name}-bs-did`, {
     content: `"did=${bluesky.did}"`,
-    name: "_atproto",
+    name: `_atproto.${zone.name}`,
     ttl: 1,
     type: "TXT",
     zoneId: zone.zoneId,
