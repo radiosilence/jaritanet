@@ -30,6 +30,8 @@ export type SingboxNode = {
   reality: {
     /** More ports the inbound listens on, offered for the first name. */
     altPorts?: number[];
+    /** Which names the automatic choice tries; see XrayConfSchema. */
+    autoNames?: "all" | "first";
     /** The port of the XHTTP-over-REALITY inbound (sbr profiles only). */
     xhttpPort?: number;
     publicKey: pulumi.Input<string>;
@@ -57,6 +59,7 @@ export type ResolvedNode = {
   };
   reality: {
     altPorts?: number[];
+    autoNames?: "all" | "first";
     xhttpPort?: number;
     publicKey: string;
     serverNames: string[];
@@ -145,9 +148,11 @@ const hy2 = (n: ResolvedNode, password: string, port: number) => ({
 });
 const hy2Ports = (n: ResolvedNode) => [n.hysteria.port, ...n.hysteria.altPorts];
 // Port hopping: one QUIC connection that moves to a new port in the range
-// every `hop_interval`, so a block keyed on one destination port loses the
-// flow rather than killing it. Beside the fixed ports, not instead of them:
-// 3478 and 4500 are there for networks that open only those.
+// every 15 to 45 s, so a block keyed on one destination port loses the flow
+// rather than killing it. The interval is drawn afresh for each hop, since a
+// connection that changes port on the dot is a pattern of its own. Beside the
+// fixed ports, not instead of them: 3478 and 4500 are there for networks that
+// open only those.
 const hy2HopTag = (n: ResolvedNode) => `hy2-${n.name}-hop`;
 const hy2Hop = (
   n: ResolvedNode,
@@ -159,17 +164,18 @@ const hy2Hop = (
     ...leaf,
     tag: hy2HopTag(n),
     server_ports: [`${hop.from}:${hop.to}`],
-    hop_interval: "30s",
+    hop_interval: "15s",
+    hop_interval_max: "45s",
   };
 };
 const hy2Tags = (n: ResolvedNode) => [
   ...hy2Ports(n).map((p) => hy2Tag(n, p)),
   ...(n.hysteria.hop ? [hy2HopTag(n)] : []),
 ];
-// One outbound per borrowed identity, all the same inbound: same UUID, key and
-// shortId, differing only in the name the ClientHello claims. Which identity
-// survives is a property of the network (see XrayConfSchema), so they all sit
-// in the urltest and the client settles on one that isn't being intercepted.
+// One outbound per identity, all the same inbound: same UUID, key and shortId,
+// differing only in the name the ClientHello claims. Which identity survives is
+// a property of the network (see XrayConfSchema), so each is in the picker, and
+// `autoNames` decides whether the urltest tries them all or the first alone.
 // Tagged by identity for the same reason hy2 is tagged by port.
 const realityTag = (n: ResolvedNode, sni: string, port = 443) =>
   port === 443
@@ -187,6 +193,13 @@ const realityLeaves = (n: ResolvedNode) => [
 ];
 const realityTags = (n: ResolvedNode) =>
   realityLeaves(n).map(({ sni, port }) => realityTag(n, sni, port));
+const realityAutoTags = (n: ResolvedNode) =>
+  realityLeaves(n)
+    .filter(
+      ({ sni }) =>
+        n.reality.autoNames !== "first" || sni === n.reality.serverNames[0],
+    )
+    .map(({ sni, port }) => realityTag(n, sni, port));
 const reality = (n: ResolvedNode, uuid: string, sni: string, port = 443) => ({
   type: "vless",
   tag: realityTag(n, sni, port),
@@ -247,11 +260,26 @@ const xhttpReality = (n: ResolvedNode, uuid: string, port: number) => {
     transport: { type: "xhttp", path: XHTTP_REALITY_PATH },
   };
 };
+/**
+ * What the urltests fetch through each member. sing-box asks for its headers,
+ * to time the path. sbr then reads the first 64 KiB as well, because a censor
+ * that freezes a flow lets the handshake and a few kilobytes through first: a
+ * 204 succeeds on a frozen path, and this does not.
+ *
+ * It is hosted on none of the entries. Both clients move only to a member whose
+ * probe succeeded, so with the file on one entry, that entry going down would
+ * fail the probe through every other and leave the client on the dead one. It
+ * would also add the distance between the two entries to the others' delays.
+ * Google's edge is close to all of them, and a versioned library there does not
+ * change or go away.
+ */
+export const PROBE_URL =
+  "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
 const urltest = (tag: string, outbounds: string[]) => ({
   type: "urltest",
   tag,
   outbounds,
-  url: "https://www.gstatic.com/generate_204",
+  url: PROBE_URL,
   // 1m across nine candidates was ~540 handshakes an hour, and on cellular
   // each wakeup holds the radio in a high-power RRC state for seconds
   // afterwards, so the modem never reached deep idle. It bought nothing:
@@ -338,8 +366,8 @@ export function buildProfile(
   // Transports available to this user per node: reality always; hy2 admin-only.
   const autoTags = (n: ResolvedNode) =>
     isAdmin
-      ? [...hy2Tags(n), ...realityTags(n), ...xhttpTags(n)]
-      : [...realityTags(n), ...xhttpTags(n)];
+      ? [...hy2Tags(n), ...realityAutoTags(n), ...xhttpTags(n)]
+      : [...realityAutoTags(n), ...xhttpTags(n)];
   // Leaf outbounds in picker order — the manual drill-in under a node's group.
   const entryTags = (n: ResolvedNode) =>
     isAdmin
@@ -378,8 +406,8 @@ export function buildProfile(
       );
     } else {
       // One candidate, so nothing for a urltest to choose between: a guest on a
-      // node serving a single REALITY identity.
-      outbounds.push(selector("entry-select", candidates, candidates[0]));
+      // node with a single REALITY identity to try. Any others stay pickable.
+      outbounds.push(selector("entry-select", entryTags(n), candidates[0]));
     }
   } else {
     for (const n of nodes) {

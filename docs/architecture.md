@@ -481,7 +481,8 @@ Alt ports are `gateway.hysteria.altPorts` (same key on an edge).
 (50000–59999) that each entry node redirects to the 443 process with an
 nftables table of its own (`createUdpPortHop`), loaded by a unit at boot so no
 other rule writer can flush it. The client's `hy2-<node>-hop` leaf moves its one
-QUIC connection to a random port in the range every 30 s; QUIC's connection
+QUIC connection to a random port in the range after a random 15 to 45 s, since
+hopping on a fixed period is a pattern of its own; QUIC's connection
 migration carries every stream across, so nothing inside notices. A block or
 residual block keyed on one destination port (the GFW's QUIC one is) loses the
 flow instead of killing it. The range is clear of the exits' 20000–29999 and of
@@ -536,6 +537,20 @@ transports, not a misconfiguration.
 The client's `auto` group (urltest) picks whichever is healthy, so a device
 degrades gracefully from fast-hy2 to slow-but-alive REALITY without manual
 intervention.
+
+**What counts as healthy.** The urltests fetch a file of more than 64 KiB
+(`PROBE_URL` in `singbox.ts`). sing-box asks for its headers, which times the
+path and shows that it opens. sbr then reads the first 64 KiB through each
+member as well. The common censor's freeze, Russia's after about 25 packets,
+lets a handshake and a `204` through and stops what follows, so a member that
+stops partway is left out until it passes again.
+
+The file is on Google's CDN and on none of the entries. Both clients move only
+to a member whose probe succeeded, so a file on the gateway would have a dead
+gateway fail kratt's probes too, which is the one failure kratt is there for,
+and the distance between them would count against kratt's delays. CI checks that
+the file is still there and still large enough, since on a device the only sign
+would be a freeze that went unnoticed.
 
 ## Client routing (sing-box)
 
@@ -1227,23 +1242,32 @@ Live tradeoffs worth knowing, not necessarily bugs:
   `x509: certificate signed by unknown authority`. `blit.cc` is therefore never
   a server name. `koan.rocks` is a separate domain with an ordinary product site
   behind it, which is what a classifier rates on. If it is mis-rated anyway, its
-  leaf fails on that network and the urltest uses a borrowed name, which is
-  what the rest of the list is for. The cost of the own name is that this leaf
-  is tied to our domain: blocking `koan.rocks` (or this address) blocks it,
-  while the borrowed names die only with the address. (Edges front no site, so
+  leaves fail on that network and the client moves to Hysteria2 or to kratt's
+  names, with the gateway's borrowed ones left to pick by hand. The cost of the
+  own name is that these leaves are tied to our domain: blocking `koan.rocks`
+  (or this address) blocks them, while the borrowed names die only with the
+  address. (Edges front no site, so
   their `dest` *is* the external site they mimic and none of this applies. The
   only threat none of this beats is allowlist-style censorship.)
 - **One identity isn't enough, so `serverNames` is a list.** The ways a decoy
   dies don't overlap: a category filter forges whatever it rates as adult, while
   a national firewall blocks the biggest names outright. The server accepts
   every name on the list — keys, shortIds and `dest` are shared — and the client
-  carries one outbound per name inside its urltest, so it settles on an identity
-  the local network tolerates without anyone touching a setting. The first name
-  is the default: before the first probe completes the urltest uses its first
-  member, and afterwards it moves only when another beats the current one by
-  more than the tolerance, which REALITY leaves on one address rarely do. This
-  is also what gives **guests** unattended failover: they are reality-only, so
-  with one name a single intercepted SNI was a total outage for them.
+  carries one outbound per name. The first name is the default: before the first
+  probe completes the urltest uses its first member, and afterwards it moves only
+  when another beats the current one by more than the tolerance, which REALITY
+  leaves on one address rarely do.
+
+  `autoNames` decides which of them the urltests try. kratt has no name of its
+  own and tries them all, so the client settles on an identity the local network
+  tolerates without anyone touching a setting. The gateway sets `first`, which
+  keeps its automatic choice to `koan.rocks` on each port and leaves the borrowed
+  names in the picker. Trying them all sent four large companies' names to one
+  Hetzner address every probe interval from every client, and a name that does
+  not belong to its address is what scans and consistency checks look for; Xray
+  itself warns against Apple and Microsoft names. For **guests**, who are
+  reality-only, a network that forges `koan.rocks` leaves kratt's names as the
+  unattended fallback.
 
   The borrowed names are the ones China does not block: `www.microsoft.com`,
   `www.apple.com`, `www.bing.com`, `www.baidu.com`. `www.google.co.uk` and
@@ -1251,11 +1275,12 @@ Live tradeoffs worth knowing, not necessarily bugs:
   SNI, so each urltest round sent this address a ClientHello for a name the
   firewall resets on sight: a leaf that cannot work there and stands out. In a
   British pub Microsoft and Apple are as untouchable as Google was. Two costs
-  remain. Each name is another probe every urltest interval, on top of one per
-  hy2 port, so the list should stay short. And a name whose real service lives
-  in one country (`www.baidu.com`) is a *stronger* anomaly than a global one
-  when pointed at a German IP; it earns its place by surviving category filters,
-  not by being convincing to a firewall that checks.
+  remain where they are tried. Each name is another probe every urltest
+  interval, on top of one per hy2 port, so the list should stay short. And a
+  name whose real service lives in one country (`www.baidu.com`) is a *stronger*
+  anomaly than a global one when pointed at a hosting address elsewhere; it earns
+  its place by surviving category filters, not by being convincing to a firewall
+  that checks.
 - **Trust anchors are pinned wherever we control the client.** A public CA
   bundle trusts a hundred-odd organisations and everything they cross-sign, and
   the clients here (unbound, rustls, sing-box) do not consult the CRLSet or

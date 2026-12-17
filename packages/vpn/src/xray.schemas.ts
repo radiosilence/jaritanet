@@ -19,10 +19,16 @@ import { Hostname, HostPort, Port } from "@jaritanet/k8s";
  * they fail don't overlap: a category filter forges whatever it rates as
  * adult, while a national firewall blocks the big names outright — Google is
  * camouflage in a British pub and blocked in China, where Microsoft and Apple
- * still pass. The client gets one outbound per name inside its urltest, so it
- * finds the identity that works on the network it's actually on. First entry
- * is the client's default. Keys, shortIds and `dest` are shared across all of
- * them. Distinct first labels, since those name the client outbounds.
+ * are not. The client gets one outbound per name. First entry is the client's
+ * default. Keys, shortIds and `dest` are shared across all of them. Distinct
+ * first labels, since those name the client outbounds.
+ *
+ * `autoNames` is which of them the client tries by itself. `all` lets it settle
+ * on whatever works on the network it is on. `first` keeps to the first name
+ * and leaves the others to be picked by hand, for a node whose first name is
+ * its own: every borrowed name tried is a large company's name sent to an
+ * address that is not that company's, which is what a scan or a filter that
+ * compares the two looks for.
  *
  * `dest` defaults to Traefik's local https port; point it at an external
  * "host:port" to use a different backend.
@@ -34,6 +40,7 @@ import { Hostname, HostPort, Port } from "@jaritanet/k8s";
  * XHTTP".
  */
 export const XrayConfSchema = z.object({
+  autoNames: z.enum(["all", "first"]).default("all"),
   dest: HostPort.default("127.0.0.1:8443"),
   serverNames: z
     .array(z.string())

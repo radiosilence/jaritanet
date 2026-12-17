@@ -443,11 +443,13 @@ export default async function () {
     );
   const realityFor = (conf: {
     altPorts: number[];
+    autoNames: "all" | "first";
     serverNames: string[];
     xhttpRealityPort?: number;
   }) =>
     xray && {
       altPorts: conf.altPorts,
+      autoNames: conf.autoNames,
       xhttpPort: conf.xhttpRealityPort,
       publicKey: xray.publicKey,
       serverNames: conf.serverNames,
