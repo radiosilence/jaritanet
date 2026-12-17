@@ -14,6 +14,7 @@
  *
  * Only secrets stayed behind, in `secrets.ts`.
  */
+import { ENTRY_SITE_DEST } from "@jaritanet/vpn";
 import * as z from "zod";
 import {
   AuthConfSchema,
@@ -235,6 +236,9 @@ export const edges: z.infer<typeof EdgeConfSchema>[] = [];
  * kratt is a V.PS (xTom) VPS in Tallinn on xTom's own network (AS3214), so an
  * entry survives a block or throttle of Hetzner's ranges as a whole. Estonia
  * is among the highest-scoring countries in Freedom on the Net.
+ *
+ * Its REALITY presents its own website, on the gateway's terms: the site's name
+ * is the automatic choice, and the borrowed names are left in the picker.
  */
 export const entryNodes = z.array(EntryNodeConfSchema).parse([
   {
@@ -245,7 +249,10 @@ export const entryNodes = z.array(EntryNodeConfSchema).parse([
     reality: {
       altPorts: REALITY_ALT_PORTS,
       xhttpRealityPort: XHTTP_REALITY_PORT,
+      dest: ENTRY_SITE_DEST,
+      autoNames: "first",
       serverNames: [
+        "queensheadstratford.london",
         "www.microsoft.com",
         "www.apple.com",
         "www.bing.com",

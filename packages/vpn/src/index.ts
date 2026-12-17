@@ -1,4 +1,8 @@
-export { createEntrySite, siteHostnames } from "./entry-site.ts";
+export {
+  createEntrySite,
+  ENTRY_SITE_DEST,
+  siteHostnames,
+} from "./entry-site.ts";
 export { EntrySiteConfSchema } from "./entry-site.schemas.ts";
 export { createExit, deriveExitPort, type ResolvedExit } from "./exit.ts";
 export { CountryCode, ExitConfSchema } from "./exit.schemas.ts";
