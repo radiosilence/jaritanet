@@ -6,5 +6,5 @@
  * Rewritten in place by the version updater; see `.github/tracked-versions.yml`.
  */
 export const VERSIONS = {
-  radiosilenceSite: "sha-82a3833",
+  radiosilenceSite: "sha-999d4f2",
 } as const;
