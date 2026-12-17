@@ -15,6 +15,7 @@ import {
   createCilium,
   createK3sUpgrades,
   createTailnetRoutes,
+  createModuleBlock,
   createTailnetRule,
   POD_CIDR,
   readK3sAgentToken,
@@ -318,6 +319,9 @@ export default async function () {
   // The pod network rides the tailnet between nodes, and Cilium's packet
   // marks collide with tailscaled's routing rules — see createTailnetRule.
   createTailnetRule(provider, [cilium]);
+  // Kernel modules with an open local root, refused on every node, the home
+  // nodes Pulumi cannot reach included — see createModuleBlock.
+  createModuleBlock(provider, [cilium]);
 
   // Marks the gateway and each entry node as nodes that serve VPN entries; the
   // transport DaemonSets select on it, and must come after it or have nowhere to
