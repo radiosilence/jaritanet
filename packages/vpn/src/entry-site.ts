@@ -69,6 +69,9 @@ export function entrySiteRouting({
  * TLS listens on loopback alone and takes the visitor's address from the PROXY
  * header Xray sends. The certificate is kept on the node: without it every new
  * pod would ask for another, and Let's Encrypt allows five a week.
+ *
+ * A DaemonSet though it runs on one node: a k3s upgrade drains every other kind
+ * of pod, and Xray, which stays, could complete no handshake without its `dest`.
  */
 export function createEntrySite(
   provider: k8s.Provider,
@@ -92,15 +95,17 @@ export function createEntrySite(
 
   const [address, port] = ENTRY_SITE_DEST.split(":");
   const labels = { app: name };
-  return new k8s.apps.v1.Deployment(
+  return new k8s.apps.v1.DaemonSet(
     name,
     {
       metadata: { name, namespace },
       spec: {
-        replicas: 1,
         selector: { matchLabels: labels },
         // The ports are the host's, so the old pod has to go first.
-        strategy: { type: "Recreate" },
+        updateStrategy: {
+          type: "RollingUpdate",
+          rollingUpdate: { maxUnavailable: 1, maxSurge: 0 },
+        },
         template: {
           metadata: {
             annotations: {
