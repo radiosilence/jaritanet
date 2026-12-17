@@ -1338,7 +1338,7 @@ Live tradeoffs worth knowing, not necessarily bugs:
   Kubernetes puts an added capability in the effective set only for root, and
   a `hostNetwork` pod cannot lower `net.ipv4.ip_unprivileged_port_start`
   because that is the host's own namespace. The same goes for what manages the host itself (the btrfs
-  maintenance, the tailnet-rule and tailnet-routes DaemonSets, the two chown
+  maintenance, the tailnet-rule, tailnet-routes and module-block DaemonSets, the two chown
   init containers). Everything else runs as a fixed non-root uid with
   `runAsNonRoot`, so an image that switched back to root fails to start instead
   of running as root. A workload that owns data on a host directory gets a uid

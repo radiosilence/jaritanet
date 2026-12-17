@@ -174,6 +174,7 @@ imports `infra`, and the only sideways imports are `@jaritanet/k8s` and
 - **`vps.ts`** — firewall rules (hcloud, and ufw on boxes from other providers), the sysctls the transports need (BBR, UDP buffers), automatic patching and the journal cap
 - **`upgrades.ts`** — system-upgrade-controller Plans that carry `k3s.version` to nodes Pulumi cannot reach
 - **`tailnet-rule.ts`** — the DaemonSet that keeps Cilium's identity marks from tripping tailscaled's bypass routing
+- **`module-block.ts`** — the DaemonSet that keeps kernel modules with an open local root (kTLS, for Dirty Wrap) off every node
 
 **`@jaritanet/vpn`** — the transports. DaemonSets on the entry-labelled nodes, `hostNetwork`
 
