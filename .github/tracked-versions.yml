@@ -213,6 +213,14 @@
   key: xray
   value: "ghcr.io/xtls/xray-core:{version}"
 
+# The Traefik that serves an entry node's own website; the gateway's comes with
+# the chart above.
+- app: Traefik (entry sites)
+  repo: traefik/traefik
+  file: packages/vpn/src/versions.ts
+  key: traefik
+  value: "docker.io/library/traefik:v{version}"
+
 # The gateway's hysteria is apps/hysteria, released from this repo, so the pin
 # follows those releases; upstream's version reaches it through the base entry
 # below, which bumps apps/hysteria and so releases a new image.

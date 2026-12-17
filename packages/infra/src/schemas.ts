@@ -21,6 +21,7 @@ import { K3sConfSchema } from "@jaritanet/hetzner";
 import { TraefikConfSchema } from "@jaritanet/ingress";
 import {
   CountryCode,
+  EntrySiteConfSchema,
   ExitConfSchema,
   HysteriaConfSchema,
   TailnetConfSchema,
@@ -194,6 +195,8 @@ export const EntryNodeConfSchema = z.object({
         "www.baidu.com",
       ],
     }),
+  /** A website the node serves itself, for `reality.dest` to name. */
+  site: EntrySiteConfSchema.optional(),
   zone: Hostname.default("radiosilence.dev"),
 });
 

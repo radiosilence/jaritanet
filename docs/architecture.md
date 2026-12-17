@@ -778,9 +778,21 @@ export const entryNodes = z.array(EntryNodeConfSchema).parse([
     host: "185.194.53.190",
     country: "EE",
     installed: "2026-11-30",
+    site: {
+      hostname: "queensheadstratford.london",
+      redirect: "https://www.craftunionpubs.com/pubs/queens-head-stratford",
+    },
   },
 ]);
 ```
+
+`site` gives the node a website: a name of its own, whose visitors are
+redirected elsewhere, served by a Traefik on the node
+(`packages/vpn/src/entry-site.ts`) with its own Let's Encrypt certificate. It
+listens on the node's loopback, where `reality.dest` can name it, and not
+through the gateway's Traefik, since an entry node is there for when the gateway
+cannot be reached. The certificate comes by the HTTP-01 challenge, so port 80 is
+open and no Cloudflare token is kept on the box.
 
 It exists for the reason an edge on another provider does: every other entry is
 a Hetzner address, and censors block or throttle Hetzner's ranges as a whole.
@@ -795,10 +807,10 @@ SSH it:
 
 - checks the distribution and installs what the vendor installers need;
 - turns password login off, and puts up a ufw host firewall in place of a cloud
-  one: 22, 443/tcp, the Hysteria2 UDP ports and tailscaled's 41641/udp from
-  anywhere; the tailnet interface and the pod and service ranges in full; and
-  forwarding left open, because Cilium's legacy host routing sends every pod
-  packet through the kernel's forward path. Neither the pod ranges nor new
+  one: 22, 443/tcp, 80/tcp on a node with a `site`, the Hysteria2 UDP ports and
+  tailscaled's 41641/udp from anywhere; the tailnet interface and the pod and
+  service ranges in full; and forwarding left open, because Cilium's legacy host
+  routing sends every pod packet through the kernel's forward path. Neither the pod ranges nor new
   forwarded traffic are accepted on the public interface, where a packet
   claiming a pod address can only be spoofed;
 - applies the gateway's network tuning, MPTCP off, the AppArmor stacking

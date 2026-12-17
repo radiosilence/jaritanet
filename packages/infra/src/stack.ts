@@ -252,6 +252,10 @@ export const entryNodes = z.array(EntryNodeConfSchema).parse([
         "www.baidu.com",
       ],
     },
+    site: {
+      hostname: "queensheadstratford.london",
+      redirect: "https://www.craftunionpubs.com/pubs/queens-head-stratford",
+    },
   },
 ]);
 
@@ -333,6 +337,12 @@ export const zones = ZonesConfSchema.parse([
   {
     // dither, at the apex. Registered through Cloudflare, so looked up by name.
     name: "dither.win",
+    modules: [],
+  },
+  {
+    // kratt's own website: a redirect to the pub's page. It shares no domain
+    // with the gateway's names or the profiles.
+    name: "queensheadstratford.london",
     modules: [],
   },
 ]);
