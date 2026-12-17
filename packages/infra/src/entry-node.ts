@@ -79,6 +79,7 @@ export function createEntryNode(
   createKeyOnlySsh(name, connection, server);
   const firewall = createHostFirewall(name, connection, server, {
     tcp: [
+      ...(node.site ? [80] : []),
       443,
       ...node.reality.altPorts,
       ...(node.reality.xhttpRealityPort ? [node.reality.xhttpRealityPort] : []),
