@@ -420,13 +420,13 @@ blocked in China, but on some Chinese ISPs connections to them are throttled
 or degraded, so expect this entry to be slow there and to be a fallback rather
 than a daily driver.
 
-## dither behind Cloudflare's cache
+## dïther behind Cloudflare's cache
 
-dither's share links are what get posted somewhere busy, and a burst on one
+dïther's share links are what get posted somewhere busy, and a burst on one
 image is a burst on one file. Its domain is a proxied record, so the burst is
 answered from Cloudflare's cache. Smart Tiered Cache sends each edge's miss to
 an upper-tier location, so the origin sees a few requests per expiry rather
-than one per edge location. dither decides what is cached through `Cache-Control`
+than one per edge location. dïther decides what is cached through `Cache-Control`
 (public pages for a minute, public files for ten minutes, anything signed in
 or private never), and the zone's one cache rule (`createCdnCache` in
 @jaritanet/dns) follows those headers and passes through anything without
@@ -441,9 +441,9 @@ Behind the CDN every connection comes from a Cloudflare address. Traefik does
 not trust `X-Forwarded-For` from Cloudflare's ranges: the entrypoint is
 shared, and any Cloudflare customer's Worker connects from those ranges with
 whatever headers it likes, which would let it claim any client address to
-every service. So dither's rate and in-flight limits count by the edge's
+every service. So dïther's rate and in-flight limits count by the edge's
 address, which is enough since only cache misses and the signed-in app reach
-the origin, and dither finds the visitor in `CF-Connecting-IP`, which it reads
+the origin, and dïther finds the visitor in `CF-Connecting-IP`, which it reads
 only when the connection came from Cloudflare's ranges.
 
 ## Transport protocols
