@@ -357,7 +357,10 @@ export function createXray(
       metadata: { name: "xray", namespace },
       stringData: configs,
     },
-    { provider },
+    // Replacing this Secret deletes the DaemonSet before it, on every node, so
+    // what Xray waits for has to be ready before that and not only before the
+    // new one starts.
+    { provider, dependsOn },
   );
 
   const app = "xray";

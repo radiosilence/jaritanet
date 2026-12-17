@@ -1258,12 +1258,10 @@ Live tradeoffs worth knowing, not necessarily bugs:
   name, with the gateway's borrowed ones left to pick by hand. The cost of the
   own name is that these leaves are tied to our domain: blocking `koan.rocks`
   (or this address) blocks them, while the borrowed names die only with the
-  address. kratt
-  does the same with `queensheadstratford.london`, which redirects to a pub's
-  page and shares no domain with the gateway: its `dest` is the Traefik on its
-  own loopback, so the two entries have no name, certificate or address in
-  common to block. (Edges front no site, so
-  their `dest` *is* the external site they mimic and none of this applies. The
+  address. kratt does the same with `queensheadstratford.london`, which redirects
+  to a pub's page and shares no domain with the gateway: its `dest` is the
+  Traefik on its own loopback, so the two entries have no name, certificate or
+  address in common to block. (Edges front no site, so their `dest` *is* the external site they mimic and none of this applies. The
   only threat none of this beats is allowlist-style censorship.)
 - **One identity isn't enough, so `serverNames` is a list.** The ways a decoy
   dies don't overlap: a category filter forges whatever it rates as adult, while

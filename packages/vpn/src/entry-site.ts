@@ -148,9 +148,12 @@ export function createEntrySite(
                   { name: "config", mountPath: "/etc/traefik", readOnly: true },
                   { name: "data", mountPath: "/data" },
                 ],
+                // Every stranger's connection to the node's REALITY ports is
+                // relayed here, and Xray completes no handshake without it, so
+                // the limit leaves room for a flood of them.
                 resources: {
                   requests: { cpu: "10m", memory: "64Mi" },
-                  limits: { memory: "256Mi" },
+                  limits: { memory: "512Mi" },
                 },
                 // Root with one capability: port 80 is the host's, and a file
                 // capability on the binary is what a non-root user would need.

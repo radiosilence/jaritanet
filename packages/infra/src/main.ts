@@ -413,17 +413,20 @@ export default async function () {
 
   // The entry nodes' own websites. After their records, since the certificate's
   // challenge is answered at the name.
-  for (const node of entryNodes) {
-    if (!node.site) continue;
-    createEntrySite(
-      provider,
-      nsName,
-      node.name,
-      node.site,
-      { acmeEmail: traefik.acmeEmail, reservedTaint: VPN_RESERVED_TAINT },
-      [joined[node.name], ...siteRecords[node.name]],
-    );
-  }
+  const entrySites = entryNodes.flatMap((node) =>
+    node.site
+      ? [
+          createEntrySite(
+            provider,
+            nsName,
+            node.name,
+            node.site,
+            { acmeEmail: traefik.acmeEmail, reservedTaint: VPN_RESERVED_TAINT },
+            [joined[node.name], ...siteRecords[node.name]],
+          ),
+        ]
+      : [],
+  );
 
   // --- Ingress: Traefik. The cluster runs on the gateway, so xray relays
   // straight to Traefik's hostPort rather than through a tunnel.
@@ -465,7 +468,8 @@ export default async function () {
       users,
       entryPlacement,
       gatewayConf.credentialRotation,
-      transportDeps,
+      // No REALITY handshake completes without its `dest`, so the sites first.
+      [...transportDeps, ...entrySites],
     );
   const realityFor = (conf: {
     altPorts: number[];
