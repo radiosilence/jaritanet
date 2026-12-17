@@ -21,6 +21,7 @@ import { K3sConfSchema } from "@jaritanet/hetzner";
 import { TraefikConfSchema } from "@jaritanet/ingress";
 import {
   CountryCode,
+  ENTRY_SITE_DEST,
   EntrySiteConfSchema,
   ExitConfSchema,
   HysteriaConfSchema,
@@ -161,44 +162,56 @@ export const GatewayConfSchema = z.object({
  * `host` is the box's public IPv4 address. Its root `authorized_keys` must hold
  * the gateway's public key before the first deploy; it may run Ubuntu or
  * Debian. `name` is the node, the `jaritanet-<name>` tailnet hostname and the
- * `<name>.<zone>` record. `reality` is what the node's REALITY presents: an
- * external `dest`, since nothing on the box serves a site of its own, and
- * the server names to accept for it. Only names `dest` serves with its own
+ * `<name>.<zone>` record. `reality` is what the node's REALITY presents: a
+ * `dest`, and the server names to accept for it. A node with a `site` presents
+ * that; without one nothing on the box serves a site, and `dest` is external.
+ * Only names `dest` serves with its own
  * certificate pass an active probe; the others are borrowed, on the same terms
  * as the gateway's.
  */
-export const EntryNodeConfSchema = z.object({
-  country: CountryCode,
-  host: z.ipv4(),
-  /**
-   * When the box's operating system was installed. The deploy cannot see a
-   * reinstall at the same address, so after one this changes and every step
-   * runs again on the fresh box, which then rejoins as the same node.
-   */
-  installed: z.iso.date(),
-  name: z.string().regex(/^[a-z][a-z0-9-]*$/, "must be a node name"),
-  reality: XrayConfSchema.pick({
-    altPorts: true,
-    autoNames: true,
-    serverNames: true,
-    xhttpRealityPort: true,
+export const EntryNodeConfSchema = z
+  .object({
+    country: CountryCode,
+    host: z.ipv4(),
+    /**
+     * When the box's operating system was installed. The deploy cannot see a
+     * reinstall at the same address, so after one this changes and every step
+     * runs again on the fresh box, which then rejoins as the same node.
+     */
+    installed: z.iso.date(),
+    name: z.string().regex(/^[a-z][a-z0-9-]*$/, "must be a node name"),
+    reality: XrayConfSchema.pick({
+      altPorts: true,
+      autoNames: true,
+      serverNames: true,
+      xhttpRealityPort: true,
+    })
+      .extend({ dest: HostPort.default("www.microsoft.com:443") })
+      .default({
+        altPorts: [],
+        autoNames: "all",
+        dest: "www.microsoft.com:443",
+        serverNames: [
+          "www.microsoft.com",
+          "www.apple.com",
+          "www.bing.com",
+          "www.baidu.com",
+        ],
+      }),
+    /** A website the node serves itself, for `reality.dest` to name. */
+    site: EntrySiteConfSchema.optional(),
+    zone: Hostname.default("radiosilence.dev"),
   })
-    .extend({ dest: HostPort.default("www.microsoft.com:443") })
-    .default({
-      altPorts: [],
-      autoNames: "all",
-      dest: "www.microsoft.com:443",
-      serverNames: [
-        "www.microsoft.com",
-        "www.apple.com",
-        "www.bing.com",
-        "www.baidu.com",
-      ],
-    }),
-  /** A website the node serves itself, for `reality.dest` to name. */
-  site: EntrySiteConfSchema.optional(),
-  zone: Hostname.default("radiosilence.dev"),
-});
+  // The site is reachable only through REALITY, and a name is convincing only
+  // beside the certificate for it, so each is wrong without the other.
+  .refine(
+    ({ reality, site }) =>
+      site
+        ? reality.dest === ENTRY_SITE_DEST &&
+          reality.serverNames[0] === site.hostname
+        : reality.dest !== ENTRY_SITE_DEST,
+    "a site needs `reality.dest` at it and its hostname first in `reality.serverNames`, and that `dest` needs a site",
+  );
 
 /**
  * A standalone VPN edge box — hy2 + REALITY + tailnet relay, no reverse proxy.

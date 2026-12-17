@@ -1255,11 +1255,13 @@ Live tradeoffs worth knowing, not necessarily bugs:
   a server name. `koan.rocks` is a separate domain with an ordinary product site
   behind it, which is what a classifier rates on. If it is mis-rated anyway, its
   leaves fail on that network and the client moves to Hysteria2 or to kratt's
-  names, with the gateway's borrowed ones left to pick by hand. The cost of the
+  name, with the gateway's borrowed ones left to pick by hand. The cost of the
   own name is that these leaves are tied to our domain: blocking `koan.rocks`
   (or this address) blocks them, while the borrowed names die only with the
-  address. (Edges front no site, so
-  their `dest` *is* the external site they mimic and none of this applies. The
+  address. kratt does the same with `queensheadstratford.london`, which redirects
+  to a pub's page and shares no domain with the gateway: its `dest` is the
+  Traefik on its own loopback, so the two entries have no name, certificate or
+  address in common to block. (Edges front no site, so their `dest` *is* the external site they mimic and none of this applies. The
   only threat none of this beats is allowlist-style censorship.)
 - **One identity isn't enough, so `serverNames` is a list.** The ways a decoy
   dies don't overlap: a category filter forges whatever it rates as adult, while
@@ -1270,16 +1272,16 @@ Live tradeoffs worth knowing, not necessarily bugs:
   when another beats the current one by more than the tolerance, which REALITY
   leaves on one address rarely do.
 
-  `autoNames` decides which of them the urltests try. kratt has no name of its
-  own and tries them all, so the client settles on an identity the local network
-  tolerates without anyone touching a setting. The gateway sets `first`, which
-  keeps its automatic choice to `koan.rocks` on each port and leaves the borrowed
-  names in the picker. Trying them all sent four large companies' names to one
-  Hetzner address every probe interval from every client, and a name that does
+  `autoNames` decides which of them the urltests try. `all`, the default, lets the
+  client settle on an identity the local network tolerates without anyone
+  touching a setting. The gateway and kratt set `first`, which keeps the
+  automatic choice to each one's own name on each port and leaves the borrowed
+  names in the picker. Trying them all sends four large companies' names to one
+  hosting address every probe interval from every client, and a name that does
   not belong to its address is what scans and consistency checks look for; Xray
   itself warns against Apple and Microsoft names. For **guests**, who are
-  reality-only, a network that forges `koan.rocks` leaves kratt's names as the
-  unattended fallback.
+  reality-only, a network that forges `koan.rocks` leaves kratt's own name,
+  in another domain and category, as the unattended fallback.
 
   The borrowed names are the ones China does not block: `www.microsoft.com`,
   `www.apple.com`, `www.bing.com`, `www.baidu.com`. `www.google.co.uk` and
