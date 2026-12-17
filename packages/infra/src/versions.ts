@@ -11,5 +11,5 @@
  */
 export const VERSIONS = {
   k3s: "v1.36.7+k3s1",
-  cilium: "1.20.5",
+  cilium: "1.20.6",
 } as const;
