@@ -39,6 +39,7 @@ const outs = (p: ReturnType<typeof buildProfile>) =>
     uuid?: string;
     domain_resolver?: string;
     hop_interval?: string;
+    hop_interval_max?: string;
     server_port?: number;
     server_ports?: string[];
     tls?: { server_name?: string };
@@ -255,6 +256,40 @@ describe("buildProfile REALITY identities", () => {
     expect(tags(p)).not.toContain("hy2-primary-443");
   });
 
+  it("tries the first name alone when the node says so, on every port", () => {
+    const own = {
+      ...node,
+      reality: {
+        ...node.reality,
+        altPorts: [2083],
+        autoNames: "first" as const,
+      },
+    };
+    const p = buildProfile(admin, [own, oneSni], "ts.net");
+    const group = (tag: string) =>
+      outs(p).find((o) => o.tag === tag)?.outbounds ?? [];
+    for (const auto of ["auto-primary", "auto-all"]) {
+      expect(group(auto)).toContain("reality-primary-koan");
+      expect(group(auto)).toContain("reality-primary-koan-2083");
+      expect(group(auto)).not.toContain("reality-primary-bing");
+    }
+    // Still there to pick by hand.
+    expect(group("primary")).toContain("reality-primary-bing");
+  });
+
+  it("keeps the other names pickable when that leaves one to try", () => {
+    const own = {
+      ...node,
+      reality: { ...node.reality, autoNames: "first" as const },
+    };
+    const p = buildProfile(guest, [own], "ts.net");
+    expect(tags(p)).not.toContain("auto");
+    expect(outs(p).find((o) => o.tag === "entry-select")?.outbounds).toEqual([
+      "reality-primary-koan",
+      "reality-primary-bing",
+    ]);
+  });
+
   it("skips the urltest when a guest node serves one identity", () => {
     const p = buildProfile(guest, [oneSni], "ts.net");
     expect(tags(p)).not.toContain("auto");
@@ -390,7 +425,9 @@ describe("buildProfile hopping and extra ports", () => {
     const p = buildProfile(admin, [wide], "ts.net");
     const hop = leaf(p, "hy2-primary-hop");
     expect(hop?.server_ports).toEqual(["50000:59999"]);
-    expect(hop?.hop_interval).toBe("30s");
+    // Both ends of the range, or the client hops on a fixed period.
+    expect(hop?.hop_interval).toBe("15s");
+    expect(hop?.hop_interval_max).toBe("45s");
     expect(hop).not.toHaveProperty("server_port");
     expect(tags(p)).toContain("hy2-primary-443");
     const auto = outs(p).find((o) => o.tag === "auto")?.outbounds;

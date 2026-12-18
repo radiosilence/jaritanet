@@ -332,17 +332,32 @@ export function createServices(ctx: EstateContext) {
   add(
     createKoanSite(provider, "koan-site", { hostname: hostnames["koan-site"] }),
   );
-  // The kōan web kit's storybook, which the koan.rocks image carries under
+  // The storybook of the kōan kit for web, which the koan.rocks image carries under
   // /ui: a host of its own on the same workload, the prefix added on the way
-  // in, so the page and its relative assets resolve as they do at /ui/.
-  if (hostnames["koan-ui"]) {
-    const prefix = new k8s.apiextensions.CustomResource(
-      "koan-ui-prefix",
+  // in, so the pages and their relative assets resolve as they do at /ui/.
+  // ui.koan.rocks was its first host, and is the one published versions of the
+  // kit link to.
+  for (const [name, spec] of [
+    ["koan-kit", { addPrefix: { prefix: "/ui" } }],
+    [
+      "koan-ui",
+      {
+        redirectRegex: {
+          regex: "^https?://[^/]+/(.*)",
+          replacement: `https://${hostnames["koan-kit"]}/\${1}`,
+          permanent: true,
+        },
+      },
+    ],
+  ] as const) {
+    if (!hostnames[name]) continue;
+    const middleware = new k8s.apiextensions.CustomResource(
+      `${name}-middleware`,
       {
         apiVersion: "traefik.io/v1alpha1",
         kind: "Middleware",
-        metadata: { name: "koan-ui-prefix", namespace: ns },
-        spec: { addPrefix: { prefix: "/ui" } },
+        metadata: { name: `${name}-middleware`, namespace: ns },
+        spec,
       },
       { provider, dependsOn: ctx.traefik ? [ctx.traefik] : [] },
     ).metadata.name;
@@ -350,8 +365,8 @@ export function createServices(ctx: EstateContext) {
       routes: [
         {
           service: "koan-site",
-          hostname: hostnames["koan-ui"],
-          middlewares: [prefix],
+          hostname: hostnames[name],
+          middlewares: [middleware],
         },
       ],
     });

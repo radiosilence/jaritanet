@@ -14,6 +14,7 @@
  *
  * Only secrets stayed behind, in `secrets.ts`.
  */
+import { ENTRY_SITE_DEST } from "@jaritanet/vpn";
 import * as z from "zod";
 import {
   AuthConfSchema,
@@ -111,6 +112,7 @@ export const hostnames: Record<string, string> = {
   "koan-site": "koan.rocks",
   "koan-push-relay": "push.koan.rocks",
   "koan-demo": "demo.koan.rocks",
+  "koan-kit": "kit.koan.rocks",
   "koan-ui": "ui.koan.rocks",
   "mcp-gateway": "mcp.blit.cc",
   metrics: "dash.blit.cc",
@@ -190,13 +192,15 @@ export const gateway = GatewayConfSchema.parse({
   // domain is one bad rating away from having every REALITY handshake forged
   // out from under it — blit.cc is rated "Other Adult Materials" by FortiGuard,
   // which killed the tunnel on every filtered guest network. koan.rocks is a
-  // separate domain with an ordinary product site behind it. Should it be
-  // mis-rated as well, the borrowed names after it are the urltest's fallback;
-  // see docs/architecture.md.
+  // separate domain with an ordinary product site behind it.
   //
-  // The borrowed names are the ones China does not block. Google and VK are
-  // blocked there by SNI, so offering them aimed a blocked name at this
-  // address on every probe; Microsoft, Apple, Bing and Baidu pass.
+  // The borrowed names after it are for picking by hand, on a network that
+  // forges or blocks koan.rocks; China does not block them, as it does Google
+  // and VK. On a hosting address they are also the mark of a proxy: Traefik
+  // cannot present their certificates, and Xray itself warns against the first
+  // two. So the automatic choice is koan.rocks alone (`autoNames`), and where
+  // that fails the client moves to Hysteria2 or the other entry. See
+  // docs/architecture.md.
   xray: {
     serverNames: [
       hostnames["koan-site"],
@@ -205,6 +209,7 @@ export const gateway = GatewayConfSchema.parse({
       "www.bing.com",
       "www.baidu.com",
     ],
+    autoNames: "first",
     dest: "127.0.0.1:8443",
     // XHTTP behind Cloudflare, for when this address is blocked outright; see
     // docs/architecture.md, "CDN-fronted XHTTP". Under dither.win because
@@ -231,6 +236,9 @@ export const edges: z.infer<typeof EdgeConfSchema>[] = [];
  * kratt is a V.PS (xTom) VPS in Tallinn on xTom's own network (AS3214), so an
  * entry survives a block or throttle of Hetzner's ranges as a whole. Estonia
  * is among the highest-scoring countries in Freedom on the Net.
+ *
+ * Its REALITY presents its own website, on the gateway's terms: the site's name
+ * is the automatic choice, and the borrowed names are left in the picker.
  */
 export const entryNodes = z.array(EntryNodeConfSchema).parse([
   {
@@ -241,12 +249,19 @@ export const entryNodes = z.array(EntryNodeConfSchema).parse([
     reality: {
       altPorts: REALITY_ALT_PORTS,
       xhttpRealityPort: XHTTP_REALITY_PORT,
+      dest: ENTRY_SITE_DEST,
+      autoNames: "first",
       serverNames: [
+        "queensheadstratford.london",
         "www.microsoft.com",
         "www.apple.com",
         "www.bing.com",
         "www.baidu.com",
       ],
+    },
+    site: {
+      hostname: "queensheadstratford.london",
+      redirect: "https://www.craftunionpubs.com/pubs/queens-head-stratford",
     },
   },
 ]);
@@ -329,6 +344,12 @@ export const zones = ZonesConfSchema.parse([
   {
     // dither, at the apex. Registered through Cloudflare, so looked up by name.
     name: "dither.win",
+    modules: [],
+  },
+  {
+    // kratt's own website: a redirect to the pub's page. It shares no domain
+    // with the gateway's names or the profiles.
+    name: "queensheadstratford.london",
     modules: [],
   },
 ]);

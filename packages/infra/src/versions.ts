@@ -10,6 +10,6 @@
  * probe that 1.20.2 fixed (cilium/cilium#48016).
  */
 export const VERSIONS = {
-  k3s: "v1.36.7+k3s1",
-  cilium: "1.20.5",
+  k3s: "v1.36.8+k3s1",
+  cilium: "1.20.6",
 } as const;

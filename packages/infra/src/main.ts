@@ -25,6 +25,7 @@ import {
   createRedirectMiddleware,
 } from "@jaritanet/ingress";
 import {
+  createEntrySite,
   createExit,
   createHysteria,
   createUnbound,
@@ -33,6 +34,7 @@ import {
   type EntryPlacement,
   parseVpnUsers,
   type SingboxNode,
+  siteHostnames,
   type VpnUser,
   VPN_VERSIONS,
 } from "@jaritanet/vpn";
@@ -144,6 +146,7 @@ export default async function () {
     hop: gatewayConf.hysteria?.hop,
   };
   const joined: Record<string, pulumi.Resource> = {};
+  const siteRecords: Record<string, pulumi.Resource[]> = {};
   if (entryNodes.length) {
     // The node's address is its tailnet address, and the pod network rides the
     // tailnet under the gateway's tag, so a node joins only with both.
@@ -175,6 +178,15 @@ export default async function () {
           pulumi.output(node.host),
           zone,
           `${node.name}.${node.zone}`,
+        );
+      }
+      if (node.site) {
+        const siteZone = zoneFor(zones, node.site.hostname);
+        if (!siteZone) {
+          throw new Error(`${node.site.hostname} is in no configured zone`);
+        }
+        siteRecords[node.name] = siteHostnames(node.site.hostname).map((name) =>
+          createServiceRecord(pulumi.output(node.host), siteZone, name),
         );
       }
     }
@@ -399,6 +411,23 @@ export default async function () {
     ),
   );
 
+  // The entry nodes' own websites. After their records, since the certificate's
+  // challenge is answered at the name.
+  const entrySites = entryNodes.flatMap((node) =>
+    node.site
+      ? [
+          createEntrySite(
+            provider,
+            nsName,
+            node.name,
+            node.site,
+            { acmeEmail: traefik.acmeEmail, reservedTaint: VPN_RESERVED_TAINT },
+            [joined[node.name], ...siteRecords[node.name]],
+          ),
+        ]
+      : [],
+  );
+
   // --- Ingress: Traefik. The cluster runs on the gateway, so xray relays
   // straight to Traefik's hostPort rather than through a tunnel.
   const { traefikRelease } = createIngress(
@@ -439,15 +468,18 @@ export default async function () {
       users,
       entryPlacement,
       gatewayConf.credentialRotation,
-      transportDeps,
+      // No REALITY handshake completes without its `dest`, so the sites first.
+      [...transportDeps, ...entrySites],
     );
   const realityFor = (conf: {
     altPorts: number[];
+    autoNames: "all" | "first";
     serverNames: string[];
     xhttpRealityPort?: number;
   }) =>
     xray && {
       altPorts: conf.altPorts,
+      autoNames: conf.autoNames,
       xhttpPort: conf.xhttpRealityPort,
       publicKey: xray.publicKey,
       serverNames: conf.serverNames,

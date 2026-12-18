@@ -3,8 +3,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { describe, it } from "vitest";
-import { buildProfile } from "./singbox.ts";
+import { describe, expect, it } from "vitest";
+import { buildProfile, PROBE_URL } from "./singbox.ts";
 
 /**
  * Runs the real sing-box binary over every profile shape we deliver.
@@ -88,6 +88,20 @@ const profiles = [
   ["guest-multi", { name: "guest1", role: "guest" } as const, [node, edge]],
   ["admin-xhttp", { name: "jc", role: "admin" } as const, [xhttpNode]],
 ] as const;
+
+// A file that moved or shrank below what sbr's data probe reads would leave the
+// probe proving nothing, with no sign of it on any device. In CI only, since it
+// needs the network.
+it.skipIf(!process.env.CI)(
+  "the probe file holds the 64 KiB a data probe reads",
+  { timeout: 30_000 },
+  async () => {
+    const r = await fetch(PROBE_URL, { headers: { range: "bytes=0-65535" } });
+    expect(r.ok).toBe(true);
+    const body = await r.arrayBuffer();
+    expect(body.byteLength).toBeGreaterThanOrEqual(64 * 1024);
+  },
+);
 
 const docker = (args: string[], timeout: number) => {
   try {
