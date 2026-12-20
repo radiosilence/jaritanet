@@ -84,3 +84,13 @@ describe("smbConf", () => {
     ).toThrow();
   });
 });
+
+it("extends the LAN allowlist by individual peer addresses only", () => {
+  const config = { guestAccount: "jc", lanInterface: "eno1", shares: [music] };
+  expect(
+    smbConf(SambaConfSchema.parse({ ...config, allowedPeers: ["10.91.1.1"] })),
+  ).toContain("fc00::/7 ::1 10.91.1.1\n");
+  expect(() =>
+    SambaConfSchema.parse({ ...config, allowedPeers: ["10.91.0.0/16"] }),
+  ).toThrow();
+});

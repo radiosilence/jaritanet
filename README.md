@@ -6,6 +6,7 @@ Infrastructure-as-code monorepo for a single Hetzner VPS that runs its own Kuber
 
 [NetBird](docs/architecture.md#netbird) runs on sympathy at `bird.blit.cc`.
 Tailscale still carries cluster traffic while NetBird is evaluated.
+[Change NetBird rules, test SSH or add Infuse](docs/netbird-access.md).
 
 ## Architecture
 
@@ -14,7 +15,7 @@ and deploys everything into the cluster it just built. There is no secret
 round-trip and nothing for a human to rotate — the kubeconfig is an output of
 the same program that consumes it.
 
-The box runs **k3s, tailscaled and sshd, and nothing else**. Xray, Hysteria2
+The host runs k3s, tailscaled, NetBird and sshd. Xray, Hysteria2
 and unbound are DaemonSets rather than systemd units; Traefik, the web services
 and the MCP gateway are ordinary Deployments. `hostNetwork` is what lets the
 VPN transports own the host's real ports while still being cluster workloads.

@@ -1,7 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
-import { check, prepare, enrol, waitForPeer } from "./netbird-hosts.ts";
+import {
+  check,
+  prepare,
+  enrol,
+  waitForPeer,
+  grantOperator,
+} from "./netbird-hosts.ts";
 
 function fixture() {
   const peers = ["laptop", "phone"].map((id) => ({
@@ -168,6 +174,7 @@ it("parses both the seed installer and its nested enrolment helper", () => {
   for (const input of [script, helper]) execFileSync("sh", ["-n"], { input });
   for (const flag of [
     "--disable-dns",
+    "--enable-pq-mlkem",
     "--disable-client-routes",
     "--disable-server-routes",
     "--allow-server-ssh=false",
@@ -216,4 +223,81 @@ it("waits for kratt by its peer name even with a provider hostname", async () =>
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("grants one-way server access only to the reviewed Mac", async () => {
+  const state = fixture();
+  const mac = { ...state.peers[0], os: "Darwin 27" };
+  state.peers[0] = mac;
+  const ops = { id: "ops", name: "Jaritanet operators", peers: [mac] };
+  state.groups.push(ops);
+  const api = vi.fn();
+  await expect(grantOperator(api, state, "phone")).rejects.toThrow();
+  expect(api).not.toHaveBeenCalled();
+  await grantOperator(api, state, "laptop");
+  expect(api).toHaveBeenCalledTimes(3);
+  for (const [, body] of api.mock.calls) {
+    expect(body.rules[0]).toMatchObject({
+      sources: ["ops"],
+      destinations: ["1"],
+      bidirectional: false,
+    });
+    state.policies.push({
+      ...body,
+      id: body.name,
+      rules: [
+        { ...body.rules[0], sources: [ops], destinations: [state.groups[1]] },
+      ],
+    });
+  }
+  expect(check(state)).toBe("1");
+  state.policies[2].rules[0].bidirectional = true;
+  expect(() => check(state)).toThrow();
+  state.policies[2].rules[0].bidirectional = false;
+  ops.peers.push({ ...state.peers[1], os: "iOS" });
+  expect(() => check(state)).toThrow();
+});
+
+it("limits the optional TV policy to lady on TCP 445", () => {
+  const state = fixture();
+  const lady = {
+    ...state.peers[0],
+    id: "lady",
+    name: "lady",
+    user_id: "",
+    local_flags: {
+      disable_dns: true,
+      disable_client_routes: true,
+      disable_server_routes: true,
+      disable_firewall: false,
+      server_ssh_allowed: false,
+    },
+  };
+  const apple = { ...state.peers[0], id: "tv", name: "tv" };
+  const tv = { id: "t", name: "Jaritanet TV", peers: [apple] };
+  const files = { id: "f", name: "Jaritanet files", peers: [lady] };
+  const r = {
+    ...state.policies[0].rules[0],
+    bidirectional: false,
+    protocol: "tcp",
+    ports: ["445"],
+    sources: [tv],
+    destinations: [files],
+  };
+  const access = {
+    ...state,
+    peers: [...state.peers, apple, lady],
+    groups: [...state.groups, tv, files],
+    policies: [
+      ...state.policies,
+      { name: "Jaritanet SMB", id: "smb", enabled: true, rules: [r] },
+    ],
+  };
+  state.groups[1].peers.push(lady);
+  expect(check(access)).toBe("1");
+  r.ports.push("22");
+  expect(() => check(access)).toThrow();
+  r.ports = ["445"];
+  lady.name = "kratt";
+  expect(() => check(access)).toThrow();
 });

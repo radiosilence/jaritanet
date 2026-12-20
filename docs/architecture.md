@@ -239,7 +239,7 @@ IPs again. Plan a maintenance window and obtain approval before renumbering.
 3. Run `mise run netbird:hosts prepare <laptop-id> <phone-id>`. This creates
    missing groups and policies. Inspect membership and rules before disabling
    Default in the dashboard. Retain all protocols between the two personal
-   devices and only ICMP between servers. No device-to-server access.
+   devices and only ICMP between servers. See [NetBird access](netbird-access.md) for the separate Mac policies.
    Run `mise run netbird:hosts check`. Resolve drift explicitly. Leave route
    distribution, DNS changes and setup keys off.
 4. Pulumi stages sympathy and kratt via `netbirdHosts` in `stack.ts`.
@@ -258,7 +258,7 @@ IPs again. Plan a maintenance window and obtain approval before renumbering.
 6. On each host check `netbird status -d`, `ip -4 rule` and
    `ip -4 route show table all`. Ping each other server's new IP with
    `ping -I wt0` in both directions. Check TCP 22 is denied and verify
-   isolation from personal peers. Record direct and relayed paths. Test
+   isolation from the phone and SSH from the operator Mac. Record direct and relayed paths. Test
    forced relay on disposable peers before changing any production routes.
 
 To roll back one host, use its existing SSH path, run `netbird down` and
