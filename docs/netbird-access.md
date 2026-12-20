@@ -147,3 +147,20 @@ Two details matter for the next trial with NetBird 0.85.2.
 The trial removed both API routes and restored client profiles and host
 routing. Kubernetes continued using Tailscale. Namespace ICMP does not
 exercise Cilium pod identities, policy denies or a cold boot.
+
+### Early ingress guard trial
+
+In a second namespace trial, a separate inet prerouting chain at priority
+-310 survived client startup on both hosts. On wt0 it accepted ICMP for
+the exact remote and local test /32 pair, dropped other traffic to the
+test address, dropped other test sources, then dropped nonlocal destinations.
+The sender namespace allowed TCP probes to reach the receiving guard.
+Do not copy this last nonlocal drop onto a production router without
+accounting for every legitimate forwarded network.
+
+TCP probes from the namespace and ICMP from the host's NetBird address
+failed as intended. Both receivers counted drops for the test destination.
+The initial burst from sympathy lost six of ten allowed probes. The repeat
+delivered all 20 full-size packets each way. Require successful bidirectional
+traffic before switching paths, even when route lookups already show wt0.
+After rollback the account had zero routes and all 14 gateway checks passed.
