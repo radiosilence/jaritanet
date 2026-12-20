@@ -136,6 +136,8 @@ export function createNetbird(
           },
           spec: {
             nodeSelector: { "kubernetes.io/hostname": gateway },
+            // Use the gateway kubelet resolvers before remote pods are reachable.
+            dnsPolicy: "Default",
             automountServiceAccountToken: false,
             containers: [
               {

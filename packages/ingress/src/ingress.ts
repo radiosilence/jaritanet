@@ -140,6 +140,8 @@ export function createIngress(
         // token changes; without it, a rotation left Traefik on the revoked
         // token and every new certificate failed with 403s.
         deployment: {
+          // ACME must work even when CoreDNS is on an offline agent.
+          dnsPolicy: "Default",
           podAnnotations: {
             "jaritanet.radiosilence.dev/cloudflare-token": sha256hex(
               pulumi.output(cloudflareApiToken),
