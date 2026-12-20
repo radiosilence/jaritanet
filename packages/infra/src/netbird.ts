@@ -2,6 +2,9 @@ import { POD_CIDR } from "@jaritanet/hetzner";
 import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import * as command from "@pulumi/command";
+import { fileURLToPath } from "node:url";
 import * as z from "zod";
 import { VERSIONS } from "./versions.ts";
 
@@ -209,7 +212,7 @@ export function createNetbird(
     { provider, dependsOn: [deployment] },
   );
   const match = `Host(\`${host}\`)`;
-  new k8s.apiextensions.CustomResource(
+  const ingress = new k8s.apiextensions.CustomResource(
     "netbird-ingress",
     {
       apiVersion: "traefik.io/v1alpha1",
@@ -239,6 +242,27 @@ export function createNetbird(
       },
     },
     { provider, dependsOn: [traefik, service] },
+  );
+  // Account settings live in management's database. Reconcile only after
+  // ingress is available, so the gateway can always bootstrap independently.
+  const script = fileURLToPath(
+    new URL("./netbird-account.ts", import.meta.url),
+  );
+  new command.local.Command(
+    "netbird-account-dns",
+    {
+      create: "node " + JSON.stringify(script),
+      update: "node " + JSON.stringify(script),
+      environment: {
+        NETBIRD_URL: url,
+        NETBIRD_PASSWORD: pulumi.secret(credentials.NETBIRD_OWNER_PASSWORD),
+        NETBIRD_DNS_DOMAIN: "nb.blit.cc",
+      },
+      triggers: [
+        createHash("sha256").update(readFileSync(script)).digest("hex"),
+      ],
+    },
+    { dependsOn: [ingress], additionalSecretOutputs: ["stdout", "stderr"] },
   );
   return pulumi.secret({
     username,

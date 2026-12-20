@@ -313,6 +313,18 @@ export default async function () {
   if (!bird || !birdZone)
     throw new Error("NetBird needs a hostname in a managed DNS zone");
   createServiceRecord(gw.vpsIp, birdZone, bird);
+
+  // Cloudflare also resolves these private mesh addresses for clients with
+  // NetBird DNS disabled. Keep them unproxied and update on peer replacement.
+  const meshZone = zoneFor(zones, "nb.blit.cc");
+  if (!meshZone) throw new Error("Missing Cloudflare zone for NetBird DNS");
+  for (const [name, ip] of Object.entries({
+    sympathy: "10.91.5.143",
+    kratt: "10.91.10.115",
+    lady: "10.91.195.101",
+  })) {
+    createServiceRecord(pulumi.output(ip), meshZone, `${name}.nb.blit.cc`);
+  }
   const netbirdOwnerLogin = createNetbird(
     provider,
     nsName,

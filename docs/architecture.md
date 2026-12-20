@@ -1569,3 +1569,21 @@ Live tradeoffs worth knowing, not necessarily bugs:
   NAT. So `mixed`/`gvisor`, never `system`, if nesting is in play. Operational
   gotcha: reconnecting/updating sing-box tears down anything nested on top of it,
   so the order is always **sing-box first, then (re)dial the inner VPN**.
+
+### NetBird DNS
+
+Pulumi reconciles the account's `dns_domain` to `nb.blit.cc` after the
+management ingress starts. It authenticates with the managed owner password
+from 1Password. Other account settings are preserved. The command runs when
+its script or inputs change. To reconcile dashboard drift, replace the
+`netbird-account-dns` Pulumi command resource on the next update.
+
+Cloudflare publishes unproxied A records for sympathy, kratt and lady using
+their assigned private NetBird addresses. These records are publicly
+discoverable. Update the addresses in `main.ts` if a peer is re-enrolled
+with a different IP. NetBird distributes its own DNS records to clients
+with DNS management enabled. Server clients can use the Cloudflare records
+while their NetBird DNS management remains disabled.
+
+Verify resolution and SSH with the existing trusted host keys after deployment.
+Keep public SSH and API recovery independent of these names.
