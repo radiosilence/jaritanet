@@ -287,7 +287,8 @@ hosts freely.
 Run `mise run pulumi:bootstrap-logins` as a vault and repository administrator
 to provision the separate writer for generated logins. Its token is kept in
 the operator's personal vault and the main-only `generated-logins` environment.
-After a successful deploy, CI saves only the initial NetBird login. See
+Run `mise run netbird:credentials seed` once to persist the keys in 1Password.
+After deployment CI syncs the managed NetBird login. See
 [NetBird recovery](docs/architecture.md#netbird-recovery) before destroying the gateway.
 
 | Secret | Workflow | Purpose |

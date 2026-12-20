@@ -163,15 +163,21 @@ dashboard, embedded OIDC provider and WebSocket relay use HTTP behind TLS.
 STUN reaches the pod directly on UDP 3479 because Hysteria uses 3478.
 Neither remote node is required. Tailscale still carries the node and pod routes.
 
-On an empty database an init container creates `jc@blit.cc` over loopback.
-The Service has no ready endpoint until setup is complete. Traefik excludes
-`/api/setup` and its descendants while allowing `/api/setup-keys`.
-After deployment, the newest NetBird initial owner Login in `JARITANET-LOGINS`
-contains the URL, username and generated password. Change it after signing in
-and save the new password in a private vault. Subsequent deploys leave the
-Login alone. A restored mesh uses the password from the snapshot.
-Restarts leave the existing password alone. Review the default access policy
-and address range before enrolling peers. Do not advertise cluster routes yet.
+Run `mise run netbird:credentials seed` once with 1Password unlocked.
+It adds the server keys, owner password and bcrypt hash to the `pulumi` item
+in `JARITANET`. The keys survive destruction of the stack. Restore missing
+fields from item history before redeploying an existing mesh.
+
+Pulumi mounts the server configuration as a read-only Kubernetes Secret.
+NetBird's embedded identity provider creates `jc@blit.cc` from the hash.
+Traefik excludes `/api/setup` and its descendants while allowing
+`/api/setup-keys`. CI syncs the managed Login in `JARITANET-LOGINS` after
+deployment. NetBird reapplies the configured hash on restart. Rotate with
+`mise run netbird:credentials rotate-owner` and redeploy. A password set
+in the dashboard lasts only until the server restarts.
+
+Review the default access policy and address range before enrolling peers.
+Do not advertise cluster routes yet.
 
 After deployment, check `kubectl -n jaritanet rollout status deployment/netbird`
 and `curl -fsS https://bird.blit.cc/api/instance` (expect `setup_required` false).
@@ -180,9 +186,9 @@ Test login, gRPC, STUN and forced relay with isolated peers before migration.
 
 ### NetBird recovery
 
-The gateway keeps SQLite, identity data and their keys together in
-`/var/lib/jaritanet/netbird`. Startup preserves the keys when configuration
-changes and refuses to generate replacements beside an existing database.
+The gateway stores NetBird data in `/var/lib/jaritanet/netbird`. A snapshot
+includes the database key fingerprint. Restore checks it against the deployed
+Secret before stopping NetBird. Keep the matching 1Password fields.
 
 Use a personal 1Password session and the public SSH address. Both commands
 briefly stop NetBird. Run them outside a Pulumi deployment while Tailscale
@@ -197,7 +203,7 @@ mise run netbird:state restore <gateway-ip> <document-id> --vault Private
 Backup reads the document back to verify it. Restore on a rebuilt gateway
 after the Deployment exists and before adding peers. It stages the snapshot,
 checks the database files and keeps the previous directory alongside it.
-Check the rollout, sign in with the restored credentials and verify the peer
+Check the rollout, sign in with the managed credentials and verify the peer
 and policy lists. If the restored mesh fails, stop the Deployment and move the
 saved directory back before restarting. Without a backup a fresh stack starts
 an empty mesh. Test recovery before moving cluster routes.

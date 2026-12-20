@@ -702,7 +702,7 @@ jobs:
           # cluster that was only briefly unreachable.
           PULUMI_K8S_DELETE_UNREACHABLE: ${{ inputs.deleteUnreachable && 'true' || '' }}
 
-      - name: Save initial NetBird login
+      - name: Save managed NetBird login
         if: steps.current.outputs.deploy == 'true'
         working-directory: packages/infra
         env:

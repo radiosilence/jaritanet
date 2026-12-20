@@ -1,18 +1,57 @@
 import { POD_CIDR } from "@jaritanet/hetzner";
 import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
-import * as random from "@pulumi/random";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import * as z from "zod";
 import { VERSIONS } from "./versions.ts";
 
 // Hysteria owns UDP 3478, including on the gateway.
 export const STUN_PORT = 3479;
 const backend = 8081;
 
-const init = readFileSync(new URL("./netbird.py", import.meta.url), "utf8");
-const python = "docker.io/library/python:3.14-alpine";
+const key = z
+  .base64()
+  .refine((value) => Buffer.from(value, "base64").length === 32);
+export const NetbirdCredentials = z.object({
+  NETBIRD_RELAY_SECRET: key,
+  NETBIRD_COOKIE_KEY: z.string().regex(/^[a-f0-9]{32}$/),
+  NETBIRD_STORE_KEY: key,
+  NETBIRD_OWNER_HASH: z.string().regex(/^\$2[aby]\$12\$[./A-Za-z0-9]{53}$/),
+  NETBIRD_OWNER_PASSWORD: z.string().length(40),
+});
 const state = { name: "state", mountPath: "/var/lib/netbird" };
 export const ownerGuard = "!Path(`/api/setup`) && !PathPrefix(`/api/setup/`)";
+
+const username = "jc@blit.cc";
+export function serverConfig(
+  url: string,
+  credentials: z.infer<typeof NetbirdCredentials>,
+) {
+  const issuer = `${url}/oauth2`;
+  return {
+    server: {
+      authSecret: credentials.NETBIRD_RELAY_SECRET,
+      listenAddress: `:${backend}`,
+      exposedAddress: `${url}:443`,
+      stunPorts: [STUN_PORT],
+      metricsPort: 9090,
+      healthcheckAddress: ":9000",
+      logLevel: "info",
+      logFile: "console",
+      dataDir: "/var/lib/netbird",
+      auth: {
+        issuer,
+        owner: { email: username, password: credentials.NETBIRD_OWNER_HASH },
+        sessionCookieEncryptionKey: credentials.NETBIRD_COOKIE_KEY,
+        signKeyRefreshEnabled: true,
+        dashboardRedirectURIs: [`${url}/nb-auth`, `${url}/nb-silent-auth`],
+        cliRedirectURIs: ["http://localhost:53000/"],
+      },
+      reverseProxy: { trustedHTTPProxies: [POD_CIDR] },
+      store: { engine: "sqlite", encryptionKey: credentials.NETBIRD_STORE_KEY },
+    },
+  };
+}
 
 export function createNetbird(
   provider: k8s.Provider,
@@ -20,48 +59,23 @@ export function createNetbird(
   gateway: string,
   host: string,
   traefik: pulumi.Resource,
+  credentials: z.infer<typeof NetbirdCredentials>,
 ) {
   const name = "netbird";
   const labels = { app: name };
   const metadata = { name, namespace };
   const url = `https://${host}`;
-  const issuer = `${url}/oauth2`;
-  const username = "jc@blit.cc";
-  const owner = new random.RandomPassword("netbird-owner", {
-    length: 40,
-    special: false,
-    minLower: 1,
-    minUpper: 1,
-    minNumeric: 1,
-  });
-  const config = JSON.stringify({
-    listenAddress: `:${backend}`,
-    exposedAddress: `${url}:443`,
-    stunPorts: [STUN_PORT],
-    metricsPort: 9090,
-    healthcheckAddress: ":9000",
-    logLevel: "info",
-    logFile: "console",
-    dataDir: "/var/lib/netbird",
-    auth: {
-      issuer,
-      signKeyRefreshEnabled: true,
-      dashboardRedirectURIs: [`${url}/nb-auth`, `${url}/nb-silent-auth`],
-      cliRedirectURIs: ["http://localhost:53000/"],
-    },
-    reverseProxy: { trustedHTTPProxies: [POD_CIDR] },
-    store: { engine: "sqlite" },
-  });
   const secret = new k8s.core.v1.Secret(
     name,
     {
       metadata,
       stringData: {
-        "owner.json": pulumi.secret(
-          owner.result.apply((password) =>
-            JSON.stringify({ email: username, password }),
-          ),
+        "config.yaml": pulumi.secret(
+          JSON.stringify(serverConfig(url, credentials)),
         ),
+        "store-id": createHash("sha256")
+          .update(credentials.NETBIRD_STORE_KEY)
+          .digest("hex"),
       },
     },
     { provider },
@@ -124,18 +138,11 @@ export function createNetbird(
           spec: {
             nodeSelector: { "kubernetes.io/hostname": gateway },
             automountServiceAccountToken: false,
-            initContainers: [
-              {
-                name: "configure",
-                image: python,
-                command: ["python3", "-c", init, "configure", config],
-                volumeMounts: [state],
-              },
+            containers: [
               {
                 name: "server",
                 image: VERSIONS.netbird,
-                args: ["--config", "/var/lib/netbird/config.yaml"],
-                restartPolicy: "Always",
+                args: ["--config", "/etc/netbird/config.yaml"],
                 ports: [
                   {
                     containerPort: STUN_PORT,
@@ -150,24 +157,11 @@ export function createNetbird(
                 },
                 readinessProbe: probe,
                 resources: { requests: { cpu: "100m", memory: "256Mi" } },
-                volumeMounts: [state],
-              },
-              {
-                name: "owner",
-                image: python,
-                command: [
-                  "python3",
-                  "-c",
-                  init,
-                  "owner",
-                  `http://127.0.0.1:${backend}/api`,
-                ],
                 volumeMounts: [
-                  { name: "setup", mountPath: "/setup", readOnly: true },
+                  state,
+                  { name: "config", mountPath: "/etc/netbird", readOnly: true },
                 ],
               },
-            ],
-            containers: [
               {
                 name: "dashboard",
                 image: VERSIONS.netbirdDashboard,
@@ -188,10 +182,10 @@ export function createNetbird(
                 },
               },
               {
-                name: "setup",
+                name: "config",
                 secret: {
                   secretName: secret.metadata.name,
-                  items: [{ key: "owner.json", path: "owner.json" }],
+                  items: [{ key: "config.yaml", path: "config.yaml" }],
                 },
               },
             ],
@@ -247,5 +241,9 @@ export function createNetbird(
     },
     { provider, dependsOn: [traefik, service] },
   );
-  return pulumi.secret({ username, password: owner.result, url });
+  return pulumi.secret({
+    username,
+    password: credentials.NETBIRD_OWNER_PASSWORD,
+    url,
+  });
 }
