@@ -17,7 +17,7 @@ else
 fi
 ip link set jnet0 up
 ip address replace ${address}/32 dev jnet0
-ip -4 -o address show dev jnet0 | awk '$4 ~ /^10[.]99[.]0[.][0-9]+[/]32$/ {print $4}' |
+ip -4 -o address show dev jnet0 | awk '$4 ~ /^10[.]99[.]0[.][0-9]+\\/32$/ {print $4}' |
 while read -r host; do
   if [ "$host" != "${address}/32" ]; then ip address del "$host" dev jnet0; fi
 done`;

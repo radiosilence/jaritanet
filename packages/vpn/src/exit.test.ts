@@ -1,6 +1,6 @@
 import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createExit } from "./exit.ts";
 
 it("registers an exit with no Node lookup or patch while its host is absent", async () => {
@@ -32,16 +32,18 @@ it("registers an exit with no Node lookup or patch while its host is absent", as
       "reserved",
     );
   });
+  await vi.waitFor(() => {
+    expect(
+      resources.find((r) => r.type === "kubernetes:apps/v1:DaemonSet")?.inputs,
+    ).toMatchObject({
+      spec: {
+        template: {
+          spec: { nodeSelector: { "kubernetes.io/hostname": "lady" } },
+        },
+      },
+    });
+  });
   expect(resources.map((r) => r.type)).not.toContain(
     "kubernetes:core/v1:NodePatch",
   );
-  expect(
-    resources.find((r) => r.type === "kubernetes:apps/v1:DaemonSet")?.inputs,
-  ).toMatchObject({
-    spec: {
-      template: {
-        spec: { nodeSelector: { "kubernetes.io/hostname": "lady" } },
-      },
-    },
-  });
 });

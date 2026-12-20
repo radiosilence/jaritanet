@@ -7,8 +7,8 @@ import { POD_CIDR } from "./cilium.ts";
 export function gatewayRule(ip?: string) {
   return `hosts=$(ip rule list | awk '
     $1 == "5207:" && $2 == "from" && $3 == "all" && $4 == "to" &&
-    $5 ~ /^10[.]99[.]0[.][0-9]+([/]32)?$/ && $6 == "lookup" && $7 == "52" && NF == 7 {
-      sub(/[/]32$/, "", $5); print $5
+    $5 ~ /^10[.]99[.]0[.][0-9]+(\\/32)?$/ && $6 == "lookup" && $7 == "52" && NF == 7 {
+      sub(/\\/32$/, "", $5); print $5
     }')
   target="${ip ?? ""}"
   if [ -n "$target" ] && ! printf '%s\\n' "$hosts" | grep -Fxq "$target"; then
