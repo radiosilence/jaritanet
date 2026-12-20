@@ -89,3 +89,20 @@ tested the following over NetBird.
 4. After deployment, add lady's NetBird address manually as an SMB server
    in Infuse. Test playback off the LAN. Verify the TV cannot reach SSH.
    To revoke, disable the policy and remove the TV peer. Run the checks above.
+
+## Checking the server transport
+
+Run `sudo netbird status -d` on each server. For each server pair, check
+both ICE endpoints even when the connection says P2P. Expect public addresses
+between sites. A Tailscale, pod or jnet address can put WireGuard inside
+Tailscale and cause fragmentation at its 1280-byte MTU. The enrolment helper
+excludes interface prefixes `tailscale,cilium,lxc,jnet` and uses UDP 41820
+because Hysteria redirects 50000–59999, including NetBird’s default 51820.
+
+Enrolment leaves existing profiles alone. To update one, use SSH independent
+of NetBird and save a root-only copy of `/var/lib/netbird/default.json`.
+Run `sudo netbird down`, then the helper’s `netbird up` command with the
+existing hostname and **omit** `--setup-key-file` and its argument. Check
+the endpoints again. To roll back, stop the NetBird service, restore the
+saved profile with mode 0600 and restart the service. Remove the temporary
+copy after verification.

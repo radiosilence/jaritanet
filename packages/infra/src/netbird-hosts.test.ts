@@ -173,6 +173,8 @@ it("parses both the seed installer and its nested enrolment helper", () => {
   const helper = script.split("<<'ENROL'\n")[1].split("\nENROL\n")[0];
   for (const input of [script, helper]) execFileSync("sh", ["-n"], { input });
   for (const flag of [
+    "--wireguard-port 41820",
+    "--extra-iface-blacklist tailscale,cilium,lxc,jnet",
     "--disable-dns",
     "--enable-pq-mlkem",
     "--disable-client-routes",
