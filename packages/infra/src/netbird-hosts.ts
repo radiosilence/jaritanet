@@ -1,0 +1,317 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { z } from "zod";
+
+const group = z.object({ id: z.string().min(1), name: z.string() });
+const peer = group.extend({
+  ip: z.ipv4(),
+  hostname: z.string(),
+  user_id: z.string(),
+  connected: z.boolean(),
+  network_addresses: z.array(z.object({ net_ip: z.string() })).nullish(),
+  local_flags: z
+    .object({
+      disable_dns: z.boolean().optional(),
+      disable_client_routes: z.boolean().optional(),
+      disable_server_routes: z.boolean().optional(),
+      disable_firewall: z.boolean().optional(),
+      server_ssh_allowed: z.boolean().optional(),
+    })
+    .nullish(),
+});
+const policy = group.extend({
+  enabled: z.boolean(),
+  rules: z.array(
+    z.object({
+      enabled: z.boolean(),
+      action: z.string(),
+      bidirectional: z.boolean(),
+      protocol: z.string(),
+      sources: z.array(group).nullish(),
+      destinations: z.array(group).nullish(),
+    }),
+  ),
+});
+const personal = "Jaritanet devices";
+const servers = "Jaritanet servers";
+const hosts = new Set(["sympathy", "kratt", "lady"]);
+const range = "10.91.0.0/16";
+
+type State = Awaited<ReturnType<typeof readState>>;
+type Request = (
+  path: string,
+  body?: unknown,
+  method?: string,
+) => Promise<unknown>;
+
+async function readState(api: Request) {
+  const [account] = z
+    .array(z.object({ settings: z.object({ network_range: z.string() }) }))
+    .length(1)
+    .parse(await api("accounts"));
+  return {
+    range: account.settings.network_range,
+    peers: z.array(peer).parse(await api("peers")),
+    groups: z
+      .array(
+        group.extend({
+          peers: z.array(z.object({ id: z.string() })).nullable(),
+        }),
+      )
+      .parse(await api("groups")),
+    policies: z.array(policy).parse(await api("policies")),
+    activeKeys: z
+      .array(z.object({ valid: z.boolean() }))
+      .parse(await api("setup-keys"))
+      .filter((k) => k.valid).length,
+    routes: z.array(z.unknown()).parse(await api("routes")).length,
+    networks: z.array(z.unknown()).parse(await api("networks")).length,
+  };
+}
+
+function requireSafeRange(state: State) {
+  if (
+    state.range !== range ||
+    state.activeKeys ||
+    state.routes ||
+    state.networks ||
+    state.peers.some((p) => !p.ip.startsWith("10.91."))
+  )
+    throw Error(
+      "Expected only peers on " +
+        range +
+        " and no active setup keys, routes or Networks",
+    );
+}
+
+function members(state: State, name: string) {
+  const found = state.groups.filter((g) => g.name === name);
+  if (found.length > 1) throw Error("Ambiguous group " + name);
+  return found[0];
+}
+
+function rule(name: string, id: string) {
+  return {
+    name,
+    enabled: true,
+    action: "accept",
+    bidirectional: true,
+    protocol: name === personal ? "all" : "icmp",
+    sources: [id],
+    destinations: [id],
+  };
+}
+
+// Never infer which devices to trust from All. Keep Default until the operator
+// has checked the replacement policies and disabled it in the dashboard.
+export async function prepare(api: Request, state: State, ids: string[]) {
+  requireSafeRange(state);
+  if (
+    ids.length !== 2 ||
+    new Set(ids).size !== 2 ||
+    state.peers.length !== 2 ||
+    !state.peers.every((p) => p.user_id && ids.includes(p.id))
+  )
+    throw Error("Specify both personal peer IDs before adding any servers");
+  async function ensure(name: string) {
+    const peers = name === personal ? ids : [];
+    const existing = members(state, name);
+    if (
+      existing &&
+      (existing.peers ?? [])
+        .map((p) => p.id)
+        .toSorted()
+        .join() !== peers.toSorted().join()
+    )
+      throw Error("Review membership of " + name);
+    const { id } =
+      existing ?? group.parse(await api("groups", { name, peers }));
+    if (!state.policies.some((p) => p.name === name))
+      await api("policies", { name, enabled: true, rules: [rule(name, id)] });
+  }
+  await ensure(personal);
+  await ensure(servers);
+}
+
+export function check(state: State) {
+  requireSafeRange(state);
+  const enabled = state.policies.filter((p) => p.enabled);
+  if (enabled.length !== 2)
+    throw Error("Disable Default and review all enabled policies");
+  for (const name of [personal, servers]) {
+    const g = members(state, name);
+    const rules = enabled.find((p) => p.name === name)?.rules;
+    if (!g || rules?.length !== 1)
+      throw Error("Missing group or policy for " + name);
+    const [r] = rules;
+    if (
+      !r.enabled ||
+      r.action !== "accept" ||
+      !r.bidirectional ||
+      r.protocol !== rule(name, g.id).protocol ||
+      ![r.sources, r.destinations].every(
+        (side) => side?.length === 1 && side[0].id === g.id,
+      )
+    )
+      throw Error("Unexpected access for " + name);
+    const expected = state.peers.filter(
+      (p) => Boolean(p.user_id) === (name === personal),
+    );
+    if (
+      (name === personal && expected.length !== 2) ||
+      expected.length !== (g.peers ?? []).length ||
+      expected.some((p) => !g.peers?.some((m) => m.id === p.id))
+    )
+      throw Error("Review membership of " + name);
+  }
+  const enrolled = state.peers.filter((p) => !p.user_id);
+  if (
+    new Set(enrolled.map((p) => p.hostname)).size !== enrolled.length ||
+    enrolled.some(
+      (p) =>
+        !hosts.has(p.hostname) ||
+        !p.local_flags?.disable_dns ||
+        !p.local_flags.disable_client_routes ||
+        !p.local_flags.disable_server_routes ||
+        p.local_flags.disable_firewall !== false ||
+        p.local_flags.server_ssh_allowed !== false,
+    )
+  )
+    throw Error("Unexpected server or unsafe local settings");
+  return members(state, servers)!.id;
+}
+
+export async function enrol(
+  api: Request,
+  state: State,
+  host: string,
+  target: string,
+  ssh = spawnSync,
+) {
+  const id = check(state);
+  if (
+    !hosts.has(host) ||
+    state.peers.some((p) => p.hostname === host) ||
+    !target ||
+    target.startsWith("-")
+  )
+    throw Error("Expected a new cluster host and SSH destination");
+  const key = z.object({ id: z.string().min(1), key: z.string().min(1) }).parse(
+    await api("setup-keys", {
+      name: "jaritanet-" + host,
+      type: "one-off",
+      usage_limit: 1,
+      auto_groups: [id],
+      expires_in: 600,
+      ephemeral: false,
+    }),
+  );
+  try {
+    const result = ssh(
+      "ssh",
+      [
+        "-o",
+        "StrictHostKeyChecking=yes",
+        "-o",
+        "BatchMode=yes",
+        "-T",
+        target,
+        'if [ "$(id -u)" = 0 ]; then exec /usr/local/sbin/jaritanet-netbird ' +
+          host +
+          "; else exec sudo -n /usr/local/sbin/jaritanet-netbird " +
+          host +
+          "; fi",
+      ],
+      { input: key.key + "\n", timeout: 120000 },
+    );
+    if (result.status !== 0)
+      throw Error(
+        "Enrolment failed. Inspect the host and peer list before retrying",
+      );
+  } finally {
+    await api(
+      "setup-keys/" + encodeURIComponent(key.id),
+      { revoked: true, auto_groups: [id] },
+      "PUT",
+    );
+  }
+}
+
+async function main() {
+  const [action, ...args] = process.argv.slice(2);
+  if (!["audit", "prepare", "check", "enrol"].includes(action))
+    throw Error(
+      "Use audit, prepare <id> <id>, check or enrol <host> <ssh-target>",
+    );
+  const token = execFileSync(
+    "op",
+    ["read", "op://Private/Jaritanet NetBird API/credential"],
+    { encoding: "utf8" },
+  ).trim();
+  const api: Request = async (path, body, method) => {
+    const response = await fetch("https://bird.blit.cc/api/" + path, {
+      redirect: "error",
+      signal: AbortSignal.timeout(15000),
+      method: method ?? (body ? "POST" : "GET"),
+      headers: {
+        Authorization: "Token " + token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok)
+      throw Error("NetBird " + path + " returned " + response.status);
+    return response.json();
+  };
+  const state = await readState(api);
+  if (action === "audit") {
+    process.stdout.write(
+      JSON.stringify(
+        {
+          ...state,
+          peers: state.peers.map(({ user_id, ...p }) => ({
+            ...p,
+            personal: Boolean(user_id),
+          })),
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    return;
+  }
+  if (action === "prepare") return prepare(api, state, args);
+  if (action === "enrol") {
+    await enrol(api, state, args[0], args[1]);
+    const after = await readState(api);
+    check(after);
+    if (
+      !after.peers.some(
+        (p) => !p.user_id && p.hostname === args[0] && p.connected,
+      )
+    )
+      throw Error("Peer not connected. Inspect the account before retrying");
+    return;
+  }
+  check(state);
+  process.stdout.write(
+    "Account ready. Enrolled servers\n" +
+      state.peers
+        .filter((p) => !p.user_id)
+        .map((p) => [p.hostname, p.ip, p.connected].join(" "))
+        .join("\n") +
+      "\n",
+  );
+}
+
+if (import.meta.main)
+  main().catch((error: unknown) => {
+    process.stderr.write(
+      (error instanceof Error &&
+      !(error instanceof z.ZodError) &&
+      !("cmd" in error)
+        ? error.message
+        : "Check the personal API credential and NetBird response schema") +
+        "\n",
+    );
+    process.exitCode = 1;
+  });

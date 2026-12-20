@@ -54,6 +54,7 @@ import {
   fastmail,
   gateway as gatewayConf,
   hostnames,
+  netbirdHosts,
   MANAGED_BY,
   NAMESPACE,
   pagesSites,
@@ -66,6 +67,7 @@ import {
 } from "./stack.ts";
 import { createEdge, EDGE_TAILNET_TAG } from "./edge.ts";
 import { createEntryNode } from "./entry-node.ts";
+import { stageNetbird } from "./netbird-host.ts";
 import { createNetbird, NetbirdCredentials } from "./netbird.ts";
 import { createGateway } from "./gateway.ts";
 import type { Route } from "@jaritanet/k8s";
@@ -375,6 +377,8 @@ exit 1`,
       )
     : traefikRelease;
   const tailscale = gw.enrolAfterIngress(ingress);
+  if (netbirdHosts.has(gatewayConf.name))
+    stageNetbird(gatewayConf.name, gw.connection, gw.server, ingress);
 
   // Tailnet policy as code — only once an OAuth client exists, so this is a
   // no-op until the secrets are set (and even then the provider refuses to
@@ -438,7 +442,7 @@ exit 1`,
       token: readK3sAgentToken(gw.connection, gw.server, gw.k3s.install),
     };
     for (const node of entryNodes) {
-      const { agent } = createEntryNode(node, {
+      const { agent, server, connection } = createEntryNode(node, {
         adminSshKey: ADMIN_SSH_KEY,
         authKey: pulumi.secret(tailnet.authKey),
         gatewaySshKey: gw.sshKey,
@@ -450,6 +454,8 @@ exit 1`,
         tailnetApi,
         tailnetTag: gatewayConf.tailnet.tag,
       });
+      if (netbirdHosts.has(node.name))
+        stageNetbird(node.name, connection, server, agent);
       const zone = zones.find((z) => z.name === node.zone);
       if (zone) {
         createServiceRecord(

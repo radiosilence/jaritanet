@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+#MISE description="Check marked pod and node routes still use Tailscale during NetBird enrolment"
+set -euo pipefail
+
+cluster() {
+  kubectl --context "${KUBE_CONTEXT:-jaritanet}" --request-timeout=15s "$@"
+}
+nodes=$(cluster get nodes -o json | jq -er '.items[] | [.metadata.name,.spec.podCIDR,(.status.addresses[]|select(.type=="InternalIP").address)]|@tsv')
+while read -r node _ _; do
+  pod=$(cluster -n kube-system get pod -l k8s-app=cilium \
+    --field-selector "spec.nodeName=$node,status.phase=Running" -o jsonpath='{.items[0].metadata.name}')
+  echo "$node"
+  while read -r other cidr ip; do
+    [[ "$node" != "$other" ]] || continue
+    cluster -n kube-system exec "$pod" -c cilium-agent -- sh -ec '
+      for dst in "$1" "$2"; do
+        for mark in 0 0x80000 0x1bd00; do
+          route=$(ip -4 route get "$dst" mark "$mark")
+          echo "$route" | grep -q "dev tailscale0 " || { echo "$route"; exit 1; }
+        done
+      done
+    ' sh "${cidr%.*}.1" "$ip"
+    echo "  $other pod and node via tailscale0"
+  done <<< "$nodes"
+done <<< "$nodes"
