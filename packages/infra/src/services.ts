@@ -584,8 +584,6 @@ export function createServices(ctx: EstateContext) {
     ns,
     {
       guestAccount: "jc",
-      // Operator Mac and Apple TV. Update when either peer is replaced.
-      allowedPeers: ["10.91.231.34", "10.91.174.240"],
       // What faces the house on lady. Avahi answers mDNS here and nowhere
       // else, so the Apple TV finds the shares without needing the tailnet to
       // reach a box on the same switch.
