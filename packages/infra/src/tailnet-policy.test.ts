@@ -48,6 +48,19 @@ describe("buildTailnetPolicy", () => {
     });
   });
 
+  it("approves only the gateway host route alongside the pod network", () => {
+    const policy = buildTailnetPolicy({ ...args, gatewayIp: "10.99.0.1" });
+    expect(policy.autoApprovers?.routes).toEqual({
+      "10.99.0.1/32": ["tag:server"],
+      "10.42.0.0/16": ["tag:server"],
+    });
+    expect(policy.tests).toContainEqual({
+      src: "tag:server",
+      proto: "tcp",
+      accept: ["10.99.0.1:10250"],
+    });
+  });
+
   it("approves nothing without a pod network", () => {
     const { podNetwork: _, ...noPods } = args;
 

@@ -9,7 +9,7 @@ import { VERSIONS } from "./versions.ts";
  * Traefik as the ingress controller, terminating TLS and routing by hostname,
  * with built-in ACME (Let's Encrypt via DNS-01 against Cloudflare).
  *
- * It binds hostPort 443 on the node, so traffic reaches it directly — the
+ * It binds hostPort 8443 on the node, so traffic reaches it directly — the
  * cluster runs on the gateway, and a tunnel from a box to itself buys nothing.
  */
 export function createIngress(
@@ -17,12 +17,13 @@ export function createIngress(
   namespace: pulumi.Input<string>,
   traefik: z.infer<typeof TraefikConfSchema>,
   cloudflareApiToken: string,
+  gateway: string,
 ) {
   // Cloudflare API token for Traefik's DNS-01 ACME solver
   const cfSecret = new k8s.core.v1.Secret(
     "cloudflare-api-token",
     {
-      metadata: { name: "cloudflare-api-token" },
+      metadata: { name: "cloudflare-api-token", namespace },
       stringData: {
         "api-token": cloudflareApiToken,
       },
@@ -43,6 +44,7 @@ export function createIngress(
         repo: "https://traefik.github.io/charts",
       },
       values: {
+        nodeSelector: { "kubernetes.io/hostname": gateway },
         ports: {
           web: {
             expose: { default: true },

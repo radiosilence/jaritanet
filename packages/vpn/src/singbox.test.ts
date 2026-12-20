@@ -452,6 +452,17 @@ describe("buildProfile flags", () => {
     expect(flag("ee")).toBe("🇪🇪");
   });
 
+  it("probes all configured entries even without a matching exit", () => {
+    const profile = buildProfile(
+      admin,
+      [node, { ...node, name: "kratt", server: "192.0.2.2" }],
+      "ts.net",
+    );
+    expect(outs(profile).find((o) => o.tag === "auto-all")?.outbounds).toEqual(
+      expect.arrayContaining(["hy2-primary-443", "hy2-kratt-443"]),
+    );
+  });
+
   it("flags each location group and exit, and no leaf", () => {
     const de = { ...node, name: "sympathy", country: "DE" };
     const ee = { ...node, name: "kratt", country: "EE" };

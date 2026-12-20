@@ -15,8 +15,9 @@ The box runs **k3s, tailscaled and sshd, and nothing else**. Xray, Hysteria2
 and unbound are DaemonSets rather than systemd units; Traefik, the web services
 and the MCP gateway are ordinary Deployments. `hostNetwork` is what lets the
 VPN transports own the host's real ports while still being cluster workloads.
-tailscaled stays a systemd unit because k3s takes the node's tailnet address as
-its `node-ip`, so it has to be running before the cluster is.
+The host runs tailscaled. The gateway stages a permanent Kubernetes address
+on `jnet0` while the existing node IP remains in use. See
+[Gateway bootstrap](docs/architecture.md#gateway-bootstrap) for verification and rollback.
 
 ```mermaid
 graph TB
@@ -134,7 +135,6 @@ export const exits = z.array(ExitConfSchema).parse([
     name: "lady",
     country: "GB",
     node: "lady",
-    nodeLabel: VPN_EXIT_LABEL,
     server: "100.74.66.121",
   },
 ]);
@@ -142,12 +142,10 @@ export const exits = z.array(ExitConfSchema).parse([
 
 - **`name`** is cosmetic — the picker tag (`exit-<name>`) and resource names.
 - **`country`** puts its flag beside the tag in the picker.
-- **`node`** is the machine to put the exit on, and **`nodeLabel`** is the mark
-  it gets, valued with the exit's name. Marking it is the whole deployment: the DaemonSet controller watches
-  Nodes, so the exit appears there in about a second and goes when the label
-  goes. Applied over the Kubernetes API rather than SSH — a cloud-init-seeded box
-  has no connection here but is a cluster member, which is the same reach k3s
-  upgrades use.
+- **`node`** selects the kubelet's `kubernetes.io/hostname` label. The exit
+  starts when its host joins. The profile keeps every configured entry so
+  automatic selection can probe them even during a rebuild. A manually chosen
+  exit stays pinned to its host.
 - **`server`** is that node's tailnet address — an address, not a name, because
   it resolves at the entry end of a detour where MagicDNS does not exist. It is
   *pinned, not stable*: a re-registration moves it, and the exit then dials

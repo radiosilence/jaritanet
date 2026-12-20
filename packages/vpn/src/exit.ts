@@ -9,7 +9,6 @@ export type ResolvedExit = {
   country?: string;
   name: string;
   node: string;
-  nodeLabel: string;
   port: number;
   method: string;
   server: string;
@@ -57,39 +56,8 @@ export function createExit(
   exit: ResolvedExit,
   // A machine reserved for the VPN by this taint can still host its exit.
   reservedTaint: string,
-  // Whatever makes `exit.node` a node, when this deploy is what joins it.
-  dependsOn: pulumi.Resource[] = [],
 ) {
   const name = `exit-${exit.name}`;
-
-  // The label is the switch. The DaemonSet controller watches Nodes, so this
-  // patch is what schedules the exit — a labelled node grows the pod in about a
-  // second, and removing the label tears it down just as fast. Declaring it here
-  // rather than leaving it to a human is the difference between "the exit is on
-  // lady" being a fact about the config and a fact about someone's memory: an
-  // unlabelled node schedules zero pods and reports itself perfectly healthy.
-  //
-  // Over the Kubernetes API, not SSH — a node seeded from cloud-init has no
-  // connection in this program, but it is a cluster member, which is the same
-  // reach k3s upgrades use to get to it.
-  //
-  // patchForce is what makes this reconcile rather than merely assert. A
-  // server-side apply carrying the same value co-owns the field happily, so the
-  // steady state needs nothing; it is the *diverged* state that conflicts, and
-  // `kubectl label` holds the field as a different manager. Without the force,
-  // the one case this exists for — someone changed the label by hand — fails the
-  // deploy with a field-manager conflict instead of putting it back.
-  const label = new k8s.core.v1.NodePatch(
-    `${name}-node`,
-    {
-      metadata: {
-        annotations: { "pulumi.com/patchForce": "true" },
-        labels: { [exit.nodeLabel]: exit.name },
-        name: exit.node,
-      },
-    },
-    { provider, dependsOn },
-  );
 
   const password = new random.RandomPassword(`${name}-ss`, {
     length: 32,
@@ -151,7 +119,7 @@ export function createExit(
             // trap k3s.ts already documents for coredns.
             dnsPolicy: "Default",
             automountServiceAccountToken: false,
-            nodeSelector: { [exit.nodeLabel]: exit.name },
+            nodeSelector: { "kubernetes.io/hostname": exit.node },
             tolerations: [
               { key: reservedTaint, operator: "Exists", effect: "NoSchedule" },
             ],
@@ -188,11 +156,7 @@ export function createExit(
         },
       },
     },
-    // On the label as well as the config: Pulumi awaits DaemonSet readiness, and
-    // a DaemonSet whose selector matches no node is "ready" with zero pods. Get
-    // that order wrong and the first deploy reports success having scheduled
-    // nothing, with the label landing a moment later.
-    { dependsOn: [label, secret], provider },
+    { dependsOn: [secret], provider },
   );
 
   return {

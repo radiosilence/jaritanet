@@ -2,6 +2,23 @@ import * as k8s from "@pulumi/kubernetes";
 import type * as pulumi from "@pulumi/pulumi";
 import { POD_CIDR } from "./cilium.ts";
 
+// Priority alone does not identify a rule. Preserve other tables and
+// destinations, including any unrelated rule at the same priority.
+export function gatewayRule(ip?: string) {
+  return `hosts=$(ip rule list | awk '
+    $1 == "5207:" && $2 == "from" && $3 == "all" && $4 == "to" &&
+    $5 ~ /^10[.]99[.]0[.][0-9]+(\\/32)?$/ && $6 == "lookup" && $7 == "52" && NF == 7 {
+      sub(/\\/32$/, "", $5); print $5
+    }')
+  target="${ip ?? ""}"
+  if [ -n "$target" ] && ! printf '%s\\n' "$hosts" | grep -Fxq "$target"; then
+    ip rule add pref 5207 to "$target/32" lookup 52 || exit 1
+  fi
+  for host in $hosts; do
+    if [ "$host" != "$target" ]; then ip rule del pref 5207 to "$host/32" lookup 52; fi
+  done`;
+}
+
 /**
  * Routes tailnet-bound traffic to the tailnet regardless of packet mark.
  *
@@ -34,6 +51,7 @@ import { POD_CIDR } from "./cilium.ts";
  */
 export function createTailnetRule(
   provider: k8s.Provider,
+  gatewayIp: string | undefined,
   dependsOn: pulumi.Resource[] = [],
 ) {
   const app = "tailnet-rule";
@@ -61,6 +79,7 @@ export function createTailnetRule(
                   "-c",
                   `while true
 do
+  ${gatewayRule(gatewayIp)}
   ip rule list | grep -q '^5208:' || ip rule add pref 5208 to ${POD_CIDR} lookup 52
   ip rule list | grep -q '^5209:' || ip rule add pref 5209 to 100.64.0.0/10 lookup 52
   sleep 60

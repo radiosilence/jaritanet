@@ -862,15 +862,18 @@ export function createExistingBox(
   host: string,
   privateKey: pulumi.Output<string>,
   installed?: string,
+  dependsOn: pulumi.Resource[] = [],
 ) {
   const connection: SshConnection = {
     host: pulumi.output(host),
     privateKey,
     user: "root",
   };
-  const server = new command.remote.Command(`${name}-box`, {
-    connection,
-    create: `${remotePreamble}
+  const server = new command.remote.Command(
+    `${name}-box`,
+    {
+      connection,
+      create: `${remotePreamble}
 . /etc/os-release
 case "$ID" in
   ubuntu|debian) ;;
@@ -887,8 +890,10 @@ if [ -n "\${missing:-}" ]; then
   apt-get update -qq
   apt-get install -y -qq $missing
 fi`,
-    triggers: [host, ...(installed ? [installed] : [])],
-  });
+      triggers: [host, ...(installed ? [installed] : [])],
+    },
+    { dependsOn },
+  );
   return { connection, server };
 }
 

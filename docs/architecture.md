@@ -118,6 +118,39 @@ flowchart LR
     XR -->|"unmatched → dest"| TR --> SVC
 ```
 
+## Gateway bootstrap
+
+The gateway needs local ingress before a remote entry can enrol through it.
+Traefik selects the gateway by hostname. The gateway entry label starts Xray,
+and each remote entry receives its label after its own site is ready. On a
+fresh gateway, Pulumi checks the HTTPS handoff on loopback. Waiting for the
+shared Xray rollout would block recovery of an offline labelled entry. Pulumi
+can still report a failed SSH connection to an offline entry. Rerun the
+deployment when the entry returns.
+
+`gateway.k3s.gatewayAddress` controls the migration. In `prepare`, systemd
+assigns `10.99.0.1/32` to a dummy interface before k3s starts. The gateway
+advertises that host route alongside its pod range. All nodes consult table 52
+for that address before Tailscale checks packet marks. The existing server
+and agents continue to use their tailnet addresses.
+
+Before selecting `active`, confirm that the address is unused on each LAN.
+On each agent, check that `ip route get 10.99.0.1` selects `tailscale0` and
+that TCP 6443 and 10250 answer on that address. Verify the same paths from a
+remote pod. The gateway should show the address on `ip -4 addr show jnet0`
+after a reboot. If the policy is managed outside Pulumi, approve only the
+gateway's /32 alongside the existing pod routes.
+
+In `active`, the server reads its node IP from configuration and starts
+without waiting for mesh enrolment. Cilium uses the public API endpoint.
+The gateway starts Tailscale enrolment and policy updates after local HTTPS
+responds. A failed enrolment still fails the update, leaving ingress running.
+Check the node InternalIP, HTTPS through Xray, kubelet logs, pod DNS, source
+IPs and NetworkPolicy across nodes. Test a cold boot with agents offline
+before relying on local ingress for enrolment. To roll back, restore
+`prepare` with tailscaled connected and redeploy. The node IP change restarts
+k3s in either direction. Keep public SSH available throughout.
+
 ## Where the gateway's daemons run
 
 With `gateway.k3s` the cluster runs on the gateway itself, so Xray, Hysteria2
@@ -125,9 +158,7 @@ and unbound are DaemonSets in it rather than systemd units installed over SSH.
 The daemons and their configuration are unchanged; what changes is who starts
 them and where their secrets come from.
 
-tailscaled stays a systemd unit on the gateway. k3s takes the node's tailnet
-address as its `node-ip`, so tailscaled has to be up before the cluster it would
-otherwise run in.
+tailscaled runs on the host so the mesh can carry traffic for the cluster.
 
 All three are `hostNetwork`, and that is a requirement rather than a
 convenience. Xray must own the host's real `:443` and see real client source
@@ -148,8 +179,8 @@ They select on the `jaritanet.radiosilence.dev/vpn-entry` node label rather than
 hostname, so serving an entry is a property of a node. `lady` joining the
 cluster does not make it a VPN entry, and making an edge one later is a label
 rather than another module. The gateway is labelled after k3s comes up, by a
-`NodePatch` over the cluster's API, forced for the same reason as an exit's
-(see below).
+`NodePatch` over the cluster's API, with force enabled so a later deploy can
+restore the entry label if it changes.
 
 The key is `VPN_ENTRY_LABEL`, read once, then passed to both that patch and
 every DaemonSet's `nodeSelector` — as a required argument,
@@ -891,7 +922,6 @@ export const exits = z.array(ExitConfSchema).parse([
     name: "lady",
     country: "GB",
     node: "lady",
-    nodeLabel: VPN_EXIT_LABEL,
     server: "100.74.66.121",
   },
 ]);
@@ -933,26 +963,11 @@ never join, so they cannot host one; and a NATed home node can never be an
 entry, which is fundamental rather than a gap. On a node reserved by the
 `vpn-only` taint the exit tolerates it.
 
-**The label is the deployment.** `nodeLabel` decides which machine egresses, and
-its value is the exit's name, so one key serves every exit while each DaemonSet
-selects only its own machine. The DaemonSet controller watches Nodes — so marking one schedules the exit onto
-it and unmarking it tears the pod down, with no `pulumi up` in between. Measured
-on this cluster: `desiredNumberScheduled` went 0 → 1 **1.09s** after the label
-landed, and 1 → 0 **0.36s** after it was removed.
-
-That makes the label the single piece of state an exit depends on, and the only
-one whose absence nothing reports — an unlabelled node is zero pods on a cluster
-that looks perfectly healthy. So `node` names the machine and this program
-applies the label itself, as a `NodePatch` over the Kubernetes API rather than
-SSH: a box seeded from cloud-init has no connection here, but it is a cluster
-member, which is the same reach that carries k3s upgrades to it. `patchForce` is
-what makes that reconcile rather than merely assert — an apply carrying the same
-value co-owns the field without complaint, and it is the diverged state, where
-someone has changed the label by hand, that conflicts with `kubectl label`'s
-field manager and needs forcing back.
-
-Hand-labelling still works, and is how you move an exit for an afternoon. It is
-no longer what holds one in place.
+Each exit DaemonSet selects the kubelet's `kubernetes.io/hostname` label.
+An absent host leaves the DaemonSet with no matching node. Kubernetes starts
+the exit when the host joins, without an API patch or another deployment.
+The client probes configured entries independently. A manually selected
+exit stays pinned because changing it would change the public source address.
 
 `server` is **pinned, not stable**. A tailnet address survives reboots but not a
 re-registration — sympathy's moved from `100.69.78.57` to `100.78.67.16` in #238

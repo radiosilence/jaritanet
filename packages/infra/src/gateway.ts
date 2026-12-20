@@ -168,20 +168,15 @@ export function createGateway(
     createAdminSshAccess("gateway", connection, server, adminSshKey);
   }
 
-  // Tailnet relay: only when configured and an auth key is present, so
-  // enabling `tailnet` in config before the secret is set is a safe no-op.
-  // Not a pod like the transports: this is not something the cluster serves
-  // but the substrate it stands on. Cilium addresses nodes
-  // by their tailnet IP because the home node has no other reachable address,
-  // so tailscaled has to exist before k3s installs — which rules out running it
-  // as a pod in the cluster it is a precondition for.
-  const tailscale =
+  // The host carries the mesh even when the cluster has no running pods.
+  // Only gateways using the mesh address as their node IP wait for enrolment.
+  const enrol = (dependsOn: pulumi.Resource[]) =>
     gateway.tailnet && tailnetAuthKey
       ? createTailscaleSystemd(
           connection,
           gateway.tailnet,
           pulumi.secret(tailnetAuthKey),
-          { dependsOn: [server], replaceWith: [server] },
+          { dependsOn: [server, ...dependsOn], replaceWith: [server] },
           tailnetApi,
         )
       : undefined;
@@ -191,13 +186,15 @@ export function createGateway(
   // in both cases rather than falling back to insecure-skip-tls-verify.
   const apiHost = apiTailnetName ?? server.ipv4Address;
 
+  const local = gateway.k3s.gatewayAddress?.mode === "active";
+  const early = local ? undefined : enrol([]);
   const k3s = createK3s(
     connection,
     server,
     gateway.k3s,
     apiHost,
     clusterName,
-    tailscale ? [tailscale] : [],
+    early ? [early] : [],
   );
 
   return {
@@ -206,7 +203,8 @@ export function createGateway(
     k3s,
     server,
     sshKey,
-    tailscale,
+    enrolAfterIngress: (ingress: pulumi.Resource) =>
+      local ? enrol([ingress]) : early,
     vpsIp: server.ipv4Address,
   };
 }

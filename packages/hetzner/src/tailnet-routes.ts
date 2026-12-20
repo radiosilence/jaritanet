@@ -1,6 +1,13 @@
 import * as k8s from "@pulumi/kubernetes";
 import type * as pulumi from "@pulumi/pulumi";
 
+type GatewayRoute = { name: string; ip: string };
+
+export function advertiseRoutes(gateway?: GatewayRoute) {
+  return `${gateway ? `if [ "$NODE_NAME" = "$GATEWAY_NAME" ]; then cidr="$cidr,${gateway.ip}/32"; fi` : ""}
+    tailscale set --advertise-routes="$cidr" --accept-routes=true --snat-subnet-routes=false`;
+}
+
 /**
  * Has every node advertise its own podCIDR to the tailnet and accept the
  * others', which is what carries pod traffic between nodes now that Cilium
@@ -26,6 +33,7 @@ import type * as pulumi from "@pulumi/pulumi";
 export function createTailnetRoutes(
   provider: k8s.Provider,
   image: string,
+  gateway: GatewayRoute | undefined,
   dependsOn: pulumi.Resource[] = [],
 ) {
   const app = "tailnet-routes";
@@ -48,6 +56,13 @@ export function createTailnetRoutes(
               {
                 name: app,
                 image,
+                env: [
+                  { name: "GATEWAY_NAME", value: gateway?.name },
+                  {
+                    name: "NODE_NAME",
+                    valueFrom: { fieldRef: { fieldPath: "spec.nodeName" } },
+                  },
+                ],
                 command: [
                   "sh",
                   "-c",
@@ -57,7 +72,7 @@ export function createTailnetRoutes(
     function n(s, o) { split(s, o, "."); return ((o[1] * 256 + o[2]) * 256 + o[3]) * 256 + o[4] }
     $1 ~ /\\// { split($1, c, "/"); b = 2 ^ (32 - c[2]); if (int(n(c[1]) / b) == int(n(h) / b)) print $1 }')
   if [ -n "$cidr" ]; then
-    tailscale set --advertise-routes="$cidr" --accept-routes=true --snat-subnet-routes=false
+    ${advertiseRoutes(gateway)}
   fi
   sleep 30
 done`,
