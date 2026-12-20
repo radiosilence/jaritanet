@@ -106,3 +106,14 @@ existing hostname and **omit** `--setup-key-file` and its argument. Check
 the endpoints again. To roll back, stop the NetBird service, restore the
 saved profile with mode 0600 and restart the service. Remove the temporary
 copy after verification.
+
+## Checking a single-node migration
+
+Run `mise run netbird:probe` before switching routes and again after rollback.
+During a lady-only trial, run `mise run netbird:probe lady`. Every link to
+or from lady must use wt0 while kratt and sympathy must still reach each
+other over tailscale0. The check asks the kernel for both node and pod
+destinations using default, node and Cilium host source addresses with
+three packet marks. It changes no routes. A pass only verifies route
+selection. Check actual pod source addresses, policy denies, DNS, MTU
+and kubelet access separately before stopping tailscaled.
