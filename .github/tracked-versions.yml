@@ -38,6 +38,18 @@
 # whatever form it actually needs — a bare version for a tag field, a full
 # reference for an image.
 
+- app: NetBird
+  repo: netbirdio/netbird
+  file: packages/infra/src/versions.ts
+  key: netbird
+  value: "docker.io/netbirdio/netbird-server:{version}"
+
+- app: NetBird Dashboard
+  repo: netbirdio/dashboard
+  file: packages/infra/src/versions.ts
+  key: netbirdDashboard
+  value: "docker.io/netbirdio/dashboard:v{version}"
+
 # Chart releases are tagged "traefik-34.5.0".
 - app: Traefik
   repo: traefik/traefik-helm-chart

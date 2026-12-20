@@ -4,6 +4,9 @@
 
 Infrastructure-as-code monorepo for a single Hetzner VPS that runs its own Kubernetes cluster: public services behind Traefik with automatic TLS, and a censorship-resistant VPN, both as workloads in that cluster.
 
+[NetBird](docs/architecture.md#netbird) runs on sympathy at `bird.blit.cc`.
+Tailscale still carries cluster traffic while NetBird is evaluated.
+
 ## Architecture
 
 One `pulumi up` creates the VPS, installs k3s on it, reads the kubeconfig back,

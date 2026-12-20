@@ -110,6 +110,7 @@ export const hostnames: Record<string, string> = {
   "koan-ui": "ui.koan.rocks",
   "mcp-gateway": "mcp.blit.cc",
   metrics: "dash.blit.cc",
+  netbird: "bird.blit.cc",
   "radiosilence-site": "radiosilence.dev",
   "sbr-site": "sbr.blit.cc",
   // Deliberately not on blit.cc: FortiGuard rates it "Other Adult Materials",

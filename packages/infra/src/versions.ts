@@ -10,6 +10,8 @@
  * probe that 1.20.2 fixed (cilium/cilium#48016).
  */
 export const VERSIONS = {
+  netbird: "docker.io/netbirdio/netbird-server:0.85.2",
+  netbirdDashboard: "docker.io/netbirdio/dashboard:v2.103.1",
   k3s: "v1.36.8+k3s1",
   cilium: "1.20.6",
 } as const;

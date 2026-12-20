@@ -151,6 +151,33 @@ before relying on local ingress for enrolment. To roll back, restore
 `prepare` with tailscaled connected and redeploy. The node IP change restarts
 k3s in either direction. Keep public SSH available throughout.
 
+## NetBird
+
+The combined server and dashboard share one pod on sympathy. Xray forwards
+`bird.blit.cc` to Traefik. Management and signal use h2c upstream, while the
+dashboard, embedded OIDC provider and WebSocket relay use HTTP behind TLS.
+STUN reaches the pod directly on UDP 3479 because Hysteria uses 3478.
+Neither remote node is required. Tailscale still carries the node and pod routes.
+
+On an empty database an init container creates `jc@blit.cc` over loopback.
+The Service has no ready endpoint until setup is complete. Retrieve the initial
+password with `mise run pulumi -- stack output netbirdOwnerPassword --show-secrets`
+in a private terminal, sign in at https://bird.blit.cc and change it.
+Restarts leave the existing password alone. Review the default access policy
+and address range before enrolling peers. Do not advertise cluster routes yet.
+
+After deployment, check `kubectl -n jaritanet rollout status deployment/netbird`
+and `curl -fsS https://bird.blit.cc/api/instance` (expect `setup_required` false).
+Check the issuer at `https://bird.blit.cc/oauth2/.well-known/openid-configuration`.
+Test login, gRPC, STUN and forced relay with isolated peers before migration.
+
+SQLite and identity data live in `/var/lib/jaritanet/netbird` on sympathy.
+A pod replacement preserves them. Destroying the VPS loses them. Before
+relying on this mesh, back up the stopped data directory together with the
+matching NetBird configuration Secret, and test restoration before opening
+ingress. A fresh stack creates new keys and an empty mesh. Keep Tailscale
+and SSH available for recovery.
+
 ## Where the gateway's daemons run
 
 With `gateway.k3s` the cluster runs on the gateway itself, so Xray, Hysteria2

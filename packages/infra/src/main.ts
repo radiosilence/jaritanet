@@ -66,6 +66,7 @@ import {
 } from "./stack.ts";
 import { createEdge, EDGE_TAILNET_TAG } from "./edge.ts";
 import { createEntryNode } from "./entry-node.ts";
+import { createNetbird } from "./netbird.ts";
 import { createGateway } from "./gateway.ts";
 import type { Route } from "@jaritanet/k8s";
 import {
@@ -304,6 +305,19 @@ export default async function () {
   );
 
   createRedirectMiddleware(provider, nsName, traefikRelease);
+
+  const bird = hostnames.netbird;
+  const birdZone = bird && zoneFor(zones, bird);
+  if (!bird || !birdZone)
+    throw new Error("NetBird needs a hostname in a managed DNS zone");
+  createServiceRecord(gw.vpsIp, birdZone, bird);
+  const netbirdOwnerPassword = createNetbird(
+    provider,
+    nsName,
+    gatewayConf.name,
+    bird,
+    traefikRelease,
+  );
 
   // --- The gateway's own transports, in the cluster on the box they front ---
   //
@@ -701,6 +715,7 @@ exit 1`,
   return {
     namespace: NAMESPACE,
     services,
+    netbirdOwnerPassword,
     vpsIp: gw.vpsIp,
     // So the cluster can be reached with kubectl without SSHing in first:
     //   pulumi stack output kubeconfig --show-secrets > ~/.kube/jaritanet
