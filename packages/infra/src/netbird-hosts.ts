@@ -6,6 +6,7 @@ const group = z.object({ id: z.string().min(1), name: z.string() });
 const peer = group.extend({
   ip: z.ipv4(),
   hostname: z.string(),
+  os: z.string().optional(),
   user_id: z.string(),
   connected: z.boolean(),
   network_addresses: z.array(z.object({ net_ip: z.string() })).nullish(),
@@ -27,6 +28,8 @@ const policy = group.extend({
       action: z.string(),
       bidirectional: z.boolean(),
       protocol: z.string(),
+      ports: z.array(z.string()).nullish(),
+      port_ranges: z.array(z.unknown()).nullish(),
       sources: z.array(group).nullish(),
       destinations: z.array(group).nullish(),
     }),
@@ -35,6 +38,17 @@ const policy = group.extend({
 const personal = "Jaritanet devices";
 const servers = "Jaritanet servers";
 const hosts = new Set(["sympathy", "kratt", "lady"]);
+const operators = "Jaritanet operators";
+const tv = "Jaritanet TV";
+const files = "Jaritanet files";
+const smb = "Jaritanet SMB";
+// NetBird can normalise "all" to bidirectional. Keep one policy per
+// protocol so editing a rule in the dashboard never enables reverse access.
+const administration = new Map([
+  ["Jaritanet administration", "tcp"],
+  ["Jaritanet administration udp", "udp"],
+  ["Jaritanet administration icmp", "icmp"],
+]);
 const range = "10.91.0.0/16";
 
 type State = Awaited<ReturnType<typeof readState>>;
@@ -44,7 +58,7 @@ type Request = (
   method?: string,
 ) => Promise<unknown>;
 
-async function readState(api: Request) {
+export async function readState(api: Request) {
   const [account] = z
     .array(z.object({ settings: z.object({ network_range: z.string() }) }))
     .length(1)
@@ -133,11 +147,63 @@ export async function prepare(api: Request, state: State, ids: string[]) {
   await ensure(servers);
 }
 
+function singleMember(state: State, name: string) {
+  const peers = members(state, name)?.peers ?? [];
+  const p = state.peers.find((candidate) => candidate.id === peers[0]?.id);
+  if (peers.length !== 1 || !p) throw Error("Expected one peer in " + name);
+  return p;
+}
+
+function checkExtra(state: State, p: State["policies"][number]) {
+  const media = p.name === smb;
+  const protocol = media ? "tcp" : administration.get(p.name);
+  const from = media ? tv : operators;
+  const to = media ? files : servers;
+  const [r] = p.rules;
+  if (
+    !protocol ||
+    p.rules.length !== 1 ||
+    !r.enabled ||
+    r.action !== "accept" ||
+    r.bidirectional ||
+    r.protocol !== protocol ||
+    r.sources?.length !== 1 ||
+    r.destinations?.length !== 1 ||
+    r.sources[0].id !== members(state, from)?.id ||
+    r.destinations[0].id !== members(state, to)?.id
+  )
+    throw Error("Unexpected access for " + p.name);
+  const source = singleMember(state, from);
+  if (media) {
+    const target = singleMember(state, files);
+    if (
+      !source.user_id ||
+      target.name !== "lady" ||
+      target.user_id ||
+      r.ports?.length !== 1 ||
+      r.ports[0] !== "445" ||
+      r.port_ranges?.length
+    )
+      throw Error("Expected TV to lady on TCP 445 only");
+  } else if (
+    !source.user_id ||
+    !source.os?.startsWith("Darwin ") ||
+    !members(state, personal)?.peers?.some((m) => m.id === source.id)
+  ) {
+    throw Error("Expected a single personal Mac as operator");
+  }
+}
+
 export function check(state: State) {
   requireSafeRange(state);
   const enabled = state.policies.filter((p) => p.enabled);
-  if (enabled.length !== 2)
-    throw Error("Disable Default and review all enabled policies");
+  if (new Set(enabled.map((p) => p.name)).size !== enabled.length)
+    throw Error("Duplicate enabled policy");
+  for (const p of enabled)
+    if (p.name !== personal && p.name !== servers) checkExtra(state, p);
+  const media = enabled.some((p) => p.name === smb)
+    ? singleMember(state, tv)
+    : undefined;
   for (const name of [personal, servers]) {
     const g = members(state, name);
     const rules = enabled.find((p) => p.name === name)?.rules;
@@ -155,7 +221,7 @@ export function check(state: State) {
     )
       throw Error("Unexpected access for " + name);
     const expected = state.peers.filter(
-      (p) => Boolean(p.user_id) === (name === personal),
+      (p) => p.id !== media?.id && Boolean(p.user_id) === (name === personal),
     );
     if (
       (name === personal && expected.length !== 2) ||
@@ -180,6 +246,50 @@ export function check(state: State) {
   )
     throw Error("Unexpected server or unsafe local settings");
   return members(state, servers)!.id;
+}
+
+/** Grant only a reviewed personal Mac. Leave disabled or narrowed rules alone. */
+export async function grantOperator(
+  api: Request,
+  state: State,
+  peerId: string,
+) {
+  const destination = check(state);
+  const mac = state.peers.find((p) => p.id === peerId);
+  if (
+    !mac?.user_id ||
+    !mac.os?.startsWith("Darwin ") ||
+    !members(state, personal)?.peers?.some((p) => p.id === peerId)
+  )
+    throw Error("Select the personal Mac by peer ID");
+  const existing = members(state, operators);
+  if (existing && singleMember(state, operators).id !== peerId)
+    throw Error("Review operator group");
+  const source =
+    existing ??
+    group.parse(await api("groups", { name: operators, peers: [peerId] }));
+  if (!existing && singleMember(await readState(api), operators).id !== peerId)
+    throw Error("Unexpected operator group");
+  await Promise.all(
+    [...administration].map(async ([name, protocol]) => {
+      if (!state.policies.some((p) => p.name === name))
+        await api("policies", {
+          name,
+          enabled: true,
+          rules: [
+            {
+              name,
+              protocol,
+              enabled: true,
+              bidirectional: false,
+              action: "accept",
+              sources: [source.id],
+              destinations: [destination],
+            },
+          ],
+        });
+    }),
+  );
 }
 
 export async function enrol(
@@ -255,9 +365,9 @@ export async function waitForPeer(
 
 async function main() {
   const [action, ...args] = process.argv.slice(2);
-  if (!["audit", "prepare", "check", "enrol"].includes(action))
+  if (!["audit", "prepare", "check", "enrol", "operator"].includes(action))
     throw Error(
-      "Use audit, prepare <id> <id>, check or enrol <host> <ssh-target>",
+      "Use audit, prepare <id> <id>, check, operator <mac-peer-id> or enrol <host> <ssh-target>",
     );
   const token = execFileSync(
     "op",
@@ -294,6 +404,11 @@ async function main() {
         2,
       ) + "\n",
     );
+    return;
+  }
+  if (action === "operator") {
+    await grantOperator(api, state, args[0]);
+    check(await readState(api));
     return;
   }
   if (action === "prepare") return prepare(api, state, args);

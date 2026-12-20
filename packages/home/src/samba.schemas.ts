@@ -76,6 +76,8 @@ export const SambaConfSchema = z.object({
    * read fails — which is why this is named rather than defaulted to `nobody`.
    */
   guestAccount: z.string(),
+  /** Individual IPv4 clients outside the shared LAN and tailnet ranges. */
+  allowedPeers: z.array(z.ipv4()).default([]),
   /** uid/gid the guest account resolves to on the node. */
   guestUid: z.number().default(1000),
   guestGid: z.number().default(1000),

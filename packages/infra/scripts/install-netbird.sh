@@ -40,7 +40,7 @@ fi
 systemctl enable --now netbird.service </dev/null
 timeout 90 "$nb" up --management-url https://bird.blit.cc --setup-key-file "$key" \
   --hostname "$1" --disable-dns --disable-client-routes --disable-server-routes \
-  --disable-ipv6 --allow-server-ssh=false
+  --disable-ipv6 --allow-server-ssh=false --enable-pq-mlkem
 for attempt in $(seq 1 15); do
   if ip -4 -o addr show dev wt0 | grep -q ' inet 10\.91\.'; then exit 0; fi
   sleep 1
