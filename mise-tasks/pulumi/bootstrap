@@ -12,7 +12,7 @@
 #   nothing else, kept as the S3 credentials R2 derives from it: the token's
 #   id, and the SHA-256 of its value.
 # - A service account that can only read the vault. Its token is the
-#   repository's one Actions secret, `OP_SERVICE_ACCOUNT_TOKEN`, and is kept in
+#   repository's read-only Actions secret, `OP_SERVICE_ACCOUNT_TOKEN`, and is kept in
 #   the `github-actions` item so a later run can set the secret again.
 #
 # Run it signed in as yourself: to 1Password through its app, to Cloudflare

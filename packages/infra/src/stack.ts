@@ -175,7 +175,7 @@ export const gateway = GatewayConfSchema.parse({
   k3s: {
     version: VERSIONS.k3s,
     ciliumVersion: VERSIONS.cilium,
-    gatewayAddress: { ip: "10.99.0.1", mode: "prepare" },
+    gatewayAddress: { ip: "10.99.0.1", mode: "active" },
   },
   // xray shares :443; traffic that doesn't match a client falls back to `dest`
   // (Traefik's local https port), so real visitors still get the site.
@@ -276,7 +276,7 @@ export const entryNodes = z.array(EntryNodeConfSchema).parse([
  * behind NAT with no forwarded port, and the only address an exit listens on
  * that the firewalls let through. Pinned rather than stable: a re-registration
  * moves it and the exit then dials nobody with everything still reporting
- * healthy, so it is re-read from `kubectl get node <name> -o wide` when that
+ * healthy, so it is re-read from `tailscale ip -4` on the host when that
  * happens.
  *
  * `node` matches the hostname label the kubelet publishes at registration.

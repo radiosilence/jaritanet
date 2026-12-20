@@ -128,11 +128,12 @@ that `backend.url` in `Pulumi.yaml` names, and every secret, the bucket's own
 credentials included, is a field of the `pulumi` item in the JARITANET vault.
 `mise run pulumi` (`mise-tasks/pulumi/_default`) is the way in: it reads the item, exports its `env`
 section, hands its `secrets` section to `infra/src/secrets.ts` as JSON, and
-runs the Pulumi CLI. The one secret kept anywhere else is CI's
+runs the Pulumi CLI. CI uses
 `OP_SERVICE_ACCOUNT_TOKEN`, a service account that can read that vault and
-nothing more.
+nothing more. The main-only `generated-logins` environment has a separate
+`OP_LOGINS_TOKEN` for writing bootstrap logins in `JARITANET-LOGINS`.
 
-- **One read per run.** 1Password limits service account requests per day for
+- **One read per Pulumi invocation.** 1Password limits service account requests per day for
   the whole account, so the secrets are fields of one item rather than items
   of their own, and a run costs one request however many there are.
 - **The state's secrets are encrypted with a passphrase** from the item, whose

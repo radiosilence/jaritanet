@@ -1,37 +1,22 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
-import { setupOwner } from "./netbird.ts";
+import { ownerGuard } from "./netbird.ts";
 
-const run = (before: string, after = "false") =>
-  spawnSync(
-    "sh",
-    [
-      "-ec",
-      `
-curl() {
-  case "$*" in
-    *"/api/setup"*) statusValue="$afterSetup"; echo created >&2; return 0 ;;
-    *"/api/instance"*) echo "{\\"setup_required\\": $statusValue}" ;;
-    *) exit 1 ;;
-  esac
-}
-afterSetup="$2"
-statusValue="$1"
-${setupOwner}
-`,
-      "setup",
-      before,
-      after,
-    ],
-    { encoding: "utf8" },
-  );
-
-it("creates the owner only on an empty instance", () => {
-  expect(run("true")).toMatchObject({ status: 0, stderr: "created\n" });
-  expect(run("false")).toMatchObject({ status: 0, stderr: "" });
+it("keeps first-owner setup private while allowing setup keys", () => {
+  const denied = (path: string) =>
+    [...ownerGuard.matchAll(/!(PathPrefix|Path)\(`([^`]+)`\)/g)].some(
+      ([, kind, value]) =>
+        value && (kind === "Path" ? path === value : path.startsWith(value)),
+    );
+  expect(denied("/api/setup")).toBe(true);
+  expect(denied("/api/setup/")).toBe(true);
+  expect(denied("/api/setup-keys")).toBe(false);
+  expect(denied("/api/setup-keys/42")).toBe(false);
 });
 
-it("stays unavailable on ambiguous or incomplete setup", () => {
-  expect(run("null").status).not.toBe(0);
-  expect(run("true", "true").status).not.toBe(0);
+it("checks first boot, restarts and restored keys", () => {
+  execFileSync("python3", ["-B", "netbird_test.py"], {
+    cwd: fileURLToPath(new URL(".", import.meta.url)),
+  });
 });

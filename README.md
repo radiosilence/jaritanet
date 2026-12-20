@@ -18,8 +18,8 @@ The box runs **k3s, tailscaled and sshd, and nothing else**. Xray, Hysteria2
 and unbound are DaemonSets rather than systemd units; Traefik, the web services
 and the MCP gateway are ordinary Deployments. `hostNetwork` is what lets the
 VPN transports own the host's real ports while still being cluster workloads.
-The host runs tailscaled. The gateway stages a permanent Kubernetes address
-on `jnet0` while the existing node IP remains in use. See
+The gateway owns its Kubernetes address on `jnet0` before k3s starts.
+Tailscale then routes that address and the pod ranges to the other nodes. See
 [Gateway bootstrap](docs/architecture.md#gateway-bootstrap) for verification and rollback.
 
 ```mermaid
@@ -30,8 +30,8 @@ graph TB
     subgraph vps["sympathy — Hetzner VPS"]
         subgraph host["host"]
             SSHD["sshd :22<br/>the way back in"]
-            K3S["k3s"]
-            TS["tailscaled<br/>tailnet relay, node-ip"]
+            K3S["k3s<br/>jnet0 · 10.99.0.1"]
+            TS["tailscaled<br/>tailnet relay and routes"]
         end
 
         subgraph k8s["k3s cluster — Cilium CNI"]
@@ -152,7 +152,7 @@ export const exits = z.array(ExitConfSchema).parse([
 - **`server`** is that node's tailnet address — an address, not a name, because
   it resolves at the entry end of a detour where MagicDNS does not exist. It is
   *pinned, not stable*: a re-registration moves it, and the exit then dials
-  nobody, so update it from `kubectl get node <name> -o wide` if that happens.
+  nobody. Check `tailscale ip -4` on the host if that happens.
 - **`port`** (the host port on the exit node) is derived from the name; set it
   only to resolve a rare hash collision.
 
@@ -283,13 +283,17 @@ hosts freely.
 
 ### GitHub Actions secrets
 
-The deploy holds one value: the token of a 1Password service account that can
-read the `JARITANET` vault and nothing else. `mise run pulumi:bootstrap` creates it and
-sets it here.
+`mise run pulumi:bootstrap` configures the read-only deployment account.
+Run `mise run pulumi:bootstrap-logins` as a vault and repository administrator
+to provision the separate writer for generated logins. Its token is kept in
+the operator's personal vault and the main-only `generated-logins` environment.
+After a successful deploy, CI saves only the initial NetBird login. See
+[NetBird recovery](docs/architecture.md#netbird-recovery) before destroying the gateway.
 
 | Secret | Workflow | Purpose |
 |---|---|---|
 | `OP_SERVICE_ACCOUNT_TOKEN` | `ci-cd` (`preview`, `deploy`) | Reads the `pulumi` item: the state's credentials and every secret |
+| `OP_LOGINS_TOKEN` | `ci-cd` (deploy only) | Creates Logins in `JARITANET-LOGINS` |
 | `APP_PRIVATE_KEY` | `update-apps` | GitHub App key for version-bump commits (pairs with the `APP_ID` repo variable, passed as the action's `client-id`) |
 
 A pull request's plan is in the `preview` job's log. Pulumi redacts only what
@@ -471,8 +475,9 @@ gateway. The gateway is a tailnet member so it can relay `100.x` over the
 tunnel, so whatever it may reach, a bug in Xray or Hysteria may also reach —
 grants contain that class of bug regardless of which layer above them is wrong.
 
-Since #238 the tailnet also carries **pod traffic between nodes** — Cilium
-addresses both nodes by tailnet IP because the home node is behind NAT. So the
+The tailnet carries **pod traffic between nodes** and routes the gateway
+address to agents behind NAT. Run `mise run k3s:check-gateway` to check the
+API and kubelet ports from the hosts and their pod networks. The
 policy is not a convenience path beside the cluster, it is the cluster's
 dataplane, and that constraint is invisible from the admin console. It is the
 sharper half of the argument for the policy living next to the code: a grant

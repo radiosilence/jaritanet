@@ -2,30 +2,17 @@ import { POD_CIDR } from "@jaritanet/hetzner";
 import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
 import * as random from "@pulumi/random";
-import { stringify } from "yaml";
+import { readFileSync } from "node:fs";
 import { VERSIONS } from "./versions.ts";
 
 // Hysteria owns UDP 3478, including on the gateway.
 export const STUN_PORT = 3479;
 const backend = 8081;
 
-// The server starts as a native sidecar. The dashboard and Service endpoints
-// stay unavailable until the embedded IdP has an owner, including after a rebuild.
-export const setupOwner = `
-api=http://127.0.0.1:${backend}/api
-status() {
-  result=$(curl -fsS --max-time 10 "$api/instance") || return 1
-  printf '%s' "$result" | tr -d '[:space:]'
-}
-case "$(status)" in
-  '{"setup_required":true}')
-    curl -fsS --max-time 30 --json @/setup/owner.json "$api/setup" -o /dev/null
-    ;;
-  '{"setup_required":false}') exit 0 ;;
-  *) exit 1 ;;
-esac
-test "$(status)" = '{"setup_required":false}'
-`;
+const init = readFileSync(new URL("./netbird.py", import.meta.url), "utf8");
+const python = "docker.io/library/python:3.14-alpine";
+const state = { name: "state", mountPath: "/var/lib/netbird" };
+export const ownerGuard = "!Path(`/api/setup`) && !PathPrefix(`/api/setup/`)";
 
 export function createNetbird(
   provider: k8s.Provider,
@@ -39,6 +26,7 @@ export function createNetbird(
   const metadata = { name, namespace };
   const url = `https://${host}`;
   const issuer = `${url}/oauth2`;
+  const username = "jc@blit.cc";
   const owner = new random.RandomPassword("netbird-owner", {
     length: 40,
     special: false,
@@ -46,49 +34,32 @@ export function createNetbird(
     minUpper: 1,
     minNumeric: 1,
   });
-  const config = pulumi
-    .all({
-      authSecret: new random.RandomBytes("netbird-relay", { length: 32 })
-        .base64,
-      encryptionKey: new random.RandomBytes("netbird-store", { length: 32 })
-        .base64,
-      sessionCookieEncryptionKey: new random.RandomBytes("netbird-cookie", {
-        length: 16,
-      }).hex,
-    })
-    .apply(({ authSecret, encryptionKey, sessionCookieEncryptionKey }) =>
-      stringify({
-        server: {
-          listenAddress: `:${backend}`,
-          exposedAddress: `${url}:443`,
-          stunPorts: [STUN_PORT],
-          metricsPort: 9090,
-          healthcheckAddress: ":9000",
-          logLevel: "info",
-          logFile: "console",
-          authSecret,
-          dataDir: "/var/lib/netbird",
-          auth: {
-            issuer,
-            signKeyRefreshEnabled: true,
-            sessionCookieEncryptionKey,
-            dashboardRedirectURIs: [`${url}/nb-auth`, `${url}/nb-silent-auth`],
-            cliRedirectURIs: ["http://localhost:53000/"],
-          },
-          reverseProxy: { trustedHTTPProxies: [POD_CIDR] },
-          store: { engine: "sqlite", encryptionKey },
-        },
-      }),
-    );
+  const config = JSON.stringify({
+    listenAddress: `:${backend}`,
+    exposedAddress: `${url}:443`,
+    stunPorts: [STUN_PORT],
+    metricsPort: 9090,
+    healthcheckAddress: ":9000",
+    logLevel: "info",
+    logFile: "console",
+    dataDir: "/var/lib/netbird",
+    auth: {
+      issuer,
+      signKeyRefreshEnabled: true,
+      dashboardRedirectURIs: [`${url}/nb-auth`, `${url}/nb-silent-auth`],
+      cliRedirectURIs: ["http://localhost:53000/"],
+    },
+    reverseProxy: { trustedHTTPProxies: [POD_CIDR] },
+    store: { engine: "sqlite" },
+  });
   const secret = new k8s.core.v1.Secret(
     name,
     {
       metadata,
       stringData: {
-        "config.yaml": pulumi.secret(config),
         "owner.json": pulumi.secret(
           owner.result.apply((password) =>
-            JSON.stringify({ email: "jc@blit.cc", password }),
+            JSON.stringify({ email: username, password }),
           ),
         ),
       },
@@ -155,8 +126,15 @@ export function createNetbird(
             automountServiceAccountToken: false,
             initContainers: [
               {
+                name: "configure",
+                image: python,
+                command: ["python3", "-c", init, "configure", config],
+                volumeMounts: [state],
+              },
+              {
                 name: "server",
                 image: VERSIONS.netbird,
+                args: ["--config", "/var/lib/netbird/config.yaml"],
                 restartPolicy: "Always",
                 ports: [
                   {
@@ -172,15 +150,18 @@ export function createNetbird(
                 },
                 readinessProbe: probe,
                 resources: { requests: { cpu: "100m", memory: "256Mi" } },
-                volumeMounts: [
-                  { name: "config", mountPath: "/etc/netbird", readOnly: true },
-                  { name: "state", mountPath: "/var/lib/netbird" },
-                ],
+                volumeMounts: [state],
               },
               {
                 name: "owner",
-                image: "docker.io/curlimages/curl:8.17.0",
-                command: ["/bin/sh", "-ec", setupOwner],
+                image: python,
+                command: [
+                  "python3",
+                  "-c",
+                  init,
+                  "owner",
+                  `http://127.0.0.1:${backend}/api`,
+                ],
                 volumeMounts: [
                   { name: "setup", mountPath: "/setup", readOnly: true },
                 ],
@@ -190,8 +171,8 @@ export function createNetbird(
               {
                 name: "dashboard",
                 image: VERSIONS.netbirdDashboard,
-                env: Object.entries(dashboardEnv).map(([name, value]) => ({
-                  name,
+                env: Object.entries(dashboardEnv).map(([key, value]) => ({
+                  name: key,
                   value,
                 })),
                 readinessProbe: { httpGet: { path: "/", port: 80 } },
@@ -204,13 +185,6 @@ export function createNetbird(
                 hostPath: {
                   path: "/var/lib/jaritanet/netbird",
                   type: "DirectoryOrCreate",
-                },
-              },
-              {
-                name: "config",
-                secret: {
-                  secretName: secret.metadata.name,
-                  items: [{ key: "config.yaml", path: "config.yaml" }],
                 },
               },
               {
@@ -263,7 +237,8 @@ export function createNetbird(
             kind: "Rule",
             match:
               match +
-              " && (PathPrefix(`/api/`) || PathPrefix(`/oauth2`) || PathPrefix(`/relay`) || PathPrefix(`/ws-proxy/`)) && !PathPrefix(`/api/setup`)",
+              " && (PathPrefix(`/api/`) || PathPrefix(`/oauth2`) || PathPrefix(`/relay`) || PathPrefix(`/ws-proxy/`)) && " +
+              ownerGuard,
             services: [{ name, port: backend }],
           },
           { kind: "Rule", match, services: [{ name, port: 80 }] },
@@ -272,5 +247,5 @@ export function createNetbird(
     },
     { provider, dependsOn: [traefik, service] },
   );
-  return pulumi.secret(owner.result);
+  return pulumi.secret({ username, password: owner.result, url });
 }

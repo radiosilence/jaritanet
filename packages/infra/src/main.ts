@@ -311,7 +311,7 @@ export default async function () {
   if (!bird || !birdZone)
     throw new Error("NetBird needs a hostname in a managed DNS zone");
   createServiceRecord(gw.vpsIp, birdZone, bird);
-  const netbirdOwnerPassword = createNetbird(
+  const netbirdInitialLogin = createNetbird(
     provider,
     nsName,
     gatewayConf.name,
@@ -715,7 +715,7 @@ exit 1`,
   return {
     namespace: NAMESPACE,
     services,
-    netbirdOwnerPassword,
+    netbirdInitialLogin,
     vpsIp: gw.vpsIp,
     // So the cluster can be reached with kubectl without SSHing in first:
     //   pulumi stack output kubeconfig --show-secrets > ~/.kube/jaritanet

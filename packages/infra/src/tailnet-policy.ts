@@ -4,7 +4,7 @@ import type * as pulumi from "@pulumi/pulumi";
 /**
  * What the cluster's dataplane needs from the policy.
  *
- * Cilium addresses both nodes by tailnet IP (#238) and routes pod traffic
+ * Cilium reaches the gateway via a host route and sends pod traffic
  * natively over the tailnet, so the policy decides whether either arrives. The
  * kubelet port carries logs and exec, which is what makes a partition look like
  * a healthy cluster you cannot inspect; the pod network carries everything
@@ -58,7 +58,7 @@ const firstHost = (cidr: string) => {
  *
  * `autoApprovers` is what keeps the pod network free of a console step: a node
  * advertising its podCIDR is approved on the spot, and only the cluster's own
- * tag may, and only inside the pod network. Nodes accept routes because of it,
+ * tag may advertise pod routes and the gateway /32. Nodes accept routes because of it,
  * so it is also what bounds what they can be handed.
  *
  * Emitted as JSON, which is valid HuJSON. Comments are lost, so the reasoning

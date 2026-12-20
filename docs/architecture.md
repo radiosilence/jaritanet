@@ -134,16 +134,20 @@ advertises that host route alongside its pod range. All nodes consult table 52
 for that address before Tailscale checks packet marks. The existing server
 and agents continue to use their tailnet addresses.
 
-Before selecting `active`, confirm that the address is unused on each LAN.
-On each agent, check that `ip route get 10.99.0.1` selects `tailscale0` and
-that TCP 6443 and 10250 answer on that address. Verify the same paths from a
-remote pod. The gateway should show the address on `ip -4 addr show jnet0`
+Before switching to `active` and after each change of address, run
+`mise run k3s:check-gateway` with all expected nodes online. It checks the
+route from each host and TCP 6443 and 10250 from both the host and a pod
+on each registered node. It also binds the new address as the source for
+connections to each agent kubelet. Pass the IP as the first argument if it
+changes. The gateway should show the address on `ip -4 addr show jnet0`
 after a reboot. If the policy is managed outside Pulumi, approve only the
 gateway's /32 alongside the existing pod routes.
 
 In `active`, the server reads its node IP from configuration and starts
 without waiting for mesh enrolment. Cilium uses the public API endpoint.
-The gateway starts Tailscale enrolment and policy updates after local HTTPS
+On an existing cluster the deploy checks the address on `jnet0` before
+rewriting k3s configuration, then waits for the new InternalIP and a response
+from the kubelet. The gateway starts Tailscale enrolment and policy updates after local HTTPS
 responds. A failed enrolment still fails the update, leaving ingress running.
 Check the node InternalIP, HTTPS through Xray, kubelet logs, pod DNS, source
 IPs and NetworkPolicy across nodes. Test a cold boot with agents offline
@@ -160,9 +164,12 @@ STUN reaches the pod directly on UDP 3479 because Hysteria uses 3478.
 Neither remote node is required. Tailscale still carries the node and pod routes.
 
 On an empty database an init container creates `jc@blit.cc` over loopback.
-The Service has no ready endpoint until setup is complete. Retrieve the initial
-password with `mise run pulumi -- stack output netbirdOwnerPassword --show-secrets`
-in a private terminal, sign in at https://bird.blit.cc and change it.
+The Service has no ready endpoint until setup is complete. Traefik excludes
+`/api/setup` and its descendants while allowing `/api/setup-keys`.
+After deployment, the newest NetBird initial owner Login in `JARITANET-LOGINS`
+contains the URL, username and generated password. Change it after signing in
+and save the new password in a private vault. Subsequent deploys leave the
+Login alone. A restored mesh uses the password from the snapshot.
 Restarts leave the existing password alone. Review the default access policy
 and address range before enrolling peers. Do not advertise cluster routes yet.
 
@@ -171,12 +178,29 @@ and `curl -fsS https://bird.blit.cc/api/instance` (expect `setup_required` false
 Check the issuer at `https://bird.blit.cc/oauth2/.well-known/openid-configuration`.
 Test login, gRPC, STUN and forced relay with isolated peers before migration.
 
-SQLite and identity data live in `/var/lib/jaritanet/netbird` on sympathy.
-A pod replacement preserves them. Destroying the VPS loses them. Before
-relying on this mesh, back up the stopped data directory together with the
-matching NetBird configuration Secret, and test restoration before opening
-ingress. A fresh stack creates new keys and an empty mesh. Keep Tailscale
-and SSH available for recovery.
+### NetBird recovery
+
+The gateway keeps SQLite, identity data and their keys together in
+`/var/lib/jaritanet/netbird`. Startup preserves the keys when configuration
+changes and refuses to generate replacements beside an existing database.
+
+Use a personal 1Password session and the public SSH address. Both commands
+briefly stop NetBird. Run them outside a Pulumi deployment while Tailscale
+and SSH are available. Back up before destroying sympathy and after changes
+to access or enrolment. Backups are manual.
+
+```sh
+mise run netbird:state backup <gateway-ip> --vault Private
+mise run netbird:state restore <gateway-ip> <document-id> --vault Private
+```
+
+Backup reads the document back to verify it. Restore on a rebuilt gateway
+after the Deployment exists and before adding peers. It stages the snapshot,
+checks the database files and keeps the previous directory alongside it.
+Check the rollout, sign in with the restored credentials and verify the peer
+and policy lists. If the restored mesh fails, stop the Deployment and move the
+saved directory back before restarting. Without a backup a fresh stack starts
+an empty mesh. Test recovery before moving cluster routes.
 
 ## Where the gateway's daemons run
 
@@ -1000,14 +1024,9 @@ exit stays pinned because changing it would change the public source address.
 re-registration — sympathy's moved from `100.69.78.57` to `100.78.67.16` in #238
 when its identity left the DaemonSet's Secret for systemd state — and the
 failure is quiet: the DaemonSet stays healthy, the profile stays valid, and the
-entry dials an address nobody answers on. Reading it from the Node's
-`InternalIP` would be self-correcting (a seeded agent joins with
-`--node-ip=$(tailscale ip -4)`, so it is already there) and is deliberately not
-done: it would make every preview depend on that Node object existing, putting
-the gateway's deploy behind a home box being in the cluster. On a rebuild — the
-gateway being restored, the home node not yet rejoined — that is the wrong
-failure. So it is written down, and re-read by hand if an exit ever
-re-registers.
+entry dials an address nobody answers on. Read it with `tailscale ip -4` on
+the exit. The gateway's Kubernetes InternalIP belongs to `jnet0` and remains
+independent of its exit address.
 
 No kernel IP forwarding anywhere — ss-rust owns both ends of each flow
 (connection-level), so there's no return-path routing to misconfigure on a

@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+#MISE description="Save the NetBird bootstrap login after a successful deployment"
+#MISE dir="packages/infra"
+set -euo pipefail
+
+: "${OP_LOGINS_TOKEN:?Missing 1Password login writer}"
+vault=JARITANET-LOGINS
+# Read just the named, secret output. Never capture the kubeconfig or publish
+# a password to Actions outputs, arguments or the runner's command log.
+login=$(env -u OP_LOGINS_TOKEN "$MISE_TASK_DIR/_default" stack output netbirdInitialLogin -s main --json --show-secrets)
+export OP_SERVICE_ACCOUNT_TOKEN=$OP_LOGINS_TOKEN
+unset OP_LOGINS_TOKEN
+jq -e '.username=="jc@blit.cc" and .url=="https://bird.blit.cc" and (.password|type=="string" and length==40)' <<<"$login" >/dev/null
+# Create once per fresh stack. Never replace a manually rotated password.
+generation=$(jq -r '.password' <<<"$login" | sha256sum | cut -c1-16)
+title="NetBird (initial owner $generation)"
+items=$(op item list --vault "$vault" --format json)
+if jq -e --arg title "$title" 'any(.[]; .title==$title)' <<<"$items" >/dev/null; then exit 0; fi
+jq --arg title "$title" '{
+  category:"LOGIN",title:$title,urls:[{primary:true,href:.url}],
+  fields:[
+    {id:"username",label:"username",purpose:"USERNAME",type:"STRING",value:.username},
+    {id:"password",label:"password",purpose:"PASSWORD",type:"CONCEALED",value:.password},
+    {id:"notesPlain",label:"notesPlain",purpose:"NOTES",type:"STRING",value:"Initial owner on a fresh mesh. Restoring a backup keeps the password from the backup."}
+  ]
+}' <<<"$login" | op item create --vault "$vault" --format json --reveal - |
+  jq -e --slurpfile login /dev/fd/3 '
+    any(.fields[]; .purpose=="PASSWORD" and .value==$login[0].password) and
+    any(.fields[]; .purpose=="USERNAME" and .value==$login[0].username) and
+    any(.urls[]; .href==$login[0].url)
+  ' 3<<<"$login" >/dev/null

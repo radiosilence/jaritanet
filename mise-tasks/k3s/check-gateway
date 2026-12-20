@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+#MISE description="Check the gateway route and Kubernetes ports from each node and its pod network"
+set -euo pipefail
+
+address="${1:-10.99.0.1}"
+context="${KUBE_CONTEXT:-jaritanet}"
+cluster() {
+  kubectl --context "$context" --request-timeout=15s "$@"
+}
+
+# Both DaemonSets already ship BusyBox. Only tailnet-rule uses hostNetwork.
+pod_on_node() {
+  cluster -n "$1" get pods -l "app=$2" \
+    --field-selector "spec.nodeName=$3,status.phase=Running" \
+    -o jsonpath='{.items[0].metadata.name}'
+}
+
+probe() {
+  local namespace="$1" app="$2" node="$3" pod
+  pod=$(pod_on_node "$namespace" "$app" "$node")
+  echo "$node ($app)"
+  cluster -n "$namespace" exec "$pod" -- sh -ec '
+    if [ "$2" = tailnet-rule ]; then
+      route=$(ip -4 route get "$1")
+      echo "$route"
+      case "$3" in
+        server) ip -4 addr show dev jnet0 | grep -F "inet $1/32 " ;;
+        agent) echo "$route" | grep -q "dev tailscale0 " ;;
+      esac
+    fi
+    for port in 6443 10250; do
+      nc -nvz -w 4 "$1" "$port"
+    done
+  ' sh "$address" "$app" "$4"
+}
+
+server=$(cluster get nodes -l node-role.kubernetes.io/control-plane -o jsonpath='{.items[0].metadata.name}')
+gateway=$(pod_on_node kube-system tailnet-rule "$server")
+nodes=$(cluster get nodes -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}')
+while read -r node; do
+  role=agent
+  if [[ "$node" == "$server" ]]; then
+    role=server
+  else
+    # Bind the source so a working path from the tailnet IP cannot mask a missing return route.
+    agent=$(cluster get node "$node" -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}')
+    echo "$server to $node kubelet"
+    cluster -n kube-system exec "$gateway" -- nc -nvz -w 4 -s "$address" "$agent" 10250
+  fi
+  probe kube-system tailnet-rule "$node" "$role"
+  probe jaritanet metrics-vmagent "$node" "$role"
+done <<< "$nodes"

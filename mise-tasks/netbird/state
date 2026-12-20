@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+#MISE description="Back up or restore NetBird on sympathy using a private 1Password Document"
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import io
+import json
+import os
+import shlex
+import subprocess
+import tarfile
+
+
+def run(*args, data=b""):
+    return subprocess.run(args, input=data, stdout=subprocess.PIPE, check=True).stdout
+
+
+def validate(data):
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+        files = set()
+        for member in archive:
+            if not (member.isfile() or member.isdir()) or member.name.startswith("/") or ".." in member.name.split("/"):
+                raise ValueError("Unsafe archive entry")
+            if member.isfile() and member.size:
+                files.add(member.name.removeprefix("./"))
+        if not {"config.yaml", "store.db", "idp.db"} <= files:
+            raise ValueError("Incomplete NetBird snapshot")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=["backup", "restore"])
+    parser.add_argument("gateway", help="SSH host or public IP of sympathy")
+    parser.add_argument("document", nargs="?", help="1Password document ID to restore")
+    parser.add_argument("--vault", default="Private")
+    args = parser.parse_args()
+    if (args.action == "restore") != bool(args.document):
+        parser.error("Supply a document ID only for restore")
+    if os.getenv("OP_SERVICE_ACCOUNT_TOKEN") or args.vault.startswith("JARITANET"):
+        parser.error("Use a personal 1Password vault outside CI")
+
+    def remote(command, data=b""):
+        return run("ssh", "root@" + args.gateway, "bash -euc " + shlex.quote(
+            'cd /var/lib/jaritanet; k() { k3s kubectl -n jaritanet "$@"; }; ' + command
+        ), data=data)
+
+    def download(document):
+        return run("op", "document", "get", document, "--vault", args.vault)
+
+    if args.document:
+        snapshot = download(args.document)
+        validate(snapshot)
+        digest = hashlib.sha256(snapshot).hexdigest()
+        remote(f"""
+            umask 077
+            test "$(hostname -s)" = sympathy
+            test ! -e netbird.restore
+            stage=$(mktemp -d "$PWD"/.netbird.XXXXXXXX)
+            trap 'rm -rf "$stage"' EXIT
+            cat > "$stage/archive"
+            echo "{digest}  $stage/archive" | sha256sum -c - >/dev/null
+            mkdir "$stage/data"
+            tar -xzf "$stage/archive" --no-same-owner -C "$stage/data"
+            cd "$stage/data"
+            python3 -c 'import json, sqlite3
+c = json.load(open("config.yaml"))["server"]
+if not (c["store"]["encryptionKey"] and c["authSecret"] and c["auth"]["sessionCookieEncryptionKey"]):
+    raise ValueError("Missing server keys")
+for db in ("store.db", "idp.db"):
+    if sqlite3.connect("file:" + db + "?mode=ro", uri=True).execute("PRAGMA quick_check").fetchone() != ("ok",):
+        raise ValueError(db)'
+            cd ../..
+            mv "$stage/data" netbird.restore
+        """, snapshot)
+    else:
+        run("op", "vault", "get", args.vault, "--format", "json")
+
+    stop = """
+        test "$(hostname -s)" = sympathy
+        test "$(k get deploy netbird -o jsonpath='{.spec.replicas}')" = 1
+        trap 'k scale deployment/netbird --replicas=1 >&2' EXIT
+        k scale deployment/netbird --replicas=0 >&2
+        for i in {1..120}; do
+            pods=$(k get pod -l app=netbird -o name)
+            test -n "$pods" || break
+            sleep 1
+        done
+        test -z "$pods"
+    """
+    if args.document:
+        remote(stop + """
+            previous=$(mktemp -d netbird.previous.XXXXXXXX)
+            mv netbird "$previous/data"
+            if ! mv netbird.restore netbird; then mv "$previous/data" netbird; exit 1; fi
+            echo "Previous state preserved under $PWD/$previous/data" >&2
+        """)
+    else:
+        snapshot = remote(stop + "tar -czf - -C netbird .")
+        validate(snapshot)
+        title = "NetBird " + datetime.now(timezone.utc).isoformat(timespec="seconds")
+        item = json.loads(run("op", "document", "create", "-", "--title", title, "--vault",
+                              args.vault, "--file-name", "netbird.tar.gz", "--format", "json", data=snapshot))
+        if download(item["id"]) != snapshot:
+            raise ValueError("1Password backup verification failed")
+        print("Verified document", item["id"])
+    remote("k rollout status deployment/netbird --timeout=180s >&2")
+
+
+if __name__ == "__main__":
+    main()
