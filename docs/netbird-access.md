@@ -15,6 +15,7 @@ Keep a public SSH session to sympathy open when testing.
 | Jaritanet administration | Jaritanet operators (Mac only) | Jaritanet servers | TCP, any port |
 | Jaritanet administration udp | Same Mac | Jaritanet servers | UDP, any port |
 | Jaritanet administration icmp | Same Mac | Jaritanet servers | ICMP |
+| Jaritanet SMB | Jaritanet TV (Apple TV) | Jaritanet files (lady) | TCP 445 |
 
 Leave Default disabled. Use one policy per protocol and turn off
 **Bidirectional** for administration. On the pinned release a single
@@ -43,6 +44,20 @@ quantum resistance in `netbird status -d`. A strict Mac requires participating
 peers to support ML-KEM. The server installer enables it. Keep the existing
 Mac setting. A policy allows packets, while SSH keys and application-level
 allowlists still control access.
+
+## Post-quantum key exchange
+
+The account setting `pq_mlkem_mode` is `permissive`. NetBird 0.85.2
+uses the stricter of the local and account modes on capable clients.
+The Mac requires strict mode. The three servers enable ML-KEM explicitly
+and can also talk to older clients. NetBird TV 0.66.2 does not advertise
+support, so requiring strict mode on lady would prevent Infuse reaching it.
+
+After an upgrade, send traffic first, then check each peer block in
+`netbird status -d` for both a recent handshake and `Quantum resistance:
+true`. An idle connection or the global setting alone cannot confirm
+protection on a particular link. Test TV playback before making strict
+mode the account minimum. This setting covers NetBird links only.
 
 ## Audit and recreate
 
@@ -73,7 +88,8 @@ reviewed. A normal Pulumi deploy leaves dashboard edits alone.
 
 At home, keep using lady on the LAN. Avahi advertises the read-only shares
 on eno1. For remote use, keep the current Tailscale path until you have
-tested the following over NetBird.
+tested playback over NetBird. The current Apple TV is 10.91.174.240.
+To set up a replacement, remove the old peer and follow these steps.
 
 1. Install [NetBird TV](https://docs.netbird.io/get-started/install/tvos).
    Set **Settings → Change Server** to `https://bird.blit.cc`, then sign
@@ -82,7 +98,9 @@ tested the following over NetBird.
 2. Create **Jaritanet TV** containing just the TV and **Jaritanet files**
    containing just lady. Create **Jaritanet SMB** from TV to files,
    unidirectional TCP port **445** only. The checker recognises this optional
-   policy and expects the third personal peer in the TV group alone.
+   policy and checks for a single tvOS source. A TV enrolled by setup key
+   has no user ID, just like an infrastructure node. Keep it out of the
+   server group.
 3. In [services.ts](../packages/infra/src/services.ts), add just the TV's
    IPv4 address to Samba's `allowedPeers` via PR. Remove stale addresses
    before re-enrolment. The shares are guest-readable, so keep this list
@@ -91,3 +109,22 @@ tested the following over NetBird.
    in Infuse. Test playback off the LAN. Verify the TV cannot reach SSH.
    To revoke, disable the policy, remove the TV peer and remove its Samba
    address. Run the checks above.
+
+## Before testing k3s routes
+
+Run `mise run netbird:probe` to confirm that marked and unmarked production
+traffic still uses Tailscale. Then run `mise run netbird:hosts routes`
+with the same API credential as the audit. It reads each Ready node's
+Cilium pod route, hostname label, wt0 address and MTU. Only peers in the
+validated server group participate. A TV using a setup key has no user ID
+and must never qualify as a router on that basis.
+
+The output previews **disabled** Network Routes for isolated test addresses
+in 10.98.0.0/24. It writes nothing. Stop on any conflict. The production
+prefix in each row is for comparison only. The command needs all nodes
+online for verification and is outside the gateway bootstrap graph.
+
+Before enabling any route, test reciprocal non-masqueraded traffic between
+isolated peers with source checks on both hosts. NetBird route ACLs cannot
+isolate this traffic. Verify Cilium denies, DNS, MTU and return routing before
+considering any change to production pod or node routes.
