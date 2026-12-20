@@ -15,8 +15,9 @@ The box runs **k3s, tailscaled and sshd, and nothing else**. Xray, Hysteria2
 and unbound are DaemonSets rather than systemd units; Traefik, the web services
 and the MCP gateway are ordinary Deployments. `hostNetwork` is what lets the
 VPN transports own the host's real ports while still being cluster workloads.
-tailscaled stays a systemd unit because k3s takes the node's tailnet address as
-its `node-ip`, so it has to be running before the cluster is.
+The host runs tailscaled. The gateway stages a permanent Kubernetes address
+on `jnet0` while the existing node IP remains in use. See
+[Gateway bootstrap](docs/architecture.md#gateway-bootstrap) for verification and rollback.
 
 ```mermaid
 graph TB

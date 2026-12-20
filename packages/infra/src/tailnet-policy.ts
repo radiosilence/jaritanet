@@ -19,6 +19,7 @@ const POD_PROBE = { port: 443, proto: "tcp" };
 type TailnetPolicyArgs = {
   /** Tailnet IPs of nodes the cluster's dataplane must reach. */
   clusterPeers: string[];
+  gatewayIp?: string;
   /** Who may apply the tags — `tagOwners` values, e.g. `["you@example.com"]`. */
   owners: string[];
   /** Every tag any node in the fleet advertises. */
@@ -66,6 +67,7 @@ const firstHost = (cidr: string) => {
  */
 export function buildTailnetPolicy({
   clusterPeers,
+  gatewayIp,
   owners,
   tags,
   podNetwork,
@@ -76,6 +78,9 @@ export function buildTailnetPolicy({
   const dataplane = clusterPeers.map(
     (peer) => [`${peer}:${KUBELET.port}`, KUBELET] as const,
   );
+  if (gatewayIp) {
+    dataplane.push([`${gatewayIp}:${KUBELET.port}`, KUBELET]);
+  }
   if (podNetwork && clusterPeers.length) {
     dataplane.push([
       `${firstHost(podNetwork.cidr)}:${POD_PROBE.port}`,
@@ -95,7 +100,12 @@ export function buildTailnetPolicy({
     ssh: [],
     nodeAttrs: [{ target: ["autogroup:member"], attr: ["funnel"] }],
     ...(podNetwork && {
-      autoApprovers: { routes: { [podNetwork.cidr]: podNetwork.routers } },
+      autoApprovers: {
+        routes: {
+          [podNetwork.cidr]: podNetwork.routers,
+          ...(gatewayIp && { [`${gatewayIp}/32`]: podNetwork.routers }),
+        },
+      },
     }),
     tests: fleetTags.flatMap((tag) =>
       dataplane.map(([dst, { proto }]) => ({ src: tag, proto, accept: [dst] })),

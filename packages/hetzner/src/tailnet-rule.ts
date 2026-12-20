@@ -34,6 +34,7 @@ import { POD_CIDR } from "./cilium.ts";
  */
 export function createTailnetRule(
   provider: k8s.Provider,
+  gatewayIp: string | undefined,
   dependsOn: pulumi.Resource[] = [],
 ) {
   const app = "tailnet-rule";
@@ -61,6 +62,7 @@ export function createTailnetRule(
                   "-c",
                   `while true
 do
+  ${gatewayIp ? `ip rule list | grep -q '^5207:' || ip rule add pref 5207 to ${gatewayIp}/32 lookup 52` : ""}
   ip rule list | grep -q '^5208:' || ip rule add pref 5208 to ${POD_CIDR} lookup 52
   ip rule list | grep -q '^5209:' || ip rule add pref 5209 to 100.64.0.0/10 lookup 52
   sleep 60

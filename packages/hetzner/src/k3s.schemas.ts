@@ -35,6 +35,15 @@ export const K3sConfSchema = z
      * way — this never falls back to skipping TLS checks.
      */
     apiViaTailnet: z.boolean().default(false),
+    gatewayAddress: z
+      .object({
+        ip: z
+          .ipv4()
+          .startsWith("10.99.0.")
+          .refine((ip) => !ip.endsWith(".0") && !ip.endsWith(".255")),
+        mode: z.enum(["prepare", "active"]),
+      })
+      .optional(),
     ciliumVersion: z.string().default("1.20.0"),
     version: z.string().default("v1.36.3+k3s1"),
   })
@@ -42,6 +51,17 @@ export const K3sConfSchema = z
   // which makes every field look reused to `z.toJSONSchema` and turns the
   // generated schema into `$ref`s for no gain.
   .check((ctx) => {
+    if (
+      ctx.value.gatewayAddress?.mode === "active" &&
+      ctx.value.apiViaTailnet
+    ) {
+      ctx.issues.push({
+        code: "custom",
+        input: ctx.value,
+        message: "An independent gateway needs a public API endpoint",
+        path: ["apiViaTailnet"],
+      });
+    }
     const problem = checkCiliumSupport(
       ctx.value.ciliumVersion,
       ctx.value.version,

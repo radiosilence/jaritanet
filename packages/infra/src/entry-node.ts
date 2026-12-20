@@ -56,6 +56,7 @@ export function createEntryNode(
   opts: {
     adminSshKey: string | undefined;
     authKey: pulumi.Output<string>;
+    dependsOn: pulumi.Resource[];
     gatewaySshKey: tls.PrivateKey;
     hysteria: { ports: number[]; hop?: { from: number; to: number } };
     join: { token: pulumi.Input<string>; url: pulumi.Input<string> };
@@ -75,6 +76,7 @@ export function createEntryNode(
     node.host,
     opts.gatewaySshKey.privateKeyOpenssh,
     node.installed,
+    opts.dependsOn,
   );
   createKeyOnlySsh(name, connection, server);
   const firewall = createHostFirewall(name, connection, server, {

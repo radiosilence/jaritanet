@@ -168,13 +168,8 @@ export function createGateway(
     createAdminSshAccess("gateway", connection, server, adminSshKey);
   }
 
-  // Tailnet relay: only when configured and an auth key is present, so
-  // enabling `tailnet` in config before the secret is set is a safe no-op.
-  // Not a pod like the transports: this is not something the cluster serves
-  // but the substrate it stands on. Cilium addresses nodes
-  // by their tailnet IP because the home node has no other reachable address,
-  // so tailscaled has to exist before k3s installs — which rules out running it
-  // as a pod in the cluster it is a precondition for.
+  // The host carries the mesh even when the cluster has no running pods.
+  // Only gateways using the mesh address as their node IP wait for enrolment.
   const tailscale =
     gateway.tailnet && tailnetAuthKey
       ? createTailscaleSystemd(

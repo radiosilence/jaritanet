@@ -1,3 +1,4 @@
+import { createGatewayAddress } from "./gateway-address.ts";
 import { remotePreamble } from "@jaritanet/remote";
 import * as command from "@pulumi/command";
 import type * as hcloud from "@pulumi/hcloud";
@@ -43,19 +44,15 @@ export function createK3s(
   // back. k3s calls all three `default`; this package does not know what the
   // cluster is, so the caller says.
   clusterName = "default",
-  // Ordering only: the node's address comes from tailscaled, so it must be up
-  // and authenticated before k3s starts.
-  dependsOn: pulumi.Resource[] = [],
+  mesh: pulumi.Resource[] = [],
 ) {
-  // `node-ip` is the box's tailnet address. The rest of the cluster reaches a
-  // node at whatever it reports as its InternalIP, and the home node is behind
-  // NAT with no forwarded ports, so its tailnet address is the only one that
-  // can be reached at all. Agents set theirs the same way (mise-tasks/seed).
-  //
-  // Read on the box rather than passed in: this program never learns the
-  // address, and reading it here means a node that re-registers with a new one
-  // corrects itself on the next deploy instead of silently disagreeing.
-  //
+  const address = k3s.gatewayAddress;
+  const local = address?.mode === "active";
+  const dependsOn = local ? [] : [...mesh];
+  if (address) {
+    dependsOn.push(createGatewayAddress(connection, server, address.ip));
+  }
+
   // The public address stays in `tls-san` so the API is still reachable there
   // for CI and for a human whose tailnet is the thing that broke.
   //
@@ -76,11 +73,15 @@ export function createK3s(
     {
       connection,
       create: pulumi.interpolate`set -euo pipefail
-NODE_IP="$(tailscale ip -4 2>/dev/null | head -1)"
+${
+  local
+    ? `NODE_IP="${address.ip}"`
+    : `NODE_IP="$(tailscale ip -4 2>/dev/null | head -1)"
 if [ -z "$NODE_IP" ]; then
   echo "tailscale reports no IPv4 address — cannot set node-ip" >&2
   exit 1
-fi
+fi`
+}
 mkdir -p /etc/rancher/k3s
 cat > /etc/rancher/k3s/config.yaml << EOF
 node-ip: "$NODE_IP"
@@ -121,7 +122,7 @@ fi`,
       triggers: [
         pulumi.output(apiHost),
         server.ipv4Address,
-        "node-ip-v1",
+        local ? address.ip : "node-ip-v1",
         "image-gc-v1",
       ],
     },

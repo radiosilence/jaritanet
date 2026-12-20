@@ -177,7 +177,11 @@ export const gateway = GatewayConfSchema.parse({
   // packets. Both values reach the fleet from here: version via an upgrade
   // Plan, ciliumVersion via Helm. The pins are in `versions.ts`, where the
   // version updater moves their patches.
-  k3s: { version: VERSIONS.k3s, ciliumVersion: VERSIONS.cilium },
+  k3s: {
+    version: VERSIONS.k3s,
+    ciliumVersion: VERSIONS.cilium,
+    gatewayAddress: { ip: "10.99.0.1", mode: "prepare" },
+  },
   // xray shares :443; traffic that doesn't match a client falls back to `dest`
   // (Traefik's local https port), so real visitors still get the site.
   //

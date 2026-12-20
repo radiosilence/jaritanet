@@ -364,7 +364,7 @@ export function createXray(
   );
 
   const app = "xray";
-  new k8s.apps.v1.DaemonSet(
+  const daemonSet = new k8s.apps.v1.DaemonSet(
     app,
     {
       metadata: { name: app, namespace },
@@ -491,6 +491,7 @@ export function createXray(
   }
 
   return {
+    daemonSet,
     // Not a secret, and a stack output: clients need it to dial the inbound.
     // Without unsecret it inherits the seed's secretness through the derivation.
     publicKey: pulumi.unsecret(keypair.apply((kp) => kp.publicKey)),

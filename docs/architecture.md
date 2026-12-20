@@ -118,6 +118,35 @@ flowchart LR
     XR -->|"unmatched → dest"| TR --> SVC
 ```
 
+## Gateway bootstrap
+
+The gateway needs local ingress before a remote entry can enrol through it.
+Traefik selects the gateway by hostname. The gateway entry label starts Xray,
+and each remote entry receives its label after its own site is ready. Pulumi
+can still report a failed SSH connection to an offline entry. Rerun the
+deployment when the entry returns.
+
+`gateway.k3s.gatewayAddress` controls the migration. In `prepare`, systemd
+assigns `10.99.0.1/32` to a dummy interface before k3s starts. The gateway
+advertises that host route alongside its pod range. All nodes consult table 52
+for that address before Tailscale checks packet marks. The existing server
+and agents continue to use their tailnet addresses.
+
+Before selecting `active`, confirm that the address is unused on each LAN.
+On each agent, check that `ip route get 10.99.0.1` selects `tailscale0` and
+that TCP 6443 and 10250 answer on that address. Verify the same paths from a
+remote pod. The gateway should show the address on `ip -4 addr show jnet0`
+after a reboot. If the policy is managed outside Pulumi, approve only the
+gateway's /32 alongside the existing pod routes.
+
+In `active`, the server reads its node IP from configuration and starts
+without waiting for mesh enrolment. Cilium uses the public API endpoint.
+Check the node InternalIP, HTTPS through Xray, kubelet logs, pod DNS, source
+IPs and NetworkPolicy across nodes. Test a cold boot with agents offline
+before relying on local ingress for enrolment. To roll back, restore
+`prepare` with tailscaled connected and redeploy. The node IP change restarts
+k3s in either direction. Keep public SSH available throughout.
+
 ## Where the gateway's daemons run
 
 With `gateway.k3s` the cluster runs on the gateway itself, so Xray, Hysteria2
@@ -125,9 +154,7 @@ and unbound are DaemonSets in it rather than systemd units installed over SSH.
 The daemons and their configuration are unchanged; what changes is who starts
 them and where their secrets come from.
 
-tailscaled stays a systemd unit on the gateway. k3s takes the node's tailnet
-address as its `node-ip`, so tailscaled has to be up before the cluster it would
-otherwise run in.
+tailscaled runs on the host so the mesh can carry traffic for the cluster.
 
 All three are `hostNetwork`, and that is a requirement rather than a
 convenience. Xray must own the host's real `:443` and see real client source
