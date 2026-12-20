@@ -134,16 +134,20 @@ advertises that host route alongside its pod range. All nodes consult table 52
 for that address before Tailscale checks packet marks. The existing server
 and agents continue to use their tailnet addresses.
 
-Before selecting `active`, confirm that the address is unused on each LAN.
-On each agent, check that `ip route get 10.99.0.1` selects `tailscale0` and
-that TCP 6443 and 10250 answer on that address. Verify the same paths from a
-remote pod. The gateway should show the address on `ip -4 addr show jnet0`
+Before switching to `active` and after each change of address, run
+`mise run k3s:check-gateway` with all expected nodes online. It checks the
+route from each host and TCP 6443 and 10250 from both the host and a pod
+on each registered node. It also binds the new address as the source for
+connections to each agent kubelet. Pass the IP as the first argument if it
+changes. The gateway should show the address on `ip -4 addr show jnet0`
 after a reboot. If the policy is managed outside Pulumi, approve only the
 gateway's /32 alongside the existing pod routes.
 
 In `active`, the server reads its node IP from configuration and starts
 without waiting for mesh enrolment. Cilium uses the public API endpoint.
-The gateway starts Tailscale enrolment and policy updates after local HTTPS
+On an existing cluster the deploy checks the address on `jnet0` before
+rewriting k3s configuration, then waits for the new InternalIP and a response
+from the kubelet. The gateway starts Tailscale enrolment and policy updates after local HTTPS
 responds. A failed enrolment still fails the update, leaving ingress running.
 Check the node InternalIP, HTTPS through Xray, kubelet logs, pod DNS, source
 IPs and NetworkPolicy across nodes. Test a cold boot with agents offline
@@ -973,14 +977,9 @@ exit stays pinned because changing it would change the public source address.
 re-registration — sympathy's moved from `100.69.78.57` to `100.78.67.16` in #238
 when its identity left the DaemonSet's Secret for systemd state — and the
 failure is quiet: the DaemonSet stays healthy, the profile stays valid, and the
-entry dials an address nobody answers on. Reading it from the Node's
-`InternalIP` would be self-correcting (a seeded agent joins with
-`--node-ip=$(tailscale ip -4)`, so it is already there) and is deliberately not
-done: it would make every preview depend on that Node object existing, putting
-the gateway's deploy behind a home box being in the cluster. On a rebuild — the
-gateway being restored, the home node not yet rejoined — that is the wrong
-failure. So it is written down, and re-read by hand if an exit ever
-re-registers.
+entry dials an address nobody answers on. Read it with `tailscale ip -4` on
+the exit. The gateway's Kubernetes InternalIP belongs to `jnet0` and remains
+independent of its exit address.
 
 No kernel IP forwarding anywhere — ss-rust owns both ends of each flow
 (connection-level), so there's no return-path routing to misconfigure on a
