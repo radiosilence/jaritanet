@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { execFileSync, spawnSync } from "node:child_process";
 import { z } from "zod";
 
@@ -163,12 +164,13 @@ export function check(state: State) {
     )
       throw Error("Review membership of " + name);
   }
+  // --hostname sets the peer name. The OS hostname can be provider-assigned.
   const enrolled = state.peers.filter((p) => !p.user_id);
   if (
-    new Set(enrolled.map((p) => p.hostname)).size !== enrolled.length ||
+    new Set(enrolled.map((p) => p.name)).size !== enrolled.length ||
     enrolled.some(
       (p) =>
-        !hosts.has(p.hostname) ||
+        !hosts.has(p.name) ||
         !p.local_flags?.disable_dns ||
         !p.local_flags.disable_client_routes ||
         !p.local_flags.disable_server_routes ||
@@ -190,7 +192,7 @@ export async function enrol(
   const id = check(state);
   if (
     !hosts.has(host) ||
-    state.peers.some((p) => p.hostname === host) ||
+    state.peers.some((p) => p.name === host) ||
     !target ||
     target.startsWith("-")
   )
@@ -234,6 +236,21 @@ export async function enrol(
       "PUT",
     );
   }
+}
+
+export async function waitForPeer(
+  api: Request,
+  host: string,
+  attempts = 8,
+): Promise<void> {
+  const state = await readState(api);
+  check(state);
+  if (state.peers.some((p) => !p.user_id && p.name === host && p.connected))
+    return;
+  if (attempts <= 1)
+    throw Error("Peer not connected. Inspect the account before retrying");
+  await delay(2000);
+  return waitForPeer(api, host, attempts - 1);
 }
 
 async function main() {
@@ -282,14 +299,8 @@ async function main() {
   if (action === "prepare") return prepare(api, state, args);
   if (action === "enrol") {
     await enrol(api, state, args[0], args[1]);
-    const after = await readState(api);
-    check(after);
-    if (
-      !after.peers.some(
-        (p) => !p.user_id && p.hostname === args[0] && p.connected,
-      )
-    )
-      throw Error("Peer not connected. Inspect the account before retrying");
+    // The local interface comes up before management reports the peer online.
+    await waitForPeer(api, args[0]);
     return;
   }
   check(state);
@@ -297,7 +308,7 @@ async function main() {
     "Account ready. Enrolled servers\n" +
       state.peers
         .filter((p) => !p.user_id)
-        .map((p) => [p.hostname, p.ip, p.connected].join(" "))
+        .map((p) => [p.name, p.ip, p.connected].join(" "))
         .join("\n") +
       "\n",
   );

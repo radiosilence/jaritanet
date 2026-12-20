@@ -428,7 +428,7 @@ runcmd:
 YAML
     if [[ ${SEED_NETBIRD:-} == 1 ]]; then
       printf '  - - sh\n    - -c\n    - |\n'
-      sed 's/^/      /' packages/infra/src/netbird-host.sh
+      sed 's/^/      /' packages/infra/scripts/install-netbird.sh
     fi
   fi
 

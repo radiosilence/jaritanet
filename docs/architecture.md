@@ -181,6 +181,30 @@ and `curl -fsS https://bird.blit.cc/api/instance` (expect `setup_required` false
 Check the issuer at `https://bird.blit.cc/oauth2/.well-known/openid-configuration`.
 Test login, gRPC, STUN and forced relay with isolated peers before migration.
 
+### NetBird client startup
+
+Pulumi sends `packages/infra/scripts/install-netbird.sh` to the public
+hosts. The seed can run the same installer on lady. GitHub Actions has no
+SSH path to lady. Her first enrolment currently needs an operator with LAN
+access after management is ready. An unattended remote reinstall needs
+a private bootstrap credential distributed before the host goes offsite.
+
+The existing CIDATA drive supplies cloud-init configuration to an Ubuntu
+cloud image already on the internal disk. It cannot install a blank PC.
+A joining seed contains the Tailscale auth key and the k3s **server**
+token in plaintext. Keep it under physical control. For shipping, provision
+and enrol the machine locally and remove the seed. A future remote installer
+should obtain an expiring k3s agent bootstrap token and one-use NetBird
+key at activation time. Never distribute the server token on mailed media.
+
+An installed binary alone waits for enrolment. Once enrolled, the enabled
+native service keeps its own identity and retries transient failures while
+sympathy brings up local k3s, Cilium, ingress and management. The setup key
+is spent. A new empty management database can reject that identity and
+leave the client waiting for login. Restore the database before exposing
+a rebuilt controller to peers or issue new one-use keys. The five server
+secrets in 1Password alone do not restore peer registrations.
+
 ### Parallel NetBird enrolment
 
 Keep this phase host-only. On all three nodes the native nftables
@@ -218,9 +242,9 @@ IPs again. Plan a maintenance window and obtain approval before renumbering.
    devices and only ICMP between servers. No device-to-server access.
    Run `mise run netbird:hosts check`. Resolve drift explicitly. Leave route
    distribution, DNS changes and setup keys off.
-4. Stage one name at a time in `netbirdHosts` in `stack.ts` through a PR
-   (sympathy, then kratt). For fresh lady use `SEED_NETBIRD=1 mise run seed …`.
-   On existing lady pipe `packages/infra/src/netbird-host.sh` into
+4. Pulumi stages sympathy and kratt via `netbirdHosts` in `stack.ts`.
+   For fresh lady use `SEED_NETBIRD=1 mise run seed …`.
+   On existing lady pipe `packages/infra/scripts/install-netbird.sh` into
    `ssh jc@lady sudo -n sh -s` over a verified LAN connection. Staging
    installs the pinned binary and helper without starting either. No key
    goes on the seed. Verify the SSH host key and passwordless sudo first.

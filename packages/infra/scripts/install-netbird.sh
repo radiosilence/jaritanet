@@ -1,5 +1,8 @@
 #!/bin/sh
-# Shared by Pulumi and cloud-init. No account or running daemon required.
+# netbird-host.ts sends this file over SSH after ingress or agent join.
+# mise-tasks/seed embeds the same script in cloud-init for SEED_NETBIRD=1.
+# Stage the binary and a root-only enrolment command without starting a VPN.
+# Only mise run netbird:hosts enrol supplies a one-use key and starts systemd.
 set -eu
 version=0.85.2
 case $(uname -m) in
@@ -44,4 +47,4 @@ for attempt in $(seq 1 15); do
 done
 exit 1
 ENROL
-install -D -m 755 enrol /usr/local/sbin/jaritanet-netbird
+install -D -m 700 enrol /usr/local/sbin/jaritanet-netbird

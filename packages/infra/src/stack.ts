@@ -153,7 +153,7 @@ export const cloudflare = CloudflareConfSchema.parse({
 export const traefik = TraefikConfSchema.parse({ acmeEmail: "jc@blit.cc" });
 
 // Stage the native binary only. Enrol one host at a time after account review.
-export const netbirdHosts = new Set<string>();
+export const netbirdHosts = new Set(["sympathy", "kratt"]);
 
 export const gateway = GatewayConfSchema.parse({
   // sympathy. cx33: 4 vCPU / 8GB, x86 like the box already running, so the last
