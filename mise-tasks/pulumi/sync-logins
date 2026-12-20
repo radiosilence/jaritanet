@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+#MISE description="Publish the managed NetBird login after a successful deployment"
+#MISE dir="packages/infra"
+set -euo pipefail
+
+: "${OP_LOGINS_TOKEN:?Missing 1Password login writer}"
+vault=JARITANET-LOGINS
+login=$(env -u OP_LOGINS_TOKEN "$MISE_TASK_DIR/_default" stack output netbirdOwnerLogin -s main --json --show-secrets)
+export OP_SERVICE_ACCOUNT_TOKEN=$OP_LOGINS_TOKEN
+unset OP_LOGINS_TOKEN
+jq -e '.username=="jc@blit.cc" and .url=="https://bird.blit.cc" and (.password|type=="string" and length==40)' <<<"$login" >/dev/null
+matches() {
+  jq -e --slurpfile login /dev/fd/3 '
+    any(.fields[]; .purpose=="PASSWORD" and .value==$login[0].password) and
+    any(.fields[]; .purpose=="USERNAME" and .value==$login[0].username) and
+    any(.urls[]; .href==$login[0].url)
+  ' 3<<<"$login" >/dev/null
+}
+items=$(op item list --vault "$vault" --format json)
+id=$(jq -er '[.[]|select(.title=="NetBird")] | if length>1 then error("Duplicate NetBird logins") else .[0].id // "" end' <<<"$items")
+if [[ -n $id ]]; then
+  item=$(op item get "$id" --vault "$vault" --format json)
+  if matches <<<"$item"; then exit 0; fi
+  jq -e '.category=="LOGIN" and (.tags|index("jaritanet-managed"))' <<<"$item" >/dev/null
+  write=(edit "$id")
+else
+  item='{"category":"LOGIN","title":"NetBird","tags":["jaritanet-managed"],"fields":[
+    {"id":"username","label":"username","purpose":"USERNAME","type":"STRING"},
+    {"id":"password","label":"password","purpose":"PASSWORD","type":"CONCEALED"},
+    {"id":"notesPlain","label":"notesPlain","purpose":"NOTES","type":"STRING","value":"Managed by Jaritanet. Rotate with mise run netbird:credentials rotate-owner and redeploy."}
+  ]}'
+  write=(create -)
+fi
+jq --slurpfile login /dev/fd/3 '
+  .urls=[{primary:true,href:$login[0].url}] |
+  (.fields[]|select(.purpose=="USERNAME")).value=$login[0].username |
+  (.fields[]|select(.purpose=="PASSWORD")).value=$login[0].password
+' 3<<<"$login" <<<"$item" | op item "${write[@]}" --vault "$vault" --format json --reveal | matches

@@ -38,7 +38,7 @@ if [ "${GITHUB_ACTIONS:-}" = true ]; then
     while IFS= read -r line; do
       line=${line//'%'/'%25'}
       line=${line//$'\r'/'%0D'}
-      printf '::add-mask::%s\n' "$line"
+      printf '::add-mask::%s\n' "$line" >&2
     done
 fi
 

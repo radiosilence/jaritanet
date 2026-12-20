@@ -10,6 +10,7 @@ import {
   createUdpPortHop,
   inboundRule,
 } from "@jaritanet/hetzner";
+import { STUN_PORT } from "./netbird.ts";
 import { TEXTFILE_DIR } from "@jaritanet/metrics";
 import { createTailscaleSystemd } from "@jaritanet/vpn";
 import * as hcloud from "@pulumi/hcloud";
@@ -74,6 +75,7 @@ export function createGateway(
     rules: [
       inboundRule("SSH", 22),
       inboundRule("HTTP", 80),
+      inboundRule("NetBird STUN", STUN_PORT, "udp"),
       inboundRule("HTTPS", 443),
       // tailscaled's direct-connection port. Without it, peers behind NAT
       // often fail to punch through and fall back to a DERP relay, which

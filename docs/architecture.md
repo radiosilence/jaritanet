@@ -155,6 +155,59 @@ before relying on local ingress for enrolment. To roll back, restore
 `prepare` with tailscaled connected and redeploy. The node IP change restarts
 k3s in either direction. Keep public SSH available throughout.
 
+## NetBird
+
+The combined server and dashboard share one pod on sympathy. Xray forwards
+`bird.blit.cc` to Traefik. Management and signal use h2c upstream, while the
+dashboard, embedded OIDC provider and WebSocket relay use HTTP behind TLS.
+STUN reaches the pod directly on UDP 3479 because Hysteria uses 3478.
+Neither remote node is required. Tailscale still carries the node and pod routes.
+
+Run `mise run netbird:credentials seed` once with 1Password unlocked.
+It adds the server keys, owner password and bcrypt hash to the `pulumi` item
+in `JARITANET`. The keys survive destruction of the stack. Restore missing
+fields from item history before redeploying an existing mesh.
+
+Pulumi mounts the server configuration as a read-only Kubernetes Secret.
+NetBird's embedded identity provider creates `jc@blit.cc` from the hash.
+Traefik excludes `/api/setup` and its descendants while allowing
+`/api/setup-keys`. CI syncs the managed Login in `JARITANET-LOGINS` after
+deployment. NetBird reapplies the configured hash on restart. Rotate with
+`mise run netbird:credentials rotate-owner` and redeploy. A password set
+in the dashboard lasts only until the server restarts.
+
+Review the default access policy and address range before enrolling peers.
+Do not advertise cluster routes yet.
+
+After deployment, check `kubectl -n jaritanet rollout status deployment/netbird`
+and `curl -fsS https://bird.blit.cc/api/instance` (expect `setup_required` false).
+Check the issuer at `https://bird.blit.cc/oauth2/.well-known/openid-configuration`.
+Test login, gRPC, STUN and forced relay with isolated peers before migration.
+
+### NetBird recovery
+
+The gateway stores NetBird data in `/var/lib/jaritanet/netbird`. A snapshot
+includes the database key fingerprint. Restore checks it against the deployed
+Secret before stopping NetBird. Keep the matching 1Password fields.
+
+Use a personal 1Password session and the public SSH address. Both commands
+briefly stop NetBird. Run them outside a Pulumi deployment while Tailscale
+and SSH are available. Back up before destroying sympathy and after changes
+to access or enrolment. Backups are manual.
+
+```sh
+mise run netbird:state backup <gateway-ip> --vault Private
+mise run netbird:state restore <gateway-ip> <document-id> --vault Private
+```
+
+Backup reads the document back to verify it. Restore on a rebuilt gateway
+after the Deployment exists and before adding peers. It stages the snapshot,
+checks the database files and keeps the previous directory alongside it.
+Check the rollout, sign in with the managed credentials and verify the peer
+and policy lists. If the restored mesh fails, stop the Deployment and move the
+saved directory back before restarting. Without a backup a fresh stack starts
+an empty mesh. Test recovery before moving cluster routes.
+
 ## Where the gateway's daemons run
 
 With `gateway.k3s` the cluster runs on the gateway itself, so Xray, Hysteria2

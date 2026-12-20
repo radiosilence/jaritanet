@@ -4,6 +4,9 @@
 
 Infrastructure-as-code monorepo for a single Hetzner VPS that runs its own Kubernetes cluster: public services behind Traefik with automatic TLS, and a censorship-resistant VPN, both as workloads in that cluster.
 
+[NetBird](docs/architecture.md#netbird) runs on sympathy at `bird.blit.cc`.
+Tailscale still carries cluster traffic while NetBird is evaluated.
+
 ## Architecture
 
 One `pulumi up` creates the VPS, installs k3s on it, reads the kubeconfig back,
@@ -280,13 +283,18 @@ hosts freely.
 
 ### GitHub Actions secrets
 
-The deploy holds one value: the token of a 1Password service account that can
-read the `JARITANET` vault and nothing else. `mise run pulumi:bootstrap` creates it and
-sets it here.
+`mise run pulumi:bootstrap` configures the read-only deployment account.
+Run `mise run pulumi:bootstrap-logins` as a vault and repository administrator
+to provision the separate writer for generated logins. Its token is kept in
+the operator's personal vault and the main-only `generated-logins` environment.
+Run `mise run netbird:credentials seed` once to persist the keys in 1Password.
+After deployment CI syncs the managed NetBird login. See
+[NetBird recovery](docs/architecture.md#netbird-recovery) before destroying the gateway.
 
 | Secret | Workflow | Purpose |
 |---|---|---|
 | `OP_SERVICE_ACCOUNT_TOKEN` | `ci-cd` (`preview`, `deploy`) | Reads the `pulumi` item: the state's credentials and every secret |
+| `OP_LOGINS_TOKEN` | `ci-cd` (deploy only) | Creates Logins in `JARITANET-LOGINS` |
 | `APP_PRIVATE_KEY` | `update-apps` | GitHub App key for version-bump commits (pairs with the `APP_ID` repo variable, passed as the action's `client-id`) |
 
 A pull request's plan is in the `preview` job's log. Pulumi redacts only what
