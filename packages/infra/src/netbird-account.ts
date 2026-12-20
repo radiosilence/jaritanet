@@ -1,17 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 
-/** Authenticate with the embedded owner and preserve all other account settings. */
-export async function configureDns(
-  base: string,
-  password: string,
-  domain: string,
-) {
+/** Authenticate with the embedded owner to bootstrap the provider token. */
+export async function ownerToken(base: string, password: string) {
   const origin = new URL(base).origin;
-  if (
-    !origin.startsWith("https://") ||
-    !/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/.test(domain)
-  )
+  if (!origin.startsWith("https://"))
     throw new Error("Invalid NetBird URL or DNS domain");
   const random = () => randomBytes(40).toString("base64url");
   const state = random(),
@@ -98,47 +91,68 @@ export async function configureDns(
     submitted = true;
   }
   if (!token) throw new Error("NetBird login failed");
-  const api = async (path: string, body?: unknown, method = "GET") => {
-    const response = await request(origin + "/api/" + path, {
-      method,
-      headers: {
-        Authorization: "Bearer " + token,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
+  return token;
+}
+
+export async function providerToken(
+  base: string,
+  password: string,
+  previous?: string,
+) {
+  const origin = new URL(base).origin;
+  if (!origin.startsWith("https://")) throw new Error("Invalid NetBird URL");
+  // Reuse the token while it is valid, including across normal deployments.
+  if (previous?.startsWith("nbp_")) {
+    const response = await fetch(origin + "/api/users", {
+      headers: { Authorization: "Token " + previous },
+      signal: AbortSignal.timeout(20000),
     });
-    if (!response.ok)
-      throw new Error("NetBird account API returned " + response.status);
-    return response.json();
+    if (response.ok) return previous;
+    if (response.status !== 401 && response.status !== 403) {
+      throw new Error("NetBird token validation failed");
+    }
+  }
+  const access = await ownerToken(base, password);
+  const headers = {
+    Authorization: "Bearer " + access,
+    "Content-Type": "application/json",
   };
-  const schema = z
-    .array(
-      z.object({ id: z.string(), settings: z.record(z.string(), z.unknown()) }),
-    )
-    .length(1);
-  const [account] = schema.parse(await api("accounts"));
-  if (account.settings.dns_domain === domain) return;
-  await api(
-    "accounts/" + encodeURIComponent(account.id),
-    { settings: { ...account.settings, dns_domain: domain } },
-    "PUT",
+  const users = await fetch(origin + "/api/users", {
+    headers,
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!users.ok) throw new Error("NetBird user lookup failed");
+  const current = z
+    .array(z.object({ id: z.string(), is_current: z.boolean() }))
+    .parse(await users.json())
+    .filter((u) => u.is_current);
+  if (current.length !== 1) throw new Error("NetBird owner not found");
+  const response = await fetch(
+    origin + "/api/users/" + encodeURIComponent(current[0].id) + "/tokens",
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ name: "jaritanet-pulumi", expires_in: 90 }),
+      signal: AbortSignal.timeout(20000),
+    },
   );
-  const [updated] = schema.parse(await api("accounts"));
-  if (updated.settings.dns_domain !== domain)
-    throw new Error("NetBird DNS verification failed");
+  if (!response.ok) throw new Error("NetBird token creation failed");
+  return z
+    .object({ plain_token: z.string().min(1) })
+    .parse(await response.json()).plain_token;
 }
 
 if (import.meta.main) {
-  // The ingress may exist before DNS and TLS are ready on a fresh gateway.
   const { setTimeout: delay } = await import("node:timers/promises");
   let done = false;
   for (let attempt = 0; attempt < 30; attempt++) {
     try {
-      await configureDns(
+      const token = await providerToken(
         process.env.NETBIRD_URL!,
         process.env.NETBIRD_PASSWORD!,
-        process.env.NETBIRD_DNS_DOMAIN!,
+        process.env.PULUMI_COMMAND_STDOUT?.trim(),
       );
+      process.stdout.write(token);
       done = true;
       break;
     } catch {
@@ -146,9 +160,7 @@ if (import.meta.main) {
     }
   }
   if (!done) {
-    process.stderr.write(
-      "NetBird DNS configuration failed; check ingress and owner credentials.\n",
-    );
+    process.stderr.write("NetBird provider token bootstrap failed.\n");
     process.exitCode = 1;
   }
 }

@@ -1572,11 +1572,14 @@ Live tradeoffs worth knowing, not necessarily bugs:
 
 ### NetBird DNS
 
-Pulumi reconciles the account's `dns_domain` to `nb.blit.cc` after the
-management ingress starts. It authenticates with the managed owner password
-from 1Password. Other account settings are preserved. The command runs when
-its script or inputs change. To reconcile dashboard drift, replace the
-`netbird-account-dns` Pulumi command resource on the next update.
+Pulumi manages the account DNS suffix through the official NetBird Terraform
+provider, bridged by Pulumi. After management ingress starts, a local command
+uses the managed owner login to create an admin PAT when needed. It checks the
+previous token daily on deployments and reuses it while valid. Tokens expire
+after 90 days. The encrypted Pulumi output is also synced to the managed
+NetBird Login in JARITANET-LOGINS by the existing post-deploy task. The
+provider preserves other account settings. Run a Pulumi refresh to detect
+dashboard drift before applying the desired suffix.
 
 Cloudflare publishes unproxied A records for sympathy, kratt and lady using
 their assigned private NetBird addresses. These records are publicly

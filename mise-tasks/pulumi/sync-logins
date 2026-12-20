@@ -8,12 +8,13 @@ vault=JARITANET-LOGINS
 login=$(env -u OP_LOGINS_TOKEN "$MISE_TASK_DIR/_default" stack output netbirdOwnerLogin -s main --json --show-secrets)
 export OP_SERVICE_ACCOUNT_TOKEN=$OP_LOGINS_TOKEN
 unset OP_LOGINS_TOKEN
-jq -e '.username=="jc@blit.cc" and .url=="https://bird.blit.cc" and (.password|type=="string" and length==40)' <<<"$login" >/dev/null
+jq -e '.username=="jc@blit.cc" and .url=="https://bird.blit.cc" and (.password|type=="string" and length==40) and (.apiToken|type=="string" and startswith("nbp_"))' <<<"$login" >/dev/null
 matches() {
   jq -e --slurpfile login /dev/fd/3 '
     any(.fields[]; .purpose=="PASSWORD" and .value==$login[0].password) and
     any(.fields[]; .purpose=="USERNAME" and .value==$login[0].username) and
-    any(.urls[]; .href==$login[0].url)
+    any(.urls[]; .href==$login[0].url) and
+    any(.fields[]; .id=="apiToken" and .value==$login[0].apiToken)
   ' 3<<<"$login" >/dev/null
 }
 items=$(op item list --vault "$vault" --format json)
@@ -33,6 +34,7 @@ else
 fi
 jq --slurpfile login /dev/fd/3 '
   .urls=[{primary:true,href:$login[0].url}] |
+  .fields = ([.fields[] | select(.id!="apiToken")] + [{id:"apiToken",label:"API token",type:"CONCEALED",value:$login[0].apiToken}]) |
   (.fields[]|select(.purpose=="USERNAME")).value=$login[0].username |
   (.fields[]|select(.purpose=="PASSWORD")).value=$login[0].password
 ' 3<<<"$login" <<<"$item" | op item "${write[@]}" --vault "$vault" --format json --reveal | matches

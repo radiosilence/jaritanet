@@ -1,16 +1,29 @@
 import { expect, it, vi } from "vitest";
-import { configureDns } from "./netbird-account.ts";
+import { providerToken } from "./netbird-account.ts";
 
-it("updates only the DNS suffix and leaves an already matching account alone", async () => {
-  let settings = {
-    dns_domain: "netbird.selfhosted",
-    network_range: "10.91.0.0/16",
-    pq_mlkem_mode: "permissive",
-  };
-  let writes = 0;
+it("reuses a working provider token", async () => {
+  const fetchMock = vi.fn(async () => Response.json([]));
+  vi.stubGlobal("fetch", fetchMock);
+  try {
+    expect(
+      await providerToken("https://bird.blit.cc", "password", "nbp_existing"),
+    ).toBe("nbp_existing");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("bootstraps a replacement token with the owner login", async () => {
   let state = "";
   const fetchMock = vi.fn(async (input: URL | string, init?: RequestInit) => {
     const url = new URL(input);
+    if (
+      url.pathname === "/api/users" &&
+      (init?.headers as Record<string, string>)?.Authorization ===
+        "Token nbp_old"
+    )
+      return new Response(null, { status: 401 });
     if (url.pathname === "/oauth2/auth" && init?.method !== "POST") {
       state = url.searchParams.get("state")!;
       return new Response(
@@ -29,26 +42,23 @@ it("updates only the DNS suffix and leaves an already matching account alone", a
         },
       });
     if (url.pathname === "/oauth2/token")
-      return Response.json({ access_token: "test" });
-    if (url.pathname === "/api/accounts")
-      return Response.json([{ id: "account", settings }]);
-    if (url.pathname === "/api/accounts/account" && init?.method === "PUT") {
-      writes++;
-      settings = JSON.parse(String(init.body)).settings;
-      return Response.json({});
+      return Response.json({ access_token: "session" });
+    if (url.pathname === "/api/users")
+      return Response.json([{ id: "owner", is_current: true }]);
+    if (url.pathname === "/api/users/owner/tokens" && init?.method === "POST") {
+      expect(JSON.parse(String(init.body))).toEqual({
+        name: "jaritanet-pulumi",
+        expires_in: 90,
+      });
+      return Response.json({ plain_token: "nbp_new" });
     }
     throw Error("Unexpected request");
   });
   vi.stubGlobal("fetch", fetchMock);
   try {
-    await configureDns("https://bird.blit.cc", "test-password", "nb.blit.cc");
-    expect(settings).toEqual({
-      dns_domain: "nb.blit.cc",
-      network_range: "10.91.0.0/16",
-      pq_mlkem_mode: "permissive",
-    });
-    await configureDns("https://bird.blit.cc", "test-password", "nb.blit.cc");
-    expect(writes).toBe(1);
+    expect(
+      await providerToken("https://bird.blit.cc", "password", "nbp_old"),
+    ).toBe("nbp_new");
   } finally {
     vi.unstubAllGlobals();
   }

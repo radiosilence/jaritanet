@@ -7,6 +7,7 @@ import * as command from "@pulumi/command";
 import { fileURLToPath } from "node:url";
 import * as z from "zod";
 import { VERSIONS } from "./versions.ts";
+import { NetbirdAccountSettings, NetbirdProvider } from "./netbird-provider.ts";
 
 // Hysteria owns UDP 3478, including on the gateway.
 export const STUN_PORT = 3479;
@@ -248,25 +249,32 @@ export function createNetbird(
   const script = fileURLToPath(
     new URL("./netbird-account.ts", import.meta.url),
   );
-  new command.local.Command(
-    "netbird-account-dns",
+  const token = new command.local.Command(
+    "netbird-provider-token",
     {
       create: "node " + JSON.stringify(script),
       update: "node " + JSON.stringify(script),
       environment: {
         NETBIRD_URL: url,
         NETBIRD_PASSWORD: pulumi.secret(credentials.NETBIRD_OWNER_PASSWORD),
-        NETBIRD_DNS_DOMAIN: "nb.blit.cc",
       },
+      logging: "none",
+      addPreviousOutputInEnv: true,
       triggers: [
+        new Date().toISOString().slice(0, 10),
         createHash("sha256").update(readFileSync(script)).digest("hex"),
       ],
     },
     { dependsOn: [ingress], additionalSecretOutputs: ["stdout", "stderr"] },
   );
+  const netbird = new NetbirdProvider("netbird", url, token.stdout);
+  new NetbirdAccountSettings("netbird-account", "nb.blit.cc", {
+    provider: netbird,
+  });
   return pulumi.secret({
     username,
     password: credentials.NETBIRD_OWNER_PASSWORD,
+    apiToken: token.stdout,
     url,
   });
 }
