@@ -155,6 +155,30 @@ before relying on local ingress for enrolment. To roll back, restore
 `prepare` with tailscaled connected and redeploy. The node IP change restarts
 k3s in either direction. Keep public SSH available throughout.
 
+### Checking gateway independence
+
+Xray forwards public HTTPS to Traefik on loopback. Traefik gets the local
+management endpoint from Kubernetes. All three pods use the gateway kubelet's
+resolver file so ACME and external lookups work even if CoreDNS is on an
+offline agent. Keep cluster-only DNS names out of this startup path.
+
+Run `mise run netbird:check-bootstrap` from outside the cluster. It checks the
+gateway address, API route, local pods and endpoints, then verifies TLS and
+OIDC discovery by public DNS and by the gateway IPv4 address. A passing check
+on a running cluster cannot prove boot order.
+
+For a cold boot drill, use a disposable gateway with its own public endpoint
+and set `KUBE_CONTEXT` and `NETBIRD_HOST` accordingly, or use an approved
+maintenance window. Keep
+public SSH available, leave agents offline and prevent both mesh clients from
+starting before reboot. Verify the boot ID changed. Run
+`mise run netbird:check-bootstrap --isolated` before restoring clients.
+This also requires absent mesh interfaces and Default DNS on all three pods.
+Restore gateway clients first, then agents. Run `mise run netbird:check-mesh`
+for marked route lookups and full-size IPv4 pings over wt0. While Tailscale
+carries production routes, rerun `mise run netbird:probe` and
+`mise run k3s:check-gateway`. These checks never stop services or change routes.
+
 ## NetBird
 
 The combined server and dashboard share one pod on sympathy. Xray forwards

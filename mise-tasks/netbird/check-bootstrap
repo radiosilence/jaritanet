@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+#MISE description="Check the public gateway and local NetBird chain without contacting agents"
+set -euo pipefail
+
+[[ $# == 0 || ( $# == 1 && $1 == --isolated ) ]] || exit 2
+cluster() {
+  kubectl --context "${KUBE_CONTEXT:-jaritanet}" --request-timeout=15s "$@"
+}
+server=$(cluster get nodes -l node-role.kubernetes.io/control-plane -o json |
+  jq -er '.items | select(length==1) | .[0] | select(any(.status.addresses[]; .type=="InternalIP" and .address=="10.99.0.1")) | .metadata.name')
+ip=$(cluster config view --minify -o jsonpath='{.clusters[0].cluster.server}' | sed -E 's#^https://([0-9.]+):6443$#\1#')
+[[ $ip =~ ^[0-9.]+$ ]]
+host=${NETBIRD_HOST:-bird.blit.cc}
+for selector in app=xray app.kubernetes.io/name=traefik app=netbird; do
+  cluster -n jaritanet get pods -l "$selector" --field-selector "spec.nodeName=$server" -o json |
+    jq -er --arg app "$selector" --arg mode "${1:-}" '.items | map(select(.metadata.deletionTimestamp==null and any(.status.conditions[]; .type=="Ready" and .status=="True"))) |
+      select(length==1) | .[0] | select($mode=="" or .spec.dnsPolicy=="Default") | "\($app) ready on \(.spec.nodeName), DNS \(.spec.dnsPolicy)"'
+done
+cluster -n jaritanet get endpointslice -l kubernetes.io/service-name=netbird -o json |
+  jq -er --arg server "$server" '[.items[].endpoints[] | select(.conditions.ready)] |
+    select(length>0 and all(.[]; .nodeName==$server)) | "Management endpoints local to \($server)"'
+pod=$(cluster -n kube-system get pod -l k8s-app=cilium --field-selector "spec.nodeName=$server,status.phase=Running" -o jsonpath='{.items[0].metadata.name}')
+# shellcheck disable=SC2016
+cluster -n kube-system exec "$pod" -c cilium-agent -- sh -ec '
+  ip -4 addr show dev jnet0 | grep -F "inet 10.99.0.1/32 "
+  ip -4 route get "$1" | grep "dev lo "
+  if [ "$2" = --isolated ]; then
+    for dev in wt0 tailscale0; do
+      if ip link show "$dev" >/dev/null 2>&1; then echo "$dev still present" >&2; exit 1; fi
+    done
+  fi
+' sh "$ip" "${1:-}"
+for resolve in public pinned; do
+  args=(--ipv4)
+  if [[ $resolve == pinned ]]; then args+=(--resolve "$host:443:$ip"); fi
+  curl --noproxy '*' -fsS --max-time 12 "${args[@]}" "https://$host/oauth2/.well-known/openid-configuration" |
+    jq -er --arg issuer "https://$host/oauth2" 'select(.issuer==$issuer) | .issuer'
+done
