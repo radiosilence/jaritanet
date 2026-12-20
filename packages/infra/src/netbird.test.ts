@@ -7,12 +7,13 @@ import { NetbirdCredentials, serverConfig, ownerGuard } from "./netbird.ts";
 import { execFileSync } from "node:child_process";
 import { expect, it } from "vitest";
 
+const denied = (path: string) =>
+  [...ownerGuard.matchAll(/!(PathPrefix|Path)\(`([^`]+)`\)/g)].some(
+    ([, kind, value]) =>
+      value && (kind === "Path" ? path === value : path.startsWith(value)),
+  );
+
 it("keeps first-owner setup private while allowing setup keys", () => {
-  const denied = (path: string) =>
-    [...ownerGuard.matchAll(/!(PathPrefix|Path)\(`([^`]+)`\)/g)].some(
-      ([, kind, value]) =>
-        value && (kind === "Path" ? path === value : path.startsWith(value)),
-    );
   expect(denied("/api/setup")).toBe(true);
   expect(denied("/api/setup/")).toBe(true);
   expect(denied("/api/setup-keys")).toBe(false);
@@ -56,6 +57,8 @@ it("checks both databases and reads the key fingerprint without storing the key"
       db.close();
     }
     expect(validateSnapshot(archive())).toBe("a".repeat(64));
+    writeFileSync(join(dir, "idp.db"), "");
+    expect(() => validateSnapshot(archive())).toThrow();
     writeFileSync(join(dir, "idp.db"), "not a database");
     expect(() => validateSnapshot(archive())).toThrow();
   } finally {

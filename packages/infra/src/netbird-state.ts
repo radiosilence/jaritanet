@@ -1,6 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  statSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -30,6 +36,8 @@ export function validateSnapshot(input: Buffer) {
   try {
     tar("-xzf", "-", "-C", dir);
     for (const file of ["store.db", "idp.db"]) {
+      if (!statSync(join(dir, file)).size)
+        throw new Error("Empty NetBird database");
       const db = new DatabaseSync(join(dir, file), { readOnly: true });
       try {
         if (db.prepare("PRAGMA quick_check").get()?.quick_check !== "ok")
@@ -156,7 +164,7 @@ if (import.meta.main) {
     const { id } = z.object({ id: z.string().min(1) }).parse(JSON.parse(item));
     if (!download(id).equals(snapshot))
       throw new Error("1Password backup verification failed");
-    console.log("Verified document", id);
+    process.stdout.write(`Verified document ${id}\n`);
   }
   remote(
     "k3s kubectl -n jaritanet rollout status deployment/netbird --timeout=180s >&2",

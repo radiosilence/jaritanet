@@ -9,13 +9,13 @@ import { VERSIONS } from "./versions.ts";
 export const STUN_PORT = 3479;
 const backend = 8081;
 
-const key = z
+const serverKey = z
   .base64()
   .refine((value) => Buffer.from(value, "base64").length === 32);
 export const NetbirdCredentials = z.object({
-  NETBIRD_RELAY_SECRET: key,
+  NETBIRD_RELAY_SECRET: serverKey,
   NETBIRD_COOKIE_KEY: z.string().regex(/^[a-f0-9]{32}$/),
-  NETBIRD_STORE_KEY: key,
+  NETBIRD_STORE_KEY: serverKey,
   NETBIRD_OWNER_HASH: z.string().regex(/^\$2[aby]\$12\$[./A-Za-z0-9]{53}$/),
   NETBIRD_OWNER_PASSWORD: z.string().length(40),
 });
@@ -65,14 +65,13 @@ export function createNetbird(
   const labels = { app: name };
   const metadata = { name, namespace };
   const url = `https://${host}`;
+  const config = serverConfig(url, credentials);
   const secret = new k8s.core.v1.Secret(
     name,
     {
       metadata,
       stringData: {
-        "config.yaml": pulumi.secret(
-          JSON.stringify(serverConfig(url, credentials)),
-        ),
+        "config.yaml": pulumi.secret(JSON.stringify(config)),
         "store-id": createHash("sha256")
           .update(credentials.NETBIRD_STORE_KEY)
           .digest("hex"),
@@ -110,7 +109,7 @@ export function createNetbird(
     AUTH_AUDIENCE: "netbird-dashboard",
     AUTH_CLIENT_ID: "netbird-dashboard",
     AUTH_CLIENT_SECRET: "",
-    AUTH_AUTHORITY: issuer,
+    AUTH_AUTHORITY: config.server.auth.issuer,
     USE_AUTH0: "false",
     AUTH_SUPPORTED_SCOPES: "openid profile email groups",
     AUTH_REDIRECT_URI: "/nb-auth",

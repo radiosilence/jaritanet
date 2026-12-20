@@ -131,7 +131,7 @@ section, hands its `secrets` section to `infra/src/secrets.ts` as JSON, and
 runs the Pulumi CLI. CI uses
 `OP_SERVICE_ACCOUNT_TOKEN`, a service account that can read that vault and
 nothing more. The main-only `generated-logins` environment has a separate
-`OP_LOGINS_TOKEN` for writing bootstrap logins in `JARITANET-LOGINS`.
+`OP_LOGINS_TOKEN` for writing managed logins in `JARITANET-LOGINS`.
 
 - **One read per Pulumi invocation.** 1Password limits service account requests per day for
   the whole account, so the secrets are fields of one item rather than items
