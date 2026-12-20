@@ -54,7 +54,7 @@ export const SambaConfSchema = z.object({
    */
   lanInterface: z.string(),
   /**
-   * `hosts allow` — the meshes and the LAN, excluding public addresses.
+   * `hosts allow` — the tailnet and the LAN, never the internet.
    *
    * Both address families, because avahi announces the node's IPv6 addresses
    * alongside its IPv4 one and Apple clients prefer IPv6 when a name has both.
@@ -65,7 +65,6 @@ export const SambaConfSchema = z.object({
     .array(z.string())
     .default([
       "100.64.0.0/10",
-      "10.91.0.0/16",
       "192.168.0.0/16",
       "127.0.0.1",
       "fe80::/10",
@@ -77,6 +76,8 @@ export const SambaConfSchema = z.object({
    * read fails — which is why this is named rather than defaulted to `nobody`.
    */
   guestAccount: z.string(),
+  /** Individual IPv4 clients outside the shared LAN and tailnet ranges. */
+  allowedPeers: z.array(z.ipv4()).default([]),
   /** uid/gid the guest account resolves to on the node. */
   guestUid: z.number().default(1000),
   guestGid: z.number().default(1000),

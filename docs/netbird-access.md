@@ -88,8 +88,7 @@ reviewed. A normal Pulumi deploy leaves dashboard edits alone.
 
 At home, keep using lady on the LAN. Avahi advertises the read-only shares
 on eno1. For remote use, keep the current Tailscale path until you have
-tested playback over NetBird. The current Apple TV is 10.91.174.240.
-To set up a replacement, remove the old peer and follow these steps.
+tested the following over NetBird.
 
 1. Install [NetBird TV](https://docs.netbird.io/get-started/install/tvos).
    Set **Settings → Change Server** to `https://bird.blit.cc`, then sign
@@ -98,15 +97,20 @@ To set up a replacement, remove the old peer and follow these steps.
 2. Create **Jaritanet TV** containing just the TV and **Jaritanet files**
    containing just lady. Create **Jaritanet SMB** from TV to files,
    unidirectional TCP port **445** only. The checker recognises this optional
-   policy and checks for a single tvOS source. A TV enrolled by setup key
-   has no user ID, just like an infrastructure node. Keep it out of the
-   server group.
-3. Samba accepts the NetBird subnet alongside the LAN and Tailscale.
-   NetBird policy limits remote TV access to TCP 445 on lady. The Samba
-   shares are read-only and guest-accessible.
+   policy and expects the third personal peer in the TV group alone.
+3. In [services.ts](../packages/infra/src/services.ts), add just the TV's
+   IPv4 address to Samba's `allowedPeers` via PR. Remove stale addresses
+   before re-enrolment. The shares are guest-readable, so keep this list
+   narrow. Existing LAN and Tailscale ranges stay in place.
 4. After deployment, add lady's NetBird address manually as an SMB server
    in Infuse. Test playback off the LAN. Verify the TV cannot reach SSH.
-   To revoke, disable the policy and remove the TV peer. Run the checks above.
+   To revoke, disable the policy, remove the TV peer and remove its Samba
+   address. Run the checks above.
+
+## TV peer checks
+
+A TV enrolled by setup key has no user ID. Keep it out of the server group.
+The optional Jaritanet SMB policy permits only TCP 445 from TV to lady.
 
 ## Before testing k3s routes
 
