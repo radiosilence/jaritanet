@@ -11,7 +11,7 @@ export function stageNetbird(
   ready: pulumi.Resource,
 ) {
   const script = readFileSync(
-    new URL("./netbird-host.sh", import.meta.url),
+    new URL("../scripts/install-netbird.sh", import.meta.url),
     "utf8",
   );
   return new command.remote.Command(

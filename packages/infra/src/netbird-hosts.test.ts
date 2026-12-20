@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
-import { check, prepare, enrol } from "./netbird-hosts.ts";
+import { check, prepare, enrol, waitForPeer } from "./netbird-hosts.ts";
 
 function fixture() {
   const peers = ["laptop", "phone"].map((id) => ({
@@ -127,7 +127,7 @@ it("revokes the one-off key even on SSH failure, passing it only over stdin", as
 
 it("accepts Cilium's local default but refuses a covering or nested route", () => {
   const script = readFileSync(
-    new URL("./netbird-host.sh", import.meta.url),
+    new URL("../scripts/install-netbird.sh", import.meta.url),
     "utf8",
   );
   const guard = script.slice(
@@ -161,7 +161,7 @@ it("accepts Cilium's local default but refuses a covering or nested route", () =
 
 it("parses both the seed installer and its nested enrolment helper", () => {
   const script = readFileSync(
-    new URL("./netbird-host.sh", import.meta.url),
+    new URL("../scripts/install-netbird.sh", import.meta.url),
     "utf8",
   );
   const helper = script.split("<<'ENROL'\n")[1].split("\nENROL\n")[0];
@@ -174,4 +174,46 @@ it("parses both the seed installer and its nested enrolment helper", () => {
     "--setup-key-file",
   ])
     expect(helper).toContain(flag);
+});
+
+it("waits for kratt by its peer name even with a provider hostname", async () => {
+  const state = fixture();
+  const server = {
+    id: "remote",
+    name: "kratt",
+    hostname: "s67511",
+    user_id: "",
+    ip: "10.91.1.3",
+    connected: false,
+    local_flags: {
+      disable_dns: true,
+      disable_client_routes: true,
+      disable_server_routes: true,
+      disable_firewall: false,
+      server_ssh_allowed: false,
+    },
+  };
+  state.groups[1].peers.push(server);
+  const api = async (path: string) =>
+    ({
+      accounts: [{ settings: { network_range: state.range } }],
+      peers: [...state.peers, server],
+      groups: state.groups,
+      policies: state.policies,
+      routes: [],
+      networks: [],
+      "setup-keys": [],
+    })[path];
+  vi.useFakeTimers();
+  try {
+    const pending = waitForPeer(api, "kratt", 2);
+    await vi.advanceTimersByTimeAsync(1000);
+    server.connected = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    await pending;
+    server.local_flags.disable_dns = false;
+    await expect(waitForPeer(api, "kratt", 1)).rejects.toThrow("unsafe");
+  } finally {
+    vi.useRealTimers();
+  }
 });
