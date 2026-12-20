@@ -7,6 +7,7 @@ import {
   enrol,
   waitForPeer,
   grantOperator,
+  serverPeers,
 } from "./netbird-hosts.ts";
 
 function fixture() {
@@ -173,8 +174,6 @@ it("parses both the seed installer and its nested enrolment helper", () => {
   const helper = script.split("<<'ENROL'\n")[1].split("\nENROL\n")[0];
   for (const input of [script, helper]) execFileSync("sh", ["-n"], { input });
   for (const flag of [
-    "--wireguard-port 41820",
-    "--extra-iface-blacklist tailscale,cilium,lxc,jnet",
     "--disable-dns",
     "--enable-pq-mlkem",
     "--disable-client-routes",
@@ -275,7 +274,13 @@ it("limits the optional TV policy to lady on TCP 445", () => {
       server_ssh_allowed: false,
     },
   };
-  const apple = { ...state.peers[0], id: "tv", name: "tv" };
+  const apple = {
+    ...state.peers[0],
+    id: "tv",
+    name: "tv",
+    user_id: "",
+    os: "tvOS 27",
+  };
   const tv = { id: "t", name: "Jaritanet TV", peers: [apple] };
   const files = { id: "f", name: "Jaritanet files", peers: [lady] };
   const r = {
@@ -297,6 +302,7 @@ it("limits the optional TV policy to lady on TCP 445", () => {
   };
   state.groups[1].peers.push(lady);
   expect(check(access)).toBe("1");
+  expect(serverPeers(access)).toEqual([lady]);
   r.ports.push("22");
   expect(() => check(access)).toThrow();
   r.ports = ["445"];

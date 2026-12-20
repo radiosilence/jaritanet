@@ -106,3 +106,19 @@ existing hostname and **omit** `--setup-key-file` and its argument. Check
 the endpoints again. To roll back, stop the NetBird service, restore the
 saved profile with mode 0600 and restart the service. Remove the temporary
 copy after verification.
+
+## Rehearsing route management
+
+Run `mise run netbird:hosts routes` for a read-only plan. This requires
+the operator API credential and Kubernetes access. The planner checks the
+server group against live node identities, addresses, MTUs and routes.
+It derives disposable /32s inside 10.98.0.0/24 from the pod subnet numbers.
+Only the server group is eligible, even if the TV also used a setup key.
+
+With no active setup keys, routes or Networks and server routing still
+disabled, run `mise run netbird:hosts rehearse`. It creates **disabled**
+non-masqueraded routes, verifies each record, removes its own records and
+checks the baseline again. Avoid concurrent management edits. If interrupted,
+audit the routes before retrying. Inspect any remaining test records by
+network ID, peer and prefix before removing them. A successful rehearsal
+only proves API behaviour. No packets traverse these routes.

@@ -1,3 +1,8 @@
+import {
+  inspectCluster,
+  planRoutes,
+  rehearseRoutes,
+} from "./netbird-routes.ts";
 import { setTimeout as delay } from "node:timers/promises";
 import { execFileSync, spawnSync } from "node:child_process";
 import { z } from "zod";
@@ -177,7 +182,7 @@ function checkExtra(state: State, p: State["policies"][number]) {
   if (media) {
     const target = singleMember(state, files);
     if (
-      !source.user_id ||
+      !source.os?.startsWith("tvOS ") ||
       target.name !== "lady" ||
       target.user_id ||
       r.ports?.length !== 1 ||
@@ -192,6 +197,13 @@ function checkExtra(state: State, p: State["policies"][number]) {
   ) {
     throw Error("Expected a single personal Mac as operator");
   }
+}
+
+// A TV enrolled by setup key also has an empty user_id. Only the
+// validated server group is eligible to distribute cluster routes.
+export function serverPeers(state: State) {
+  const ids = new Set(members(state, servers)?.peers?.map((p) => p.id));
+  return state.peers.filter((p) => ids.has(p.id));
 }
 
 export function check(state: State) {
@@ -231,7 +243,7 @@ export function check(state: State) {
       throw Error("Review membership of " + name);
   }
   // --hostname sets the peer name. The OS hostname can be provider-assigned.
-  const enrolled = state.peers.filter((p) => !p.user_id);
+  const enrolled = serverPeers(state);
   if (
     new Set(enrolled.map((p) => p.name)).size !== enrolled.length ||
     enrolled.some(
@@ -355,8 +367,7 @@ export async function waitForPeer(
 ): Promise<void> {
   const state = await readState(api);
   check(state);
-  if (state.peers.some((p) => !p.user_id && p.name === host && p.connected))
-    return;
+  if (serverPeers(state).some((p) => p.name === host && p.connected)) return;
   if (attempts <= 1)
     throw Error("Peer not connected. Inspect the account before retrying");
   await delay(2000);
@@ -365,9 +376,19 @@ export async function waitForPeer(
 
 async function main() {
   const [action, ...args] = process.argv.slice(2);
-  if (!["audit", "prepare", "check", "enrol", "operator"].includes(action))
+  if (
+    ![
+      "audit",
+      "prepare",
+      "check",
+      "enrol",
+      "operator",
+      "routes",
+      "rehearse",
+    ].includes(action)
+  )
     throw Error(
-      "Use audit, prepare <id> <id>, check, operator <mac-peer-id> or enrol <host> <ssh-target>",
+      "Use audit, routes, rehearse, prepare <id> <id>, check, operator <mac-peer-id> or enrol <host> <ssh-target>",
     );
   const token = execFileSync(
     "op",
@@ -387,6 +408,7 @@ async function main() {
     });
     if (!response.ok)
       throw Error("NetBird " + path + " returned " + response.status);
+    if (method === "DELETE") return;
     return response.json();
   };
   const state = await readState(api);
@@ -406,6 +428,18 @@ async function main() {
     );
     return;
   }
+  if (action === "routes" || action === "rehearse") {
+    const groupId = check(state);
+    const plan = planRoutes(inspectCluster(), serverPeers(state), groupId);
+    if (action === "rehearse") {
+      await rehearseRoutes(plan, api);
+      check(await readState(api));
+      process.stdout.write("Disabled routes verified and removed\n");
+      return;
+    }
+    process.stdout.write(JSON.stringify(plan, null, 2) + "\n");
+    return;
+  }
   if (action === "operator") {
     await grantOperator(api, state, args[0]);
     check(await readState(api));
@@ -421,8 +455,7 @@ async function main() {
   check(state);
   process.stdout.write(
     "Account ready. Enrolled servers\n" +
-      state.peers
-        .filter((p) => !p.user_id)
+      serverPeers(state)
         .map((p) => [p.name, p.ip, p.connected].join(" "))
         .join("\n") +
       "\n",
