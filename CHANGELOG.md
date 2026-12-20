@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use the gateway's host address for k3s so local ingress can start before
+  mesh enrolment. Verify the advertised node IP when restarting the server.
 - Start gateway ingress before provisioning remote entries. Stage a host-owned
   address so its route can be verified before changing the k3s node IP.
 - Select exits by hostname so a missing node can join later. Check local HTTPS

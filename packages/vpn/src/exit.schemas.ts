@@ -37,7 +37,7 @@ export const CountryCode = z
  * deletion or state loss on an exit node does the same, and the failure is
  * quiet — the DaemonSet stays healthy and the profile stays valid while the
  * entry dials an address nobody answers on. So it is updated by hand, from
- * `kubectl get node <name> -o wide`, whenever that happens.
+ * `tailscale ip -4` on the host, whenever that happens.
  *
  * Reading it from the Node's `InternalIP` would be self-correcting (a seeded
  * agent joins with `--node-ip=$(tailscale ip -4)`, so the value is already

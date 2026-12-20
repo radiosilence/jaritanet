@@ -7,6 +7,22 @@ import type * as z from "zod";
 import type { K3sConfSchema } from "./k3s.schemas.ts";
 import type { SshConnection } from "./vps.ts";
 
+export function gatewayNodeIp(
+  address: z.infer<typeof K3sConfSchema>["gatewayAddress"],
+) {
+  return address?.mode === "active"
+    ? `NODE_IP="${address.ip}"
+if ! ip -4 -o addr show dev jnet0 | grep -Fq "inet $NODE_IP/32 "; then
+  echo "Gateway address $NODE_IP is absent from jnet0" >&2
+  exit 1
+fi`
+    : `NODE_IP="$(tailscale ip -4 2>/dev/null | head -1)"
+if [ -z "$NODE_IP" ]; then
+  echo "tailscale reports no IPv4 address — cannot set node-ip" >&2
+  exit 1
+fi`;
+}
+
 /**
  * Runs a Kubernetes control plane on the gateway VPS itself, and hands its
  * kubeconfig back to Pulumi.
@@ -71,15 +87,7 @@ export function createK3s(
     {
       connection,
       create: pulumi.interpolate`set -euo pipefail
-${
-  local
-    ? `NODE_IP="${address.ip}"`
-    : `NODE_IP="$(tailscale ip -4 2>/dev/null | head -1)"
-if [ -z "$NODE_IP" ]; then
-  echo "tailscale reports no IPv4 address — cannot set node-ip" >&2
-  exit 1
-fi`
-}
+${gatewayNodeIp(address)}
 mkdir -p /etc/rancher/k3s
 cat > /etc/rancher/k3s/config.yaml << EOF
 node-ip: "$NODE_IP"
@@ -109,9 +117,19 @@ if systemctl is-active --quiet k3s; then
   node=$(hostname | tr '[:upper:]' '[:lower:]')
   configz=""
   for i in $(seq 1 60); do
-    configz=$(k3s kubectl get --raw "/api/v1/nodes/$node/proxy/configz" 2>/dev/null) && break
+    # The proxy can still answer on the previous address during migration.
+    current=$(k3s kubectl --request-timeout=5s get node "$node" -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}' 2>/dev/null) || current=""
+    if [ "$current" != "$NODE_IP" ]; then
+      sleep 5
+      continue
+    fi
+    configz=$(k3s kubectl --request-timeout=5s get --raw "/api/v1/nodes/$node/proxy/configz" 2>/dev/null) && break
     sleep 5
   done
+  if [ "$current" != "$NODE_IP" ]; then
+    echo "$node reported InternalIP $current, expected $NODE_IP" >&2
+    exit 1
+  fi
   case "$configz" in
     *'"imageMaximumGCAge":"72h0m0s"'*) ;;
     *) echo "the kubelet did not load the image GC drop-in" >&2; exit 1 ;;
