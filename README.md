@@ -7,6 +7,7 @@ Infrastructure-as-code monorepo for a single Hetzner VPS that runs its own Kuber
 [NetBird](docs/architecture.md#netbird) runs on sympathy at `bird.blit.cc`.
 Tailscale still carries cluster traffic while NetBird is evaluated.
 [Change NetBird rules, test SSH or add Infuse](docs/netbird-access.md).
+[Add a tiny PC from the home LAN](docs/tiny-pc.md).
 
 ## Architecture
 
