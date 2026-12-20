@@ -426,6 +426,10 @@ runcmd:
         INSTALL_K3S_EXEC="agent --node-ip=\$NODE_IP$LABEL_ARGS" \\
         sh -
 YAML
+    if [[ ${SEED_NETBIRD:-} == 1 ]]; then
+      printf '  - - sh\n    - -c\n    - |\n'
+      sed 's/^/      /' packages/infra/src/netbird-host.sh
+    fi
   fi
 
   printf '\nfinal_message: "%s up after $UPTIME seconds"\n' "$HOSTNAME"

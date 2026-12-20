@@ -157,5 +157,5 @@ done`,
     [tailscale, retire, firewall],
   );
 
-  return { agent, name };
+  return { agent, name, server, connection };
 }

@@ -176,13 +176,82 @@ deployment. NetBird reapplies the configured hash on restart. Rotate with
 `mise run netbird:credentials rotate-owner` and redeploy. A password set
 in the dashboard lasts only until the server restarts.
 
-Review the default access policy and address range before enrolling peers.
-Do not advertise cluster routes yet.
-
 After deployment, check `kubectl -n jaritanet rollout status deployment/netbird`
 and `curl -fsS https://bird.blit.cc/api/instance` (expect `setup_required` false).
 Check the issuer at `https://bird.blit.cc/oauth2/.well-known/openid-configuration`.
 Test login, gRPC, STUN and forced relay with isolated peers before migration.
+
+### Parallel NetBird enrolment
+
+Keep this phase host-only. On all three nodes the native nftables
+`ip filter ts-input` chain drops sources in `100.64.0.0/10` arriving outside
+`tailscale0` after earlier exceptions. The initial NetBird `100.91.0.0/16`
+falls inside it. The drop counters were zero before server enrolment.
+Keep those rules intact.
+
+The candidate `10.91.0.0/16` was clear of all three hosts' IPv4 routes, the
+two peers' reported interfaces, local Docker networks, the sing-box TUN,
+pods, services and jnet0. Recheck before changing it, especially on roaming
+devices. Xray blocks private destinations and sing-box selects the tailnet
+for CGNAT. Existing profiles cannot provide access to this new range.
+Keep testing with the native clients.
+
+NetBird 0.85.2 accepts private IPv4 prefixes down to /28 subject to capacity.
+[Changing the range](https://github.com/netbirdio/netbird/blob/v0.85.2/management/server/account.go)
+reallocates existing peer addresses. Changing it back can assign different
+IPs again. Plan a maintenance window and obtain approval before renumbering.
+
+1. With management healthy, create an expiring admin PAT in the dashboard
+   and store it as the credential of a 1Password API Credential item
+   `Private/Jaritanet NetBird API`. Run `mise run netbird:hosts audit`.
+   The [official Terraform provider](https://registry.terraform.io/providers/netbirdio/netbird/latest/docs)
+   also needs a token. Keep this bootstrap outside the gateway update so
+   a missing account or token cannot block recovery. The task only needs
+   the personal session. Revoke the PAT after the rollout.
+2. Run `mise run netbird:probe` and `mise run k3s:check-gateway`.
+   Take a verified backup as below before changing the account. In the
+   dashboard set the range to `10.91.0.0/16`, reconnect both devices and
+   audit again. Verify both IPs and identify each peer by ID.
+3. Run `mise run netbird:hosts prepare <laptop-id> <phone-id>`. This creates
+   missing groups and policies. Inspect membership and rules before disabling
+   Default in the dashboard. Retain all protocols between the two personal
+   devices and only ICMP between servers. No device-to-server access.
+   Run `mise run netbird:hosts check`. Resolve drift explicitly. Leave route
+   distribution, DNS changes and setup keys off.
+4. Stage one name at a time in `netbirdHosts` in `stack.ts` through a PR
+   (sympathy, then kratt). For fresh lady use `SEED_NETBIRD=1 mise run seed …`.
+   On existing lady pipe `packages/infra/src/netbird-host.sh` into
+   `ssh jc@lady sudo -n sh -s` over a verified LAN connection. Staging
+   installs the pinned binary and helper without starting either. No key
+   goes on the seed. Verify the SSH host key and passwordless sudo first.
+5. Run `mise run netbird:hosts enrol sympathy root@<gateway-ip>`, then
+   `mise run netbird:hosts check`, `mise run netbird:probe` and
+   `mise run k3s:check-gateway`. Repeat with kratt and lady using their own
+   SSH destinations. Each key expires in ten minutes, joins only the server
+   group and is revoked after SSH returns. A key is a bearer credential,
+   so check the destination and newly registered identity. Never retry
+   without inspecting partial enrolment. Back up again after enrolment.
+6. On each host check `netbird status -d`, `ip -4 rule` and
+   `ip -4 route show table all`. Ping each other server's new IP with
+   `ping -I wt0` in both directions. Check TCP 22 is denied and verify
+   isolation from personal peers. Record direct and relayed paths. Test
+   forced relay on disposable peers before changing any production routes.
+
+To roll back one host, use its existing SSH path, run `netbird down` and
+`systemctl disable --now netbird.service`, then remove its peer and any
+unused key in management. Remove the staging selection. Rerun both routing
+checks. Only restore Default once all servers and setup keys are gone.
+Restore the verified snapshot if the original peer assignments are needed.
+
+NetBird's [Linux routing code](https://github.com/netbirdio/netbird/blob/v0.85.2/client/internal/routemanager/systemops/systemops_linux.go)
+can consult main without its default at priority 105 and table 7120 at 110
+except for control mark `0x1bd00`. Both precede 5207–5209. Verify actual
+rules with client routes disabled. Do not copy the table 52 workaround or
+publish duplicate routes. For a later isolated test use Network Routes
+between cluster peers only. [Unmasqueraded reciprocal routes](https://docs.netbird.io/manage/network-routes/access-control)
+allow unrestricted site-to-site traffic. Enforce source bounds at the host
+and test Cilium ingress and egress denies, pod source IP, DNS, MTU and
+kubelet reachability on a disjoint test range before transferring any /24.
 
 ### NetBird recovery
 
