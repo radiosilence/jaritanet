@@ -122,7 +122,9 @@ flowchart LR
 
 The gateway needs local ingress before a remote entry can enrol through it.
 Traefik selects the gateway by hostname. The gateway entry label starts Xray,
-and each remote entry receives its label after its own site is ready. Pulumi
+and each remote entry receives its label after its own site is ready. On a
+fresh gateway, Pulumi checks the HTTPS handoff on loopback. Waiting for the
+shared Xray rollout would block recovery of an offline labelled entry. Pulumi
 can still report a failed SSH connection to an offline entry. Rerun the
 deployment when the entry returns.
 
@@ -141,6 +143,8 @@ gateway's /32 alongside the existing pod routes.
 
 In `active`, the server reads its node IP from configuration and starts
 without waiting for mesh enrolment. Cilium uses the public API endpoint.
+The gateway starts Tailscale enrolment and policy updates after local HTTPS
+responds. A failed enrolment still fails the update, leaving ingress running.
 Check the node InternalIP, HTTPS through Xray, kubelet logs, pod DNS, source
 IPs and NetworkPolicy across nodes. Test a cold boot with agents offline
 before relying on local ingress for enrolment. To roll back, restore
@@ -175,8 +179,8 @@ They select on the `jaritanet.radiosilence.dev/vpn-entry` node label rather than
 hostname, so serving an entry is a property of a node. `lady` joining the
 cluster does not make it a VPN entry, and making an edge one later is a label
 rather than another module. The gateway is labelled after k3s comes up, by a
-`NodePatch` over the cluster's API, forced for the same reason as an exit's
-(see below).
+`NodePatch` over the cluster's API, with force enabled so a later deploy can
+restore the entry label if it changes.
 
 The key is `VPN_ENTRY_LABEL`, read once, then passed to both that patch and
 every DaemonSet's `nodeSelector` — as a required argument,
@@ -918,7 +922,6 @@ export const exits = z.array(ExitConfSchema).parse([
     name: "lady",
     country: "GB",
     node: "lady",
-    nodeLabel: VPN_EXIT_LABEL,
     server: "100.74.66.121",
   },
 ]);
@@ -960,26 +963,11 @@ never join, so they cannot host one; and a NATed home node can never be an
 entry, which is fundamental rather than a gap. On a node reserved by the
 `vpn-only` taint the exit tolerates it.
 
-**The label is the deployment.** `nodeLabel` decides which machine egresses, and
-its value is the exit's name, so one key serves every exit while each DaemonSet
-selects only its own machine. The DaemonSet controller watches Nodes — so marking one schedules the exit onto
-it and unmarking it tears the pod down, with no `pulumi up` in between. Measured
-on this cluster: `desiredNumberScheduled` went 0 → 1 **1.09s** after the label
-landed, and 1 → 0 **0.36s** after it was removed.
-
-That makes the label the single piece of state an exit depends on, and the only
-one whose absence nothing reports — an unlabelled node is zero pods on a cluster
-that looks perfectly healthy. So `node` names the machine and this program
-applies the label itself, as a `NodePatch` over the Kubernetes API rather than
-SSH: a box seeded from cloud-init has no connection here, but it is a cluster
-member, which is the same reach that carries k3s upgrades to it. `patchForce` is
-what makes that reconcile rather than merely assert — an apply carrying the same
-value co-owns the field without complaint, and it is the diverged state, where
-someone has changed the label by hand, that conflicts with `kubectl label`'s
-field manager and needs forcing back.
-
-Hand-labelling still works, and is how you move an exit for an afternoon. It is
-no longer what holds one in place.
+Each exit DaemonSet selects the kubelet's `kubernetes.io/hostname` label.
+An absent host leaves the DaemonSet with no matching node. Kubernetes starts
+the exit when the host joins, without an API patch or another deployment.
+The client probes configured entries independently. A manually selected
+exit stays pinned because changing it would change the public source address.
 
 `server` is **pinned, not stable**. A tailnet address survives reboots but not a
 re-registration — sympathy's moved from `100.69.78.57` to `100.78.67.16` in #238

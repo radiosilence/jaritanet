@@ -170,13 +170,13 @@ export function createGateway(
 
   // The host carries the mesh even when the cluster has no running pods.
   // Only gateways using the mesh address as their node IP wait for enrolment.
-  const tailscale =
+  const enrol = (dependsOn: pulumi.Resource[]) =>
     gateway.tailnet && tailnetAuthKey
       ? createTailscaleSystemd(
           connection,
           gateway.tailnet,
           pulumi.secret(tailnetAuthKey),
-          { dependsOn: [server], replaceWith: [server] },
+          { dependsOn: [server, ...dependsOn], replaceWith: [server] },
           tailnetApi,
         )
       : undefined;
@@ -186,13 +186,15 @@ export function createGateway(
   // in both cases rather than falling back to insecure-skip-tls-verify.
   const apiHost = apiTailnetName ?? server.ipv4Address;
 
+  const local = gateway.k3s.gatewayAddress?.mode === "active";
+  const early = local ? undefined : enrol([]);
   const k3s = createK3s(
     connection,
     server,
     gateway.k3s,
     apiHost,
     clusterName,
-    tailscale ? [tailscale] : [],
+    early ? [early] : [],
   );
 
   return {
@@ -201,7 +203,8 @@ export function createGateway(
     k3s,
     server,
     sshKey,
-    tailscale,
+    enrolAfterIngress: (ingress: pulumi.Resource) =>
+      local ? enrol([ingress]) : early,
     vpsIp: server.ipv4Address,
   };
 }

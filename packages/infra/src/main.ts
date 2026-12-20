@@ -38,6 +38,7 @@ import {
   type VpnUser,
   VPN_VERSIONS,
 } from "@jaritanet/vpn";
+import * as command from "@pulumi/command";
 import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
 import { warnUnlessCleanMain } from "./checkout.ts";
@@ -99,12 +100,10 @@ export default async function () {
     method: e.method,
     name: e.name,
     node: e.node,
-    nodeLabel: e.nodeLabel,
     port: e.port ?? deriveExitPort(e.name),
     server: e.server,
   }));
-  // An exit presents its machine's address, so a machine has one; the label
-  // that places it carries the exit's name and cannot hold two.
+  // Each exit presents a distinct machine address.
   const exitNodes = resolvedExits.map((e) => e.node);
   if (new Set(exitNodes).size !== exitNodes.length) {
     throw new Error("two exits share a node: a machine hosts one exit");
@@ -177,35 +176,6 @@ export default async function () {
     });
   }
 
-  // Tailnet policy as code — only once an OAuth client exists, so this is a
-  // no-op until the secrets are set (and even then the provider refuses to
-  // touch a policy nobody has imported).
-  const address = gatewayConf.k3s.gatewayAddress;
-  const tailnetPolicy =
-    tailnet.oauth && tailnet.name
-      ? createTailnetPolicy({
-          clientId: pulumi.secret(tailnet.oauth.clientId),
-          clientSecret: pulumi.secret(tailnet.oauth.clientSecret),
-          tailnet: tailnet.name,
-          // Exits are the nodes the cluster's dataplane has to reach, and their
-          // tailnet address is already the one Cilium uses.
-          gatewayIp: address?.ip,
-          clusterPeers: exitConfs.map((exit) => exit.server),
-          owners: tailnet.tagOwners,
-          // Every cluster node advertises its podCIDR. Seeded nodes join under
-          // the gateway's tag, so that one tag covers them all.
-          podNetwork: gatewayConf.tailnet && {
-            cidr: POD_CIDR,
-            routers: [gatewayConf.tailnet.tag],
-          },
-          tags: [
-            ...(gatewayConf.tailnet ? [gatewayConf.tailnet.tag] : []),
-            ...(edges.length ? [EDGE_TAILNET_TAG] : []),
-            ...tailnet.extraTags,
-          ],
-        })
-      : undefined;
-
   // --- DNS: zone modules (fastmail, bluesky) ---
   for (const zone of zones) {
     for (const mod of zone.modules) {
@@ -259,16 +229,6 @@ export default async function () {
     [gw.k3s.install],
   );
 
-  createTailnetRoutes(
-    provider,
-    VPN_VERSIONS.tailscale,
-    address && { name: gatewayConf.name, ip: address.ip },
-    [
-      ...(tailnetPolicy ? [tailnetPolicy] : []),
-      ...(gw.tailscale ? [gw.tailscale] : []),
-    ],
-  );
-
   // Carries `k3s.version` to nodes Pulumi never installed — a seeded agent has
   // no SSH connection here and would otherwise stay on whatever it was flashed
   // with forever. Gated on the CNI because the controller is an ordinary
@@ -276,6 +236,7 @@ export default async function () {
   createK3sUpgrades(provider, gatewayConf.k3s, [cilium]);
   // The pod network rides the tailnet between nodes, and Cilium's packet
   // marks collide with tailscaled's routing rules — see createTailnetRule.
+  const address = gatewayConf.k3s.gatewayAddress;
   createTailnetRule(provider, address?.ip, [cilium]);
 
   // Mark the gateway first. The remote labels depend on their own sites. The
@@ -374,6 +335,71 @@ export default async function () {
       [...transportDeps, traefikRelease],
     );
 
+  // A reinstalled entry may still have its label. Waiting for the shared
+  // DaemonSet would block the SSH work that brings that entry back online.
+  const ingress = xray
+    ? new command.remote.Command(
+        "gateway-ingress-ready",
+        {
+          connection: gw.connection,
+          create: `set -eu
+# Probe only the local TLS handoff. ACME and public DNS may not exist yet.
+for i in $(seq 1 120); do
+  if curl --noproxy '*' -ks --max-time 3 --resolve bootstrap.invalid:443:127.0.0.1 https://bootstrap.invalid/ -o /dev/null; then
+    exit 0
+  fi
+  sleep 2
+done
+echo "Gateway HTTPS did not answer on loopback" >&2
+exit 1`,
+        },
+        {
+          dependsOn: [traefikRelease, ...transportDeps],
+          replaceWith: [gw.server],
+        },
+      )
+    : traefikRelease;
+  const tailscale = gw.enrolAfterIngress(ingress);
+
+  // Tailnet policy as code — only once an OAuth client exists, so this is a
+  // no-op until the secrets are set (and even then the provider refuses to
+  // touch a policy nobody has imported).
+  const tailnetPolicy =
+    tailnet.oauth && tailnet.name
+      ? createTailnetPolicy({
+          clientId: pulumi.secret(tailnet.oauth.clientId),
+          clientSecret: pulumi.secret(tailnet.oauth.clientSecret),
+          tailnet: tailnet.name,
+          dependsOn: address?.mode === "active" ? [ingress] : [],
+          // Exits are the nodes the cluster's dataplane has to reach, and their
+          // tailnet address is already the one Cilium uses.
+          gatewayIp: address?.ip,
+          clusterPeers: exitConfs.map((exit) => exit.server),
+          owners: tailnet.tagOwners,
+          // Every cluster node advertises its podCIDR. Seeded nodes join under
+          // the gateway's tag, so that one tag covers them all.
+          podNetwork: gatewayConf.tailnet && {
+            cidr: POD_CIDR,
+            routers: [gatewayConf.tailnet.tag],
+          },
+          tags: [
+            ...(gatewayConf.tailnet ? [gatewayConf.tailnet.tag] : []),
+            ...(edges.length ? [EDGE_TAILNET_TAG] : []),
+            ...tailnet.extraTags,
+          ],
+        })
+      : undefined;
+
+  createTailnetRoutes(
+    provider,
+    VPN_VERSIONS.tailscale,
+    address && { name: gatewayConf.name, ip: address.ip },
+    [
+      ...(tailnetPolicy ? [tailnetPolicy] : []),
+      ...(tailscale ? [tailscale] : []),
+    ],
+  );
+
   // Entry nodes: boxes at other providers made into cluster nodes over SSH.
   // Each gets a <name>.<zone> A record; its transports, DNS cache and exit are
   // the cluster's DaemonSets, which the labels further down put on it once it
@@ -384,7 +410,6 @@ export default async function () {
       : [],
     hop: gatewayConf.hysteria?.hop,
   };
-  const joined: Record<string, pulumi.Resource> = {};
   if (entryNodes.length) {
     // The node's address is its tailnet address, and the pod network rides the
     // tailnet under the gateway's tag, so a node joins only with both.
@@ -402,7 +427,7 @@ export default async function () {
         adminSshKey: ADMIN_SSH_KEY,
         authKey: pulumi.secret(tailnet.authKey),
         gatewaySshKey: gw.sshKey,
-        dependsOn: [xray ? xray.daemonSet : traefikRelease],
+        dependsOn: [ingress],
         hysteria: entryHysteria,
         join,
         k3s: gatewayConf.k3s,
@@ -410,7 +435,6 @@ export default async function () {
         tailnetApi,
         tailnetTag: gatewayConf.tailnet.tag,
       });
-      joined[node.name] = agent;
       const zone = zones.find((z) => z.name === node.zone);
       if (zone) {
         createServiceRecord(
@@ -455,13 +479,7 @@ export default async function () {
   // Egress exit nodes: ss-rust pinned by node label, hostNetwork, dialled at
   // that node's tailnet address by whichever entry the client picked.
   const exits = resolvedExits.map((e) =>
-    createExit(
-      provider,
-      nsName,
-      e,
-      VPN_RESERVED_TAINT,
-      joined[e.node] ? [joined[e.node]] : [],
-    ),
+    createExit(provider, nsName, e, VPN_RESERVED_TAINT),
   );
 
   const realityFor = (conf: {

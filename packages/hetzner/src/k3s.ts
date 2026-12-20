@@ -44,14 +44,12 @@ export function createK3s(
   // back. k3s calls all three `default`; this package does not know what the
   // cluster is, so the caller says.
   clusterName = "default",
-  mesh: pulumi.Resource[] = [],
+  dependsOn: pulumi.Resource[] = [],
 ) {
   const address = k3s.gatewayAddress;
   const local = address?.mode === "active";
-  const dependsOn = local ? [] : [...mesh];
-  if (address) {
-    dependsOn.push(createGatewayAddress(connection, server, address.ip));
-  }
+  const hostAddress =
+    address && createGatewayAddress(connection, server, address.ip);
 
   // The public address stays in `tls-san` so the API is still reachable there
   // for CI and for a human whose tailnet is the thing that broke.
@@ -129,7 +127,10 @@ fi`,
     // replaceWith re-runs this on a rebuilt box. A new box usually has a new
     // address, but nothing guarantees it, and the install below has no trigger
     // that moves with the machine at all.
-    { dependsOn: [server, ...dependsOn], replaceWith: [server] },
+    {
+      dependsOn: [server, ...dependsOn, ...(hostAddress ? [hostAddress] : [])],
+      replaceWith: [server],
+    },
   );
 
   const install = new command.remote.Command(

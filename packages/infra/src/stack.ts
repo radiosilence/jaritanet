@@ -49,12 +49,6 @@ export const MANAGED_BY = "jaritanet";
 export const VPN_ENTRY_LABEL = "jaritanet.radiosilence.dev/vpn-entry";
 
 /**
- * The node label key marking a machine as an exit; its value is the exit's
- * name, so one key serves every exit (see ExitConfSchema).
- */
-const VPN_EXIT_LABEL = "jaritanet.radiosilence.dev/vpn-exit";
-
-/**
  * The taint reserving a node for the VPN. An entry node exists to be an entry,
  * and an untainted 2 GB box with nothing requested on it is exactly where the
  * scheduler puts an unconstrained pod (nodes.ts tells how Hydra ended up on
@@ -284,31 +278,25 @@ export const entryNodes = z.array(EntryNodeConfSchema).parse([
  * healthy, so it is re-read from `kubectl get node <name> -o wide` when that
  * happens.
  *
- * `node` is the machine this program marks with `nodeLabel`, over the API
- * rather than SSH. Marking it is the whole deployment: the DaemonSet controller
- * watches Nodes, so the exit appears within a second and vanishes if the label
- * goes. The port is derived from the name; set `port` only to break a clash.
+ * `node` matches the hostname label the kubelet publishes at registration.
  */
 export const exits = z.array(ExitConfSchema).parse([
   {
     name: "lady",
     country: "GB",
     node: "lady",
-    nodeLabel: VPN_EXIT_LABEL,
     server: "100.74.66.121",
   },
   {
     name: "sympathy",
     country: "DE",
     node: "sympathy",
-    nodeLabel: VPN_EXIT_LABEL,
     server: "100.78.67.16",
   },
   {
     name: "kratt",
     country: "EE",
     node: "kratt",
-    nodeLabel: VPN_EXIT_LABEL,
     server: "100.124.216.79",
   },
 ]);

@@ -138,11 +138,13 @@ export function createTailnetPolicy({
   clientId,
   clientSecret,
   tailnet,
+  dependsOn,
   ...policy
 }: TailnetPolicyArgs & {
   clientId: pulumi.Input<string>;
   clientSecret: pulumi.Input<string>;
   tailnet: string;
+  dependsOn: pulumi.Resource[];
 }) {
   const provider = new tailscale.Provider("tailscale", {
     oauthClientId: clientId,
@@ -159,6 +161,6 @@ export function createTailnetPolicy({
         JSON.stringify(buildTailnetPolicy(policy), null, 2),
       ].join("\n"),
     },
-    { provider },
+    { provider, dependsOn },
   );
 }
