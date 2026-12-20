@@ -122,3 +122,28 @@ checks the baseline again. Avoid concurrent management edits. If interrupted,
 audit the routes before retrying. Inspect any remaining test records by
 network ID, peer and prefix before removing them. A successful rehearsal
 only proves API behaviour. No packets traverse these routes.
+
+### Forwarding trial on sympathy and lady
+
+A separate live trial used a network namespace behind each server, with
+10.98.0.1/32 and 10.98.0.2/32 routed reciprocally without masquerading.
+Both hosts had a timed profile restore via systemd and independent SSH.
+The first five probes from sympathy failed during setup. After convergence,
+1280-byte ICMP worked both ways. Forwarding counters matched the original
+namespace source and destination on receipt.
+
+Two details matter for the next trial with NetBird 0.85.2.
+
+- Rule 110 skips table 7120 for mark `0x1bd00`. A forwarded route lookup
+  with that mark selected the public default. A priority 104 lookup of
+  table 7120 scoped to the remote test /32 kept that traffic on wt0.
+  After applying the exception, 15 packets per direction per mark
+  (`0x80000` and `0x1bd00`, set on host ingress) all arrived.
+- NetBird prepended accepts to the temporary nftables forward chain on
+  reconnect. Check effective rule order after every reconnect. Do not
+  rely on an existing forward chain for isolation. Verify a separate
+  ingress guard and negative probes before routing production ranges.
+
+The trial removed both API routes and restored client profiles and host
+routing. Kubernetes continued using Tailscale. Namespace ICMP does not
+exercise Cilium pod identities, policy denies or a cold boot.
