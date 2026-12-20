@@ -83,11 +83,9 @@ tested the following over NetBird.
    containing just lady. Create **Jaritanet SMB** from TV to files,
    unidirectional TCP port **445** only. The checker recognises this optional
    policy and expects the third personal peer in the TV group alone.
-3. In [services.ts](../packages/infra/src/services.ts), add just the TV's
-   IPv4 address to Samba's `allowedPeers` via PR. Remove stale addresses
-   before re-enrolment. The shares are guest-readable, so keep this list
-   narrow. Existing LAN and Tailscale ranges stay in place.
+3. Samba accepts the NetBird subnet alongside the LAN and Tailscale.
+   NetBird policy limits remote TV access to TCP 445 on lady. The Samba
+   shares are read-only and guest-accessible.
 4. After deployment, add lady's NetBird address manually as an SMB server
    in Infuse. Test playback off the LAN. Verify the TV cannot reach SSH.
-   To revoke, disable the policy, remove the TV peer and remove its Samba
-   address. Run the checks above.
+   To revoke, disable the policy and remove the TV peer. Run the checks above.

@@ -58,7 +58,7 @@ describe("smbConf", () => {
   it("restricts access to the tailnet and the LAN, never the internet", () => {
     // A hostNetwork pod bypasses the CNI, so no NetworkPolicy backs this up.
     expect(parse([music])).toContain(
-      "hosts allow = 100.64.0.0/10 192.168.0.0/16 127.0.0.1 fe80::/10 fc00::/7 ::1",
+      "hosts allow = 100.64.0.0/10 10.91.0.0/16 192.168.0.0/16 127.0.0.1 fe80::/10 fc00::/7 ::1",
     );
   });
 
@@ -83,14 +83,4 @@ describe("smbConf", () => {
       SambaConfSchema.parse({ guestAccount: "jc", shares: [music] }),
     ).toThrow();
   });
-});
-
-it("extends the LAN allowlist by individual peer addresses only", () => {
-  const config = { guestAccount: "jc", lanInterface: "eno1", shares: [music] };
-  expect(
-    smbConf(SambaConfSchema.parse({ ...config, allowedPeers: ["10.91.1.1"] })),
-  ).toContain("fc00::/7 ::1 10.91.1.1\n");
-  expect(() =>
-    SambaConfSchema.parse({ ...config, allowedPeers: ["10.91.0.0/16"] }),
-  ).toThrow();
 });

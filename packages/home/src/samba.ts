@@ -46,7 +46,7 @@ export const smbConf = (samba: z.infer<typeof SambaConfSchema>) => `[global]
   guest account = ${samba.guestAccount}
   # The control that actually runs. A hostNetwork pod bypasses the CNI, so no
   # NetworkPolicy is in this path.
-  hosts allow = ${[...samba.allowedNetworks, ...samba.allowedPeers].join(" ")}
+  hosts allow = ${samba.allowedNetworks.join(" ")}
   server min protocol = SMB2
   # Keeps smbd off 137, 138 and 139; nmbd is dropped by the DaemonSet.
   disable netbios = yes
