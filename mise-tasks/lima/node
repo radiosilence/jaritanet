@@ -35,9 +35,7 @@
 #
 # Usage: NB_SETUP_KEY=… mise run lima:node [name]
 # Remove with: limactl delete -f <name> && kubectl delete node lima-<name>, then
-# delete the peer in NetBird. Route syncing (`netbird:rebuild-routes` and its
-# controller) refuses an inventory with an unknown node or server peer, so it
-# stops for the whole cluster until both are gone.
+# delete the peer in NetBird.
 set -euo pipefail
 
 NAME="${1:-ladymac}"

@@ -36,11 +36,8 @@ export const SERVICE_CIDR = "10.43.0.0/16";
  * and the node stayed NotReady with the CNI uninitialised — a failure that
  * reads as a CNI fault while the cause is a value belonging to another machine.
  *
- * That ties this to `apiViaTailnet`: with it on, `apiHost` is a MagicDNS name,
- * and this value has to resolve before there is a CNI — so before CoreDNS, from
- * whatever the host's resolver happens to be. An IP has no such requirement.
- * Turning that flag on is therefore a change to how Cilium bootstraps, not only
- * to how the kubeconfig is addressed.
+ * It should stay an IP: a name would have to resolve before there is a CNI, so
+ * before CoreDNS, from whatever resolver the host happens to have.
  */
 export function createCilium(
   provider: k8s.Provider,
@@ -98,18 +95,9 @@ export function createCilium(
         // than running its own allocator.
         ipam: { mode: "kubernetes" },
         /**
-         * Native routing: pod packets cross nodes as themselves, carried by the
-         * tailnet as subnet routes each node advertises for its own podCIDR
-         * (see createTailnetRoutes).
-         *
-         * Not VXLAN, for throughput. The tailnet's tun device takes TCP
-         * segmentation offload but not tunnelled GSO, so VXLAN reached
-         * tailscaled as one 1230-byte packet at a time — some fifty times the
-         * packet rate of the same bytes as host TCP. tailscaled could not drain
-         * its queue at that rate, the tun dropped 17% of what was sent into it,
-         * and pod-to-pod TCP managed 29 MB/s over a tunnel that carries host
-         * traffic at 103 MB/s. Unencapsulated, pod TCP reaches the tun in
-         * offloaded batches like any other.
+         * Native routing: pod packets cross nodes as themselves. NetBird carries
+         * them as Network Routes, one per node for its podCIDR
+         * (docs/netbird-access.md).
          *
          * `ipv4NativeRoutingCIDR` keeps pod-to-pod traffic unmasqueraded, so it
          * arrives with the source address NetworkPolicy matches on.
@@ -118,20 +106,15 @@ export function createCilium(
         ipv4NativeRoutingCIDR: POD_CIDR,
         /**
          * Through the kernel's routing rather than BPF's FIB lookup. The route
-         * to another node's pods lives in tailscaled's table 52 behind policy
+         * to another node's pods lives in NetBird's table 7120 behind policy
          * rules, out a layer-3 device Cilium does not manage; the kernel stack
          * is the path those rules were written for.
          */
         bpf: { hostLegacyRouting: true },
         /**
-         * Pod MTU, set rather than detected: the tailnet's 1280.
-         *
-         * Detection was wrong under VXLAN — Cilium handed pods the tunnel's
-         * 1280 and then added its own header, and the oversized packets dropped
-         * with no ICMP to trigger path-MTU discovery. Small requests answered
-         * and anything larger hung; CoreDNS never finished listing services, so
-         * every pod on that node resolved nothing. Stated, so that failure does
-         * not depend on detection again.
+         * Pod MTU: wt0's 1280, set rather than detected. A pod MTU larger than
+         * the path drops full-size packets with no ICMP to trigger path-MTU
+         * discovery, so small requests answer and anything larger hangs.
          */
         MTU: 1280,
         kubeProxyReplacement: true,

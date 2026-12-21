@@ -1,14 +1,32 @@
 #!/usr/bin/env bash
-#MISE description="Verify Cilium host and endpoint connectivity from every node"
+#MISE description="Verify Cilium connectivity and 1280-byte pod packets from every node to every other"
 set -euo pipefail
 cluster() {
-  kubectl --context "${KUBE_CONTEXT:-jaritanet}" --request-timeout=20s -n kube-system "$@"
+  kubectl --context "${KUBE_CONTEXT:-jaritanet}" --request-timeout=60s "$@"
 }
 count=$(cluster get nodes -o json | jq -er '.items | length | select(.>=2)')
-pods=$(cluster get pods -l k8s-app=cilium --field-selector status.phase=Running -o json |
+agents=$(cluster -n kube-system get pods -l k8s-app=cilium --field-selector status.phase=Running -o json |
   jq -er --argjson n "$count" 'select(([.items[].spec.nodeName] | unique | length)==$n) | .items[].metadata.name')
-for pod in $pods; do
-  status=$(cluster exec "$pod" -c cilium-agent -- cilium-health status)
-  echo "$status"
-  grep -Eq "^Cluster health: +$count/$count reachable" <<< "$status"
+for agent in $agents; do
+  # shellcheck disable=SC2016
+  cluster -n kube-system exec "$agent" -c cilium-agent -- sh -ec '
+    status=$(cilium-health status)
+    echo "$status"
+    echo "$status" | grep -Eq "^Cluster health: +$1/$1 reachable"
+    ip link show wt0 | grep -q "mtu 1280 "
+  ' sh "$count"
 done
+
+# Pod packets cross wt0 unencapsulated, so 1252 bytes of payload fill it.
+# BusyBox sets DF on a packet that fits the pod's own MTU: a path that carries
+# less loses it. Small packets pass such a path, and larger replies hang.
+pods=$(cluster -n jaritanet get pods -l app=metrics-vmagent --field-selector status.phase=Running -o json |
+  jq -er --argjson n "$count" 'select(([.items[].spec.nodeName] | unique | length)==$n) |
+    .items[] | [.spec.nodeName, .metadata.name, .status.podIP] | @tsv')
+while read -r node pod _; do
+  while read -r other _ ip; do
+    [[ "$node" != "$other" ]] || continue
+    echo "$node → $other ($ip)"
+    cluster -n jaritanet exec "$pod" -- ping -q -c 5 -W 4 -s 1252 "$ip" | grep ", 0% packet loss"
+  done <<< "$pods"
+done <<< "$pods"
