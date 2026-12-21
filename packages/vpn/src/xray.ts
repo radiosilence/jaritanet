@@ -4,31 +4,11 @@ import * as random from "@pulumi/random";
 import type * as z from "zod";
 import type { XrayConfSchema } from "./xray.schemas.ts";
 import type { VpnUser } from "./users.ts";
+import { guestRules, type Hosts, MESH_CIDR } from "./destinations.ts";
 import { sha256hex } from "@jaritanet/k8s";
 import { realityKeypair, XHTTP_REALITY_PATH } from "./reality.ts";
 import { VERSIONS } from "./versions.ts";
 import { entryScheduling, type EntryPlacement } from "./placement.ts";
-
-// A guest may address the public internet and nothing else. Narrower rules were
-// a mistake: exits were blocked only on their own port range (20000-29999, see
-// deriveExitPort in exit.ts), which left 0.0.0.0 — a synonym for localhost on
-// Linux — reachable, and said nothing about the rest of the gateway's own
-// stack. Enumerating what a guest may not touch is the losing side of that
-// argument, so this is every address that isn't the internet. Exits now live at
-// NetBird addresses, so 10.0.0.0/8 denies them as a consequence rather
-// than as a rule of its own.
-export const GUEST_DENY_CIDRS = [
-  "100.64.0.0/10", // CGNAT
-  "fd7a:115c:a1e0::/48",
-  "127.0.0.0/8", // the gateway itself
-  "0.0.0.0/8",
-  "::1/128",
-  "10.0.0.0/8",
-  "172.16.0.0/12",
-  "192.168.0.0/16",
-  "169.254.0.0/16",
-  "fc00::/7",
-];
 
 /**
  * The private destinations the `direct` freedom outbound may dial, as its
@@ -45,7 +25,7 @@ export const GUEST_DENY_CIDRS = [
  */
 export const FREEDOM_FINAL_RULES = [
   { action: "allow", network: "tcp,udp", port: "53", ip: ["127.0.0.1/32"] },
-  { action: "allow", ip: ["10.91.0.0/16"] },
+  { action: "allow", ip: [MESH_CIDR] },
 ];
 
 /** One entry node's REALITY inbound: the node, and what it presents there. */
@@ -102,6 +82,7 @@ export function createXray(
   entries: XrayEntry[],
   users: VpnUser[],
   entry: EntryPlacement,
+  hosts: Hosts,
   // Changing this reissues every credential here; see credentialRotation.
   rotation: string,
   dependsOn: pulumi.Resource[] = [],
@@ -189,8 +170,9 @@ export function createXray(
       shortId.hex,
       pulumi.all(users.map((u) => uuids[u.name])),
       xhttpPath ?? "",
+      pulumi.all(hosts.addresses),
     ])
-    .apply(([kp, sid, ids, path]) =>
+    .apply(([kp, sid, ids, path, addresses]) =>
       Object.fromEntries(
         entries.map(({ node, xray }) => [
           `${node}.json`,
@@ -324,15 +306,7 @@ export function createXray(
               routing: {
                 domainStrategy: "IPIfNonMatch",
                 rules: [
-                  ...(guests.length
-                    ? [
-                        {
-                          user: guests,
-                          ip: GUEST_DENY_CIDRS,
-                          outboundTag: "block",
-                        },
-                      ]
-                    : []),
+                  ...guestRules(guests, addresses),
                   // Explicit default, so a non-guest matching no rule proxies out
                   // cleanly rather than relying on ordering.
                   { network: "tcp,udp", outboundTag: "direct" },

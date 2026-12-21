@@ -12,6 +12,7 @@ import {
 import {
   createHysteriaSystemd,
   createXraySystemd,
+  type Hosts,
   type VpnUser,
   XrayConfSchema,
 } from "@jaritanet/vpn";
@@ -24,6 +25,7 @@ import type { EdgeConfSchema } from "./schemas.ts";
 export function createEdge(
   edge: z.infer<typeof EdgeConfSchema>,
   users: VpnUser[],
+  hosts: Hosts,
   adminSshKey: string | undefined,
   proToken: string | undefined,
   gatewaySshKey: tls.PrivateKey,
@@ -51,12 +53,14 @@ export function createEdge(
     createAdminSshAccess(name, connection, server, adminSshKey);
   }
 
+  const reachable = { ...hosts, addresses: [...hosts.addresses, vpsIp] };
   const opts = { name, dependsOn: [server], replaceWith: [server] };
 
   const hysteria = createHysteriaSystemd(
     connection,
     edge.hysteria,
     users,
+    reachable,
     opts,
   );
 
@@ -71,6 +75,7 @@ export function createEdge(
       serverNames: [edge.reality.serverName],
     }),
     users,
+    reachable,
     opts,
   );
 

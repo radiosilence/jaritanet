@@ -716,7 +716,10 @@ for vless clients unless a `finalRules` entry matches first, so `gw-cache`
 timed out there while working over Hysteria2. `FREEDOM_FINAL_RULES` (xray.ts)
 allows `127.0.0.1:53` and the mesh range the profile routes, and nothing
 else; every other private address stays blocked, and guests are blackholed by
-their routing rule before freedom is reached.
+their routing rule before freedom is reached. Hysteria2 has the same limits as
+an ACL, from the same list of ranges (`destinations.ts`). It also refuses the
+entries' own public addresses, except on the ports a client uses there: a
+connection from the machine itself skips the firewall in front of it.
 
 **No cleartext DNS anywhere in the chain.** The client↔gateway leg is plain UDP
 but rides the encrypted tunnel (DoH's per-query TLS/HTTP2 framing would be
@@ -954,6 +957,11 @@ entry dials an address nobody answers on. Read it with `netbird status` on
 the exit. The gateway's Kubernetes InternalIP belongs to `jnet0` and remains
 independent of its exit address.
 
+An exit reaches the public internet only. Its ACL blocks every private range, so
+leaving by lady does not lead to her LAN. ss-rust's rules cannot name a port, so
+the entries' own public addresses stay reachable through an exit: blocking them
+would block the websites there.
+
 No kernel IP forwarding anywhere — ss-rust owns both ends of each flow
 (connection-level), so there's no return-path routing to misconfigure on a
 remote box. That is also what makes an offline exit legible: `exit-select` is a
@@ -1042,7 +1050,9 @@ their profile JSON; the restrictions still hold because they live at the gateway
 - **Everything that isn't the public internet** — an Xray routing rule blackholes
   guest flows to the mesh, loopback and RFC1918. Enumerating what a guest may
   *not* touch is the losing side of the argument, so the rule denies every
-  address that isn't the internet rather than the exit port range alone.
+  address that isn't the internet rather than the exit port range alone. The
+  entries' own public addresses are denied too, except TCP 80 and 443, where
+  the public websites are.
 
   **This only works because `routing.domainStrategy` is `IPIfNonMatch`.** These
   are IP rules, and under Xray's default `AsIs` an IP rule never matches a

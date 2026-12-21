@@ -6,6 +6,7 @@ import * as tls from "@pulumi/tls";
 import type * as z from "zod";
 import type { HysteriaConfSchema } from "./hysteria.schemas.ts";
 import type { VpnUser } from "./users.ts";
+import { type Hosts, hysteriaAcl } from "./destinations.ts";
 import { resourcePrefix, type SshConnection, type SystemdOpts } from "./ssh.ts";
 
 /**
@@ -25,6 +26,7 @@ export function createHysteriaSystemd(
   connection: SshConnection,
   hysteria: z.infer<typeof HysteriaConfSchema>,
   users: VpnUser[],
+  hosts: Hosts,
   { name = "", dependsOn = [], replaceWith = [] }: SystemdOpts = {},
 ) {
   const p = resourcePrefix(name);
@@ -45,6 +47,11 @@ export function createHysteriaSystemd(
     .apply((pws) =>
       authByAdmin.map((a, i) => `    ${a.name}: ${pws[i]}`).join("\n"),
     );
+
+  // JSON, which YAML reads as a list.
+  const acl = pulumi
+    .all(hosts.addresses)
+    .apply((addresses) => JSON.stringify(hysteriaAcl(addresses, hosts.ports)));
 
   const obfsPassword = new random.RandomPassword(`${p}hysteria-obfs`, {
     length: 32,
@@ -116,6 +123,8 @@ auth:
   type: userpass
   userpass:
 ${userpassBlock}
+acl:
+  inline: ${acl}
 HY_EOF
 }
 
@@ -143,6 +152,7 @@ done`,
       triggers: [
         cert.certPem,
         userpassBlock,
+        acl,
         obfsPassword.result,
         pulumi.interpolate`${hysteria.port}`,
         hysteria.altPorts.join(),

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as command from "@pulumi/command";
 import * as pulumi from "@pulumi/pulumi";
+import { MESH_CIDR } from "./destinations.ts";
 import { sniLabel, XHTTP_REALITY_PATH } from "./reality.ts";
 import type { VpnUser } from "./users.ts";
 
@@ -552,7 +553,7 @@ export function buildProfile(
         },
         { action: "sniff" },
         { protocol: "dns", action: "hijack-dns" },
-        { ip_cidr: ["10.91.0.0/16"], outbound: "entry-select" },
+        { ip_cidr: [MESH_CIDR], outbound: "entry-select" },
       ],
       final: finalOutbound,
       // sing-box needs it to keep its own sockets off the tun; sbr always binds

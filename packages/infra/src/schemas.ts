@@ -123,6 +123,8 @@ export const EntryNodeConfSchema = z
   .object({
     country: CountryCode,
     host: z.ipv4(),
+    /** The box's IPv6 address, which its VPN transports treat as its own. */
+    ipv6: z.ipv6().optional(),
     /**
      * When the box's operating system was installed. The deploy cannot see a
      * reinstall at the same address, so after one this changes and every step

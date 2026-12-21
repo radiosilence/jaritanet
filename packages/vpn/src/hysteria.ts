@@ -5,6 +5,7 @@ import * as tls from "@pulumi/tls";
 import type * as z from "zod";
 import type { HysteriaConfSchema } from "./hysteria.schemas.ts";
 import type { VpnUser } from "./users.ts";
+import { type Hosts, hysteriaAcl } from "./destinations.ts";
 import { sha256hex } from "@jaritanet/k8s";
 import { VERSIONS } from "./versions.ts";
 import { entryScheduling, type EntryPlacement } from "./placement.ts";
@@ -51,6 +52,7 @@ export function createHysteria(
   hysteria: z.infer<typeof HysteriaConfSchema>,
   users: VpnUser[],
   entry: EntryPlacement,
+  hosts: Hosts,
   // Changing this reissues every credential here; see credentialRotation.
   rotation: string,
   dependsOn: pulumi.Resource[] = [],
@@ -94,6 +96,11 @@ export function createHysteria(
       admins.map((a, i) => `    ${a.name}: ${pws[i]}`).join("\n"),
     );
 
+  // JSON, which YAML reads as a list.
+  const acl = pulumi
+    .all(hosts.addresses)
+    .apply((addresses) => JSON.stringify(hysteriaAcl(addresses, hosts.ports)));
+
   const configs = Object.fromEntries(
     ports.map((port) => [
       `config-${port}.yaml`,
@@ -111,6 +118,8 @@ auth:
   type: userpass
   userpass:
 ${userpassBlock}
+acl:
+  inline: ${acl}
 `,
     ]),
   );

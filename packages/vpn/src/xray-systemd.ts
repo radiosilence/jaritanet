@@ -6,7 +6,8 @@ import type * as z from "zod";
 import type { XrayConfSchema } from "./xray.schemas.ts";
 import type { VpnUser } from "./users.ts";
 import { resourcePrefix, type SshConnection, type SystemdOpts } from "./ssh.ts";
-import { FREEDOM_FINAL_RULES, GUEST_DENY_CIDRS } from "./xray.ts";
+import { guestRules, type Hosts } from "./destinations.ts";
+import { FREEDOM_FINAL_RULES } from "./xray.ts";
 import { XRAY_VERSION } from "./versions.ts";
 
 /**
@@ -32,6 +33,7 @@ export function createXraySystemd(
   connection: SshConnection,
   xray: z.infer<typeof XrayConfSchema>,
   users: VpnUser[],
+  hosts: Hosts,
   { name = "", dependsOn = [], replaceWith = [] }: SystemdOpts = {},
 ) {
   const p = resourcePrefix(name);
@@ -70,11 +72,14 @@ export function createXraySystemd(
   // past this into the mesh. `IPIfNonMatch` resolves after a non-matching round
   // and matches again, which is what makes the rule mean what it looks like.
   const guests = clients.filter((c) => c.role === "guest").map((c) => c.name);
-  const guestsList = JSON.stringify(guests);
-  const guestRules = guests.length
-    ? `
-      { "user": ${guestsList}, "ip": ${JSON.stringify(GUEST_DENY_CIDRS)}, "outboundTag": "block" },`
-    : "";
+  const rules = pulumi
+    .all(hosts.addresses)
+    .apply((addresses) =>
+      JSON.stringify([
+        ...guestRules(guests, addresses),
+        { network: "tcp,udp", outboundTag: "direct" },
+      ]),
+    );
 
   const install = new command.remote.Command(
     `${p}xray-install`,
@@ -156,17 +161,14 @@ cat > /usr/local/etc/xray/config.json << XRAY_EOF
   ],
   "routing": {
     "domainStrategy": "IPIfNonMatch",
-    "rules": [${guestRules}
-      { "network": "tcp,udp", "outboundTag": "direct" }
-    ]
+    "rules": ${rules}
   }
 }
 XRAY_EOF
 systemctl restart xray`,
       triggers: [
         clientsJson,
-        guestsList,
-        GUEST_DENY_CIDRS.join(),
+        rules,
         JSON.stringify(FREEDOM_FINAL_RULES),
         shortId.hex,
         xray.serverNames.join(),
