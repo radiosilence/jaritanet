@@ -4,6 +4,8 @@
 # Stage the binary and a root-only enrolment command without starting a VPN.
 # An operator supplies a one-use key over stdin after installation.
 set -eu
+# The version updater moves these with the server's pin. The digests are what
+# GitHub reports for the release's assets.
 version=0.85.2
 case $(uname -m) in
   x86_64) arch=amd64; digest=1bc4c4c2349919c64a3686df5c92ce4dd562a1d612d43d2af55035c656d0bf00 ;;
@@ -38,7 +40,9 @@ if ! systemctl cat netbird.service >/dev/null 2>&1; then
   "$nb" service install </dev/null
 fi
 systemctl enable --now netbird.service </dev/null
-# Keep ICE off Tailscale-routed pod and node IPs. Hysteria redirects 50000-59999, including 51820.
+# Keep ICE off the pod and node addresses, and off the Tailscale interface lady
+# keeps for recovery SSH. Hysteria redirects 50000-59999, which includes
+# WireGuard's usual 51820.
 timeout 90 "$nb" up --management-url https://bird.blit.cc --setup-key-file "$key" \
   --wireguard-port 41820 --extra-iface-blacklist tailscale,cilium,lxc,jnet \
   --hostname "$1" --disable-dns --disable-client-routes=false --disable-server-routes=false \

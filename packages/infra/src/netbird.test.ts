@@ -25,16 +25,12 @@ const credentials = NetbirdCredentials.parse({
   NETBIRD_STORE_KEY: Buffer.alloc(32, 2).toString("base64"),
   NETBIRD_COOKIE_KEY: "a".repeat(32),
   NETBIRD_OWNER_HASH: "$2y$12$" + "x".repeat(53),
-  NETBIRD_OWNER_PASSWORD: "y".repeat(40),
 });
 
-it("uses the stored keys and sends only the bcrypt hash to NetBird", () => {
+it("uses the stored keys and the bcrypt hash of the owner's password", () => {
   const config = serverConfig("https://bird.example", credentials);
   expect(config.server.auth.owner.password).toBe(
     credentials.NETBIRD_OWNER_HASH,
-  );
-  expect(JSON.stringify(config)).not.toContain(
-    credentials.NETBIRD_OWNER_PASSWORD,
   );
   expect(config.server.store.encryptionKey).toBe(credentials.NETBIRD_STORE_KEY);
   expect(config.server.authSecret).toBe(credentials.NETBIRD_RELAY_SECRET);

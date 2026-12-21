@@ -77,6 +77,14 @@ export const TrackedSchema = z.intersection(
      * digit and would turn `e7ec682` into `7ec682`.
      */
     branch: z.string().optional(),
+    /**
+     * A shell script that installs the same release on the hosts, moved in the
+     * same commit so the two cannot part. It downloads `asset`, a template over
+     * `{version}` and `{arch}`, and checks it against a digest it carries.
+     */
+    installer: z
+      .object({ script: z.string().min(1), asset: z.string().min(1) })
+      .optional(),
   }),
   TargetSchema,
 );
@@ -344,6 +352,30 @@ const baseLines = (dockerfile: string, name: string) =>
 export function bumpPatch(version: string) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version.trim());
   return match ? `${match[1]}.${match[2]}.${Number(match[3]) + 1}` : undefined;
+}
+
+/**
+ * Moves an install script to a version: its `version=` line, and the `digest=`
+ * beside each `arch=`. `digests` is keyed by asset name. Undefined when the
+ * script has no such lines or the release lacks an asset one of them needs.
+ */
+export function writeInstaller(
+  script: string,
+  asset: string,
+  version: string,
+  digests: Record<string, string>,
+) {
+  const versions = script.match(/^version=.*$/gm);
+  const arches = [...script.matchAll(/arch=(\w+); digest=([0-9a-f]{64})/g)];
+  if (versions?.length !== 1 || arches.length === 0) return undefined;
+  let moved = script.replace(/^version=.*$/m, `version=${version}`);
+  for (const [line, arch = "", old = ""] of arches) {
+    const name = applyTemplate(asset, version).replaceAll("{arch}", arch);
+    const digest = digests[name];
+    if (!digest) return undefined;
+    moved = moved.replace(line, line.replace(old, digest));
+  }
+  return moved;
 }
 
 /** The image name in a template such as `nginx:{version}-alpine`. */

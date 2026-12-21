@@ -1,7 +1,11 @@
 /**
- * The cluster's own versions: k3s, and the Cilium that is its network.
+ * The cluster's own versions: NetBird, k3s, and the Cilium that is its network.
  *
- * Their minors must pair, which `K3sConfSchema` checks against
+ * The updater moves NetBird's server within its current minor and, in the same
+ * commit, the client that `install-netbird.sh` puts on the hosts. A minor moves
+ * by hand, both together.
+ *
+ * The k3s and Cilium minors must pair, which `K3sConfSchema` checks against
  * `CILIUM_K8S_SUPPORT` when `stack.ts` parses them. The version updater moves
  * each to the newest patch of its current minor (`.github/tracked-versions.yml`,
  * by `tagPrefix`); a minor moves by hand, here and in that `tagPrefix`
@@ -11,7 +15,7 @@
  */
 export const VERSIONS = {
   netbird: "docker.io/netbirdio/netbird-server:0.85.2",
-  netbirdDashboard: "docker.io/netbirdio/dashboard:v2.103.1",
+  netbirdDashboard: "docker.io/netbirdio/dashboard:v2.103.1-rootless",
   k3s: "v1.36.8+k3s1",
   cilium: "1.20.6",
 } as const;
