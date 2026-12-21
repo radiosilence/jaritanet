@@ -130,6 +130,11 @@ dashboard, embedded OIDC provider and WebSocket relay use HTTP behind TLS.
 STUN reaches the pod directly on UDP 3479 because Hysteria uses 3478.
 Neither remote node is required. NetBird carries the node and pod routes.
 
+Management and signal have an Ingress of their own, because their streams stay
+open in both directions. Traefik gives a request 60 seconds to finish arriving
+(`readTimeout` on the entry point), which would cut each stream every minute.
+The Ingress lifts that for these two paths and leaves every other route as it is.
+
 Run `mise run netbird:credentials seed` once with 1Password unlocked.
 It adds the server keys, owner password and bcrypt hash to the `pulumi` item
 in `JARITANET`. The keys survive destruction of the stack. Restore missing
