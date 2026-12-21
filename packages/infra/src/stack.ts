@@ -29,7 +29,6 @@ import {
   TraefikConfSchema,
   ZonesConfSchema,
 } from "./schemas.ts";
-import { servers } from "./routes/pods.ts";
 import { CLOUD_NODE } from "./nodes.ts";
 import { secrets } from "./secrets.ts";
 import { VERSIONS } from "./versions.ts";
@@ -278,19 +277,19 @@ export const exits = z.array(ExitConfSchema).parse([
     name: "lady",
     country: "GB",
     node: "lady",
-    server: servers.lady,
+    server: "10.91.195.101",
   },
   {
     name: "sympathy",
     country: "DE",
     node: "sympathy",
-    server: servers.sympathy,
+    server: "10.91.5.143",
   },
   {
     name: "kratt",
     country: "EE",
     node: "kratt",
-    server: servers.kratt,
+    server: "10.91.10.115",
   },
 ]);
 

@@ -1,14 +1,97 @@
 #!/usr/bin/env bash
-#MISE description="Verify Cilium host and endpoint connectivity from every node"
+#MISE description="Check every node and its pods against every other: Cilium health, full-size packets, kubelets and DNS"
 set -euo pipefail
 cluster() {
-  kubectl --context "${KUBE_CONTEXT:-jaritanet}" --request-timeout=20s -n kube-system "$@"
+  kubectl --context "${KUBE_CONTEXT:-jaritanet}" --request-timeout=120s "$@"
 }
-count=$(cluster get nodes -o json | jq -er '.items | length | select(.>=2)')
-pods=$(cluster get pods -l k8s-app=cilium --field-selector status.phase=Running -o json |
-  jq -er --argjson n "$count" 'select(([.items[].spec.nodeName] | unique | length)==$n) | .items[].metadata.name')
-for pod in $pods; do
-  status=$(cluster exec "$pod" -c cilium-agent -- cilium-health status)
-  echo "$status"
-  grep -Eq "^Cluster health: +$count/$count reachable" <<< "$status"
-done
+pod_on() {
+  cluster -n "$1" get pods -l "$2" --field-selector "spec.nodeName=$3,status.phase=Running" \
+    -o jsonpath='{.items[0].metadata.name}'
+}
+
+# BusyBox's ping sets DF on any packet that fits the sender's MTU, so a
+# full-size one is lost, not fragmented, where the path carries less. It needs
+# root, which nothing already running on the hosts' network has.
+ns=$(cluster create -f - -o jsonpath='{.metadata.name}' <<'YAML'
+apiVersion: v1
+kind: Namespace
+metadata:
+  generateName: mesh-check-
+YAML
+)
+trap 'cluster delete namespace "$ns" --wait=false' EXIT
+cluster -n "$ns" create -f - <<'YAML'
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: host
+spec:
+  selector:
+    matchLabels: {app: host}
+  template:
+    metadata:
+      labels: {app: host}
+    spec:
+      hostNetwork: true
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 0
+      tolerations: [{operator: Exists}]
+      containers:
+        - name: ping
+          image: docker.io/library/busybox:1.38
+          command: [sleep, "600"]
+YAML
+cluster -n "$ns" rollout status daemonset/host --timeout=100s
+
+nodes=$(cluster get nodes -o json | jq -er '
+  .items | select(length >= 2) | .[]
+  | [.metadata.name, (.status.addresses[] | select(.type=="InternalIP").address)] | @tsv')
+count=$(wc -l <<< "$nodes" | tr -d ' ')
+mesh=$(while read -r node ip; do
+  pod=$(pod_on jaritanet app=metrics-vmagent "$node")
+  echo "$node $ip $pod $(cluster -n jaritanet get pod "$pod" -o jsonpath='{.status.podIP}')"
+done <<< "$nodes")
+
+while read -r node _ pod _; do
+  echo "== $node"
+  ips=()
+  pod_ips=()
+  while read -r other ip _ pod_ip; do
+    [[ "$node" != "$other" ]] || continue
+    ips+=("$ip")
+    pod_ips+=("$pod_ip")
+  done <<< "$mesh"
+
+  agent=$(pod_on kube-system k8s-app=cilium "$node")
+  health=$(cluster -n kube-system exec "$agent" -c cilium-agent -- cilium-health status --probe)
+  echo "$health"
+  grep -Eq "^Cluster health: +$count/$count reachable" <<< "$health"
+
+  # 1252 bytes of payload fill the mesh's 1280.
+  # shellcheck disable=SC2016
+  cluster -n "$ns" exec "$(pod_on "$ns" app=host "$node")" -- sh -ec '
+    for ip in "$@"; do ping -q -c 5 -W 2 -s 1252 "$ip" | grep ", 0% packet loss"; done
+  ' sh "${ips[@]}"
+  # A lowered path MTU makes the sender fragment, which hides the loss.
+  # shellcheck disable=SC2016
+  cluster -n kube-system exec "$agent" -c cilium-agent -- sh -ec '
+    for ip in "$@"; do
+      route=$(ip -4 route get "$ip")
+      case "$route" in *" mtu "*) echo "$route" >&2; exit 1 ;; esac
+    done
+  ' sh "${ips[@]}"
+
+  # 1152 bytes of payload fill the pods' 1180, see MTU in cilium.ts.
+  # shellcheck disable=SC2016
+  cluster -n jaritanet exec "$pod" -- sh -ec '
+    nslookup kubernetes.default.svc.cluster.local >/dev/null
+    echo "DNS resolves from a pod"
+    kubelets=$1
+    shift
+    for ip in $kubelets; do nc -nvz -w 4 "$ip" 10250; done
+    for ip in "$@"; do
+      ping -q -c 5 -W 2 -s 1152 "$ip" | grep ", 0% packet loss"
+      nc -nvz -w 4 "$ip" 8429
+    done
+  ' sh "${ips[*]}" "${pod_ips[@]}"
+done <<< "$mesh"

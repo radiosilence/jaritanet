@@ -33,7 +33,7 @@ graph TB
         subgraph host["host"]
             SSHD["sshd :22<br/>the way back in"]
             K3S["k3s<br/>jnet0 · 10.99.0.1"]
-            TS["NetBird<br/>native routes"]
+            TS["NetBird<br/>node mesh"]
         end
 
         subgraph k8s["k3s cluster — Cilium CNI"]

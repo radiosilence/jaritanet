@@ -174,20 +174,26 @@ secrets in 1Password alone do not restore peer registrations.
 
 ### Cluster transport
 
-The three native clients accept and serve Network Routes. Only the server
-group receives each node's pod CIDR and the gateway's 10.99.0.1/32.
-Masquerading is off. Cilium enforces workload policies using original pod
-addresses. Node deletion can reallocate a /24. The [route controller](netbird-access.md#automatic-pod-routes) watches
-Node.spec.podCIDR on sympathy. Check convergence before assuming a Ready
-node can serve traffic.
+Pods on different nodes talk through Cilium's VXLAN, carried by NetBird's kernel
+WireGuard. The mesh sees node addresses only, so a node that joins, or gets
+another podCIDR, needs no route of its own. Cilium still sees the original pod
+addresses, which is what NetworkPolicies match on. Traffic from a pod to another
+node's address leaves as the sending node.
+
+The sizes nest: wt0 carries 1280, VXLAN takes 50, and pods send at most 1180
+(`MTU` in `cilium.ts`). NetBird has to admit UDP 8472 between the nodes in both
+directions.
+
+VXLAN goes to a node's Kubernetes address. For sympathy that is 10.99.0.1, which
+agents reach by the one Network Route, while its own packets leave wt0 from
+10.91.5.143. Cilium leaves the outer source to the kernel's routing and
+identifies the sender by the inner packet, so the two need not match.
 
 The gateway starts on jnet0 and reaches the public API locally. Agents
 select their wt0 address at start. The k3s reverse tunnel subsequently
 connects to the gateway /32. NetBird routing uses table 7120. A lookup
-at priority 104 for cluster destinations handles marks that would bypass
-the client's rule. A prerouting guard limits forwarded destinations and
-host input exceptions preserve authenticated Kubernetes access for routed
-sources. See [checks and access](netbird-access.md).
+at priority 104 for 10.99.0.1 handles marks that would bypass the client's
+rule. See [checks and access](netbird-access.md).
 
 ### NetBird recovery
 

@@ -16,10 +16,11 @@
    verifying the LAN host key. For example, with the key on the clipboard,
    run `pbpaste | ssh jc@192.168.50.123 sudo -n /usr/local/sbin/jaritanet-netbird tiny`
    and clear the clipboard. Never put it in shell history, the seed or Git.
-5. Check the peer and group memberships. The k3s agent retries until wt0
-   has one 10.91.x.x/16 address. Check its actual podCIDR and publish a
-   non-masqueraded server-only route via the new peer. Update the host
-   address sets and policies for the new node, including kubelet access.
+5. Check the peer and group memberships. The server group's policies admit
+   the new node to VXLAN and the API, and it needs no route for its pods. The
+   k3s agent retries until wt0 has one 10.91.x.x/16 address. Add that address
+   to the host address sets in `packages/hetzner/scripts/netbird-routing.sh`
+   and allow kubelet access.
    Run the [network checks](netbird-access.md#checks).
 
 Protect the old peer and disks until replacement is verified. No inbound

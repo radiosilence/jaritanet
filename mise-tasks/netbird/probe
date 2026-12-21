@@ -1,40 +1,31 @@
 #!/usr/bin/env bash
-#MISE description="Verify every marked pod and node route uses NetBird"
+#MISE description="Verify every marked node route uses NetBird"
 set -euo pipefail
 
 cluster() {
   kubectl --context "${KUBE_CONTEXT:-jaritanet}" --request-timeout=15s "$@"
 }
 nodes=$(cluster get nodes -o json | jq -er '
-  .items | select(length >= 2) | map([
-    .metadata.name, .spec.podCIDR, (.status.addresses[] | select(.type=="InternalIP").address)
-  ]) | select(all(.[]; length==3 and .[1]!=null)) | .[] | @tsv')
-while read -r node _ src; do
+  .items | select(length >= 2) | .[]
+  | [.metadata.name, (.status.addresses[] | select(.type=="InternalIP").address)] | @tsv')
+while read -r node src; do
   pod=$(cluster -n kube-system get pod -l k8s-app=cilium \
     --field-selector "spec.nodeName=$node,status.phase=Running" -o jsonpath='{.items[0].metadata.name}')
-  while read -r other cidr ip; do
+  while read -r other ip; do
     [[ "$node" != "$other" ]] || continue
-    dev=wt0
-    echo "$node → $other expecting $dev"
+    echo "$node → $other"
     # shellcheck disable=SC2016
     cluster -n kube-system exec "$pod" -c cilium-agent -- sh -ec '
-      podsrc=$(ip -4 -o addr show dev cilium_host | tr -s " " | cut -d " " -f4 | cut -d/ -f1 | head -1)
-      test -n "$podsrc"
-      for dst in "$1" "$2"; do
-        for mark in 0 0x80000 0x1bd00; do
-          for src in auto "$3" "$podsrc"; do
-            if [ "$src" = auto ]; then
-              route=$(ip -4 route get "$dst" mark "$mark")
-            else
-              route=$(ip -4 route get "$dst" from "$src" mark "$mark")
-            fi
-            case " $route " in
-              *" dev $4 "*) ;;
-              *) echo "Unexpected route for $src mark $mark: $route" >&2; exit 1 ;;
-            esac
-          done
+      for mark in 0 0x80000 0x1bd00; do
+        for from in "" "from $2"; do
+          # $from is two words or none.
+          route=$(ip -4 route get "$1" $from mark "$mark")
+          case " $route " in
+            *" dev wt0 "*) ;;
+            *) echo "Unexpected route $from mark $mark: $route" >&2; exit 1 ;;
+          esac
         done
       done
-    ' sh "${cidr%.*}.1" "$ip" "$src" "$dev"
+    ' sh "$ip" "$src"
   done <<< "$nodes"
 done <<< "$nodes"
