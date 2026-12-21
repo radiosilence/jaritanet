@@ -21,6 +21,7 @@ import {
   writeBase,
   writeConst,
   writeDependency,
+  writeInstaller,
 } from "./versions.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
@@ -303,6 +304,51 @@ describe("targets against the real tree", () => {
         expect(watched.has(key!), `${file}: ${key} is tracked`).toBe(true);
       }
     }
+  });
+});
+
+describe("rewriting an install script", () => {
+  const old = "a".repeat(64);
+  const script = [
+    "version=1.2.3",
+    `  x86_64) arch=amd64; digest=${old} ;;`,
+    `  aarch64) arch=arm64; digest=${old} ;;`,
+  ].join("\n");
+  const digests = {
+    "app_1.2.4_amd64.tgz": "b".repeat(64),
+    "app_1.2.4_arm64.tgz": "c".repeat(64),
+  };
+  const asset = "app_{version}_{arch}.tgz";
+
+  it("moves the version and each architecture's digest", () => {
+    expect(writeInstaller(script, asset, "1.2.4", digests)).toBe(
+      [
+        "version=1.2.4",
+        `  x86_64) arch=amd64; digest=${"b".repeat(64)} ;;`,
+        `  aarch64) arch=arm64; digest=${"c".repeat(64)} ;;`,
+      ].join("\n"),
+    );
+  });
+
+  it("refuses a release without the asset, and a script without the lines", () => {
+    expect(writeInstaller(script, asset, "1.2.5", digests)).toBeUndefined();
+    expect(writeInstaller("", asset, "1.2.4", digests)).toBeUndefined();
+  });
+
+  it("finds every tracked script on the version its entry pins", async () => {
+    const entries = await tracked();
+    const sources = await targetSources(entries);
+    await Promise.all(
+      entries.map(async (entry) => {
+        if (!entry.installer) return;
+        const text = await readFile(join(ROOT, entry.installer.script), "utf8");
+        const version = /^version=(.+)$/m.exec(text)?.[1] ?? "";
+        expect(
+          readTarget(entry, sources.get(targetFile(entry))!),
+          `${entry.installer.script} matches ${entry.app}`,
+        ).toBe(applyTemplate(entry.value, version));
+      }),
+    );
   });
 });
 

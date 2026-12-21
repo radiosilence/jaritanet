@@ -30,6 +30,10 @@
 #          can cut the GitHub release before publishing the chart, and a pin the
 #          repository does not serve fails every deploy, so the bump waits until
 #          the index lists the version. Stands in for `image` on a chart.
+#   installer
+#          a shell script that downloads the same release for the hosts, moved in
+#          the same commit: its `version=`, and the `digest=` beside each
+#          `arch=`, which is what GitHub reports for the release's `asset`.
 #   branch follow this branch's head instead of a release, for images tagged
 #          by commit. {version} is then the short SHA, used verbatim.
 #
@@ -38,17 +42,24 @@
 # whatever form it actually needs — a bare version for a tag field, a full
 # reference for an image.
 
+# Patches only: a minor of the server can change what it expects of its clients,
+# and lady's client is upgraded by hand. A minor moves by hand, here, in
+# `versions.ts` and in the install script together.
 - app: NetBird
   repo: netbirdio/netbird
+  tagPrefix: "v0.85."
   file: packages/infra/src/versions.ts
   key: netbird
   value: "docker.io/netbirdio/netbird-server:{version}"
+  installer:
+    script: packages/hetzner/scripts/install-netbird.sh
+    asset: "netbird_{version}_linux_{arch}.tar.gz"
 
 - app: NetBird Dashboard
   repo: netbirdio/dashboard
   file: packages/infra/src/versions.ts
   key: netbirdDashboard
-  value: "docker.io/netbirdio/dashboard:v{version}"
+  value: "docker.io/netbirdio/dashboard:v{version}-rootless"
 
 # Chart releases are tagged "traefik-34.5.0".
 - app: Traefik

@@ -1,9 +1,37 @@
 #!/bin/sh
-# Run before NetBird starts. Keep the guard outside the forward chains
-# NetBird edits. WireGuard checks the source prefix against the routing peer.
+# Installed on every node as jaritanet-mesh-routing. NetBird's unit runs it
+# before the client starts, and a timer runs `jaritanet-mesh-routing refresh`
+# for the part that can only be done once the client is up.
 set -eu
-if [ "${1:-}" != refresh ]; then
+
+# NetBird drops what arrives on wt0 from a source its policies do not name, and
+# routed pods and the gateway's 10.99.0.1 are not peer addresses. Accept them on
+# the two Kubernetes ports, which authenticate the caller themselves. NetBird
+# makes the chain anew each time it starts, a moment after wt0 appears. Without
+# it the node's kubelet is unreachable, so its absence is a failure.
+if [ "${1:-}" = refresh ]; then
+  ip link show wt0 >/dev/null 2>&1 || exit 0
+  chain=NETBIRD-ACL-INPUT
+  tries=20
+  until iptables -w -S "$chain" >/dev/null 2>&1; do
+    tries=$((tries - 1))
+    if [ "$tries" = 0 ]; then
+      echo "NetBird is up without $chain: routed traffic cannot reach the API server or kubelet here" >&2
+      exit 1
+    fi
+    sleep 1
+  done
+  for source in 10.42.0.0/16 10.99.0.1; do
+    set -- "$chain" -s "$source" -p tcp -m multiport --dports 6443,10250 -j ACCEPT
+    iptables -w -C "$@" 2>/dev/null || iptables -w -I "$@"
+  done
+  exit 0
+fi
+
 if [ -x /usr/local/sbin/jaritanet-recovery-ssh ]; then /usr/local/sbin/jaritanet-recovery-ssh; fi
+
+# Keep the guard outside the forward chains NetBird edits. WireGuard checks the
+# source prefix against the routing peer.
 nft -f - <<'NFT'
 table inet jaritanet_mesh
 delete table inet jaritanet_mesh
@@ -30,16 +58,3 @@ for cidr in 10.42.0.0/16 10.99.0.1; do
     ip -4 rule add pref 104 to "$cidr" lookup 7120
   fi
 done
-fi
-
-# Non-masqueraded routed sources are not peer addresses in NetBird's
-# local INPUT ACL. Allow only the Kubernetes listeners on cluster IPs.
-# NetBird can reconstruct this chain after a daemon restart.
-chain=netbird-acl-input-rules
-if nft list chain ip netbird "$chain" >/dev/null 2>&1 &&
-   ! nft list chain ip netbird "$chain" | grep -q 'jaritanet-kubelet'; then
-  nft -f - <<NFT
-insert rule ip netbird $chain iifname "wt0" ip saddr 10.42.0.0/16 ip daddr 10.99.0.1 tcp dport 6443 counter accept comment "jaritanet-api"
-insert rule ip netbird $chain iifname "wt0" ip saddr { 10.99.0.1, 10.42.0.0/16 } ip daddr { 10.99.0.1, 10.91.10.115, 10.91.195.101 } tcp dport 10250 counter accept comment "jaritanet-kubelet"
-NFT
-fi

@@ -285,17 +285,14 @@ hosts freely.
 ### GitHub Actions secrets
 
 `mise run pulumi:bootstrap` configures the read-only deployment account.
-Run `mise run pulumi:bootstrap-logins` as a vault and repository administrator
-to provision the separate writer for generated logins. Its token is kept in
-the operator's personal vault and the main-only `generated-logins` environment.
 Run `mise run netbird:credentials seed` once to persist the keys in 1Password.
-After deployment CI syncs the managed NetBird login. See
+The dashboard's owner signs in with `env.NETBIRD_OWNER_PASSWORD` from the
+`pulumi` item. See
 [NetBird recovery](docs/architecture.md#netbird-recovery) before destroying the gateway.
 
 | Secret | Workflow | Purpose |
 |---|---|---|
 | `OP_SERVICE_ACCOUNT_TOKEN` | `ci-cd` (`preview`, `deploy`) | Reads the `pulumi` item: the state's credentials and every secret |
-| `OP_LOGINS_TOKEN` | `ci-cd` (deploy only) | Creates Logins in `JARITANET-LOGINS` |
 | `APP_PRIVATE_KEY` | `update-apps` | GitHub App key for version-bump commits (pairs with the `APP_ID` repo variable, passed as the action's `client-id`) |
 
 A pull request's plan is in the `preview` job's log. Pulumi redacts only what

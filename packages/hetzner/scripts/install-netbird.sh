@@ -4,6 +4,8 @@
 # Stage the binary and a root-only enrolment command without starting a VPN.
 # An operator supplies a one-use key over stdin after installation.
 set -eu
+# The version updater moves these with the server's pin. The digests are what
+# GitHub reports for the release's assets.
 version=0.85.2
 case $(uname -m) in
   x86_64) arch=amd64; digest=1bc4c4c2349919c64a3686df5c92ce4dd562a1d612d43d2af55035c656d0bf00 ;;
