@@ -422,8 +422,7 @@ certificate (see Trust anchors below). No lookup is ever in the clear, at
 either end. It also
 caches with prefetch and serve-expired, so a client miss is answered from a
 warm, Germany-local cache in one tunnel RTT rather than a fresh recursion from
-wherever the client is. Xray resolves destinations through it too, which is what
-`domainStrategy: IPIfNonMatch` needs.
+wherever the client is.
 
 **coredns serves pods**, resolving Services and forwarding the rest to 1.1.1.1.
 
