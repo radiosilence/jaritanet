@@ -14,9 +14,6 @@ import {
 import {
   createCilium,
   createK3sUpgrades,
-  createTailnetRoutes,
-  createTailnetRule,
-  POD_CIDR,
   readK3sAgentToken,
 } from "@jaritanet/hetzner";
 import {
@@ -36,7 +33,6 @@ import {
   type SingboxNode,
   siteHostnames,
   type VpnUser,
-  VPN_VERSIONS,
 } from "@jaritanet/vpn";
 import * as command from "@pulumi/command";
 import * as k8s from "@pulumi/kubernetes";
@@ -54,18 +50,16 @@ import {
   fastmail,
   gateway as gatewayConf,
   hostnames,
-  netbirdHosts,
   MANAGED_BY,
   NAMESPACE,
   pagesSites,
-  tailnet,
   telegram,
   traefik,
   VPN_ENTRY_LABEL,
   VPN_RESERVED_TAINT,
   zones as zoneConfs,
 } from "./stack.ts";
-import { createEdge, EDGE_TAILNET_TAG } from "./edge.ts";
+import { createEdge } from "./edge.ts";
 import { createEntryNode } from "./entry-node.ts";
 import { stageNetbird } from "./netbird-host.ts";
 import { createNetbird, NetbirdCredentials } from "./netbird.ts";
@@ -77,7 +71,7 @@ import {
   publishRoutes,
   zoneFor,
 } from "./services.ts";
-import { createTailnetPolicy } from "./tailnet-policy.ts";
+import { createRecoveryAccess } from "./recovery-access.ts";
 
 export default async function () {
   warnUnlessCleanMain();
@@ -111,42 +105,18 @@ export default async function () {
   if (new Set(exitNodes).size !== exitNodes.length) {
     throw new Error("two exits share a node: a machine hosts one exit");
   }
-  // Exits are reached over the tailnet, and every entry's membership is gated on
-  // this key (see createEdge). Without it the profile still offers every
-  // entry × exit pair and not one of them can connect, so this is a red preview
-  // rather than an exit axis that is present and dead.
-  if (resolvedExits.length && !tailnet.authKey) {
-    throw new Error(
-      "exits need `tailnet.authKey`: an entry with no tailnet cannot reach one",
-    );
-  }
-
-  const tailnetApi = tailnet.oauth && {
-    clientId: tailnet.oauth.clientId,
-    clientSecret: pulumi.secret(tailnet.oauth.clientSecret),
-  };
-
   // The gateway is unconditional: it is the box that provides the cluster, and
   // its token is a required secret.
   const gw = createGateway(gatewayConf, {
     adminSshKey: ADMIN_SSH_KEY,
     clusterName: NAMESPACE,
     proToken: secrets.ubuntuProToken,
-    magicdnsSuffix: tailnet.magicdnsSuffix,
-    tailnetAuthKey: tailnet.authKey,
-    tailnetApi,
   });
 
-  // Edge boxes — pure VPN nodes. Each gets a <name>.<zone> A record and a
-  // picker entry. Tailnet relay only when `tailnet.authKey` is present.
-  const edgeAuthKey = tailnet.authKey
-    ? pulumi.secret(tailnet.authKey)
-    : undefined;
   for (const edge of edges) {
     const e = createEdge(
       edge,
       users,
-      edgeAuthKey,
       ADMIN_SSH_KEY,
       secrets.ubuntuProToken,
       gw.sshKey,
@@ -237,11 +207,6 @@ export default async function () {
   // with forever. Gated on the CNI because the controller is an ordinary
   // Deployment and stays Pending without one.
   createK3sUpgrades(provider, gatewayConf.k3s, [cilium]);
-  // The pod network rides the tailnet between nodes, and Cilium's packet
-  // marks collide with tailscaled's routing rules — see createTailnetRule.
-  const address = gatewayConf.k3s.gatewayAddress;
-  createTailnetRule(provider, address?.ip, [cilium]);
-
   // Mark the gateway first. The remote labels depend on their own sites. The
   // transport DaemonSets select on it, and must come after it or have nowhere to
   // schedule. A patch rather than a Node: k3s owns the object, and this owns
@@ -327,8 +292,7 @@ export default async function () {
   // All hostNetwork, so xray owns the host's :443 and relays anything that is
   // not a VPN client to 127.0.0.1:8443 — Traefik's hostPort, just above. That
   // loopback only means the host's when the pod shares its netns, which is also
-  // what lets unbound answer 127.0.0.1:53 for tunnelled clients and tailscale0
-  // exist where the other two dial 100.x.
+  // what lets unbound answer 127.0.0.1:53 for tunnelled clients and lets entries reach exits via NetBird.
   //
   // All DaemonSets selecting the entry label, so which node carries an entry is
   // a property of the node — see transportDeps for the ordering they need.
@@ -376,48 +340,9 @@ exit 1`,
         },
       )
     : traefikRelease;
-  const tailscale = gw.enrolAfterIngress(ingress);
-  if (netbirdHosts.has(gatewayConf.name))
-    stageNetbird(gatewayConf.name, gw.connection, gw.server, ingress);
-
-  // Tailnet policy as code — only once an OAuth client exists, so this is a
-  // no-op until the secrets are set (and even then the provider refuses to
-  // touch a policy nobody has imported).
-  const tailnetPolicy =
-    tailnet.oauth && tailnet.name
-      ? createTailnetPolicy({
-          clientId: pulumi.secret(tailnet.oauth.clientId),
-          clientSecret: pulumi.secret(tailnet.oauth.clientSecret),
-          tailnet: tailnet.name,
-          dependsOn: address?.mode === "active" ? [ingress] : [],
-          // Exits are the nodes the cluster's dataplane has to reach, and their
-          // tailnet address is already the one Cilium uses.
-          gatewayIp: address?.ip,
-          clusterPeers: exitConfs.map((exit) => exit.server),
-          owners: tailnet.tagOwners,
-          // Every cluster node advertises its podCIDR. Seeded nodes join under
-          // the gateway's tag, so that one tag covers them all.
-          podNetwork: gatewayConf.tailnet && {
-            cidr: POD_CIDR,
-            routers: [gatewayConf.tailnet.tag],
-          },
-          tags: [
-            ...(gatewayConf.tailnet ? [gatewayConf.tailnet.tag] : []),
-            ...(edges.length ? [EDGE_TAILNET_TAG] : []),
-            ...tailnet.extraTags,
-          ],
-        })
-      : undefined;
-
-  createTailnetRoutes(
-    provider,
-    VPN_VERSIONS.tailscale,
-    address && { name: gatewayConf.name, ip: address.ip },
-    [
-      ...(tailnetPolicy ? [tailnetPolicy] : []),
-      ...(tailscale ? [tailscale] : []),
-    ],
-  );
+  stageNetbird(gatewayConf.name, gw.connection, gw.server, ingress, false);
+  if (secrets.tailnetOauthClientSecret)
+    createRecoveryAccess(pulumi.secret(secrets.tailnetOauthClientSecret));
 
   // Entry nodes: boxes at other providers made into cluster nodes over SSH.
   // Each gets a <name>.<zone> A record; its transports, DNS cache and exit are
@@ -430,32 +355,20 @@ exit 1`,
     hop: gatewayConf.hysteria?.hop,
   };
   if (entryNodes.length) {
-    // The node's address is its tailnet address, and the pod network rides the
-    // tailnet under the gateway's tag, so a node joins only with both.
-    if (!tailnet.authKey || !gatewayConf.tailnet) {
-      throw new Error(
-        "entry nodes join the cluster over the tailnet: they need `tailnet.authKey` and the gateway's `tailnet`",
-      );
-    }
     const join = {
       url: pulumi.interpolate`https://${gw.apiHost}:6443`,
       token: readK3sAgentToken(gw.connection, gw.server, gw.k3s.install),
     };
     for (const node of entryNodes) {
-      const { agent, server, connection } = createEntryNode(node, {
+      const { agent } = createEntryNode(node, {
         adminSshKey: ADMIN_SSH_KEY,
-        authKey: pulumi.secret(tailnet.authKey),
         gatewaySshKey: gw.sshKey,
         dependsOn: [ingress],
         hysteria: entryHysteria,
         join,
         k3s: gatewayConf.k3s,
         reservedTaint: VPN_RESERVED_TAINT,
-        tailnetApi,
-        tailnetTag: gatewayConf.tailnet.tag,
       });
-      if (netbirdHosts.has(node.name))
-        stageNetbird(node.name, connection, server, agent);
       const zone = zones.find((z) => z.name === node.zone);
       if (zone) {
         createServiceRecord(
@@ -498,7 +411,7 @@ exit 1`,
   }
 
   // Egress exit nodes: ss-rust pinned by node label, hostNetwork, dialled at
-  // that node's tailnet address by whichever entry the client picked.
+  // that node's NetBird address by whichever entry the client picked.
   const exits = resolvedExits.map((e) =>
     createExit(provider, nsName, e, VPN_RESERVED_TAINT),
   );
@@ -634,7 +547,6 @@ exit 1`,
     traefik: traefikRelease,
     credentialRotation: gatewayConf.credentialRotation,
     exits,
-    magicdnsSuffix: tailnet.magicdnsSuffix,
     singboxNodes,
     users,
     telegram: telegram,

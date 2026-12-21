@@ -11,7 +11,6 @@ import {
 } from "@jaritanet/hetzner";
 import {
   createHysteriaSystemd,
-  createTailscaleSystemd,
   createXraySystemd,
   type VpnUser,
   XrayConfSchema,
@@ -22,33 +21,9 @@ import * as tls from "@pulumi/tls";
 import type * as z from "zod";
 import type { EdgeConfSchema } from "./schemas.ts";
 
-/**
- * The tag every edge advertises. Exported because the policy defines the tags
- * the fleet advertises, and a tag it fails to define is one an edge cannot
- * join with.
- */
-export const EDGE_TAILNET_TAG = "tag:server";
-
-/**
- * Provisions a standalone VPN edge box running hy2 + REALITY + a tailnet
- * relay, and nothing else — no reverse proxy, no TLS services of its own. The
- * box is a Hetzner VPS made here, or with `edge.host` one that already exists
- * at another provider.
- *
- * Because it fronts no home site, REALITY points its decoy at a real external
- * host (`edge.reality`) rather than a local backend — the "universal decoy"
- * the primary gateway can't use without breaking public access to its own
- * domain. Only SSH, REALITY and the hy2 ports are open.
- *
- * Everything is keyed off `edge.name`: per-instance Pulumi resource names, the
- * `jaritanet-<name>` tailnet hostname, and (in main) the `<name>.<zone>` A
- * record clients dial. Returns the box IP and the transport handles the client
- * profile is built from.
- */
 export function createEdge(
   edge: z.infer<typeof EdgeConfSchema>,
   users: VpnUser[],
-  authKey: pulumi.Output<string> | undefined,
   adminSshKey: string | undefined,
   proToken: string | undefined,
   gatewaySshKey: tls.PrivateKey,
@@ -99,18 +74,7 @@ export function createEdge(
     opts,
   );
 
-  // Joins the tailnet as jaritanet-<name> so this box can relay 100.x into the
-  // mesh, exactly like the primary. Only when an auth key is present.
-  const tailscale = authKey
-    ? createTailscaleSystemd(
-        connection,
-        { hostname: `jaritanet-${name}`, tag: EDGE_TAILNET_TAG },
-        authKey,
-        opts,
-      )
-    : undefined;
-
-  return { hysteria, name, server, tailscale, vpsIp, xray };
+  return { hysteria, name, server, vpsIp, xray };
 }
 
 /**

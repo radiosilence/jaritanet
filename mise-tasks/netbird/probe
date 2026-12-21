@@ -1,27 +1,20 @@
 #!/usr/bin/env bash
-#MISE description="Verify marked cluster routes. Pass one migrated node to expect NetBird on its links"
+#MISE description="Verify every marked pod and node route uses NetBird"
 set -euo pipefail
 
 cluster() {
   kubectl --context "${KUBE_CONTEXT:-jaritanet}" --request-timeout=15s "$@"
 }
-[[ $# == 0 || ( $# == 1 && -n $1 ) ]] || exit 2
-migrated=${1:-}
 nodes=$(cluster get nodes -o json | jq -er '
   .items | select(length >= 2) | map([
     .metadata.name, .spec.podCIDR, (.status.addresses[] | select(.type=="InternalIP").address)
   ]) | select(all(.[]; length==3 and .[1]!=null)) | .[] | @tsv')
-if [[ -n $migrated ]] && ! cut -f1 <<< "$nodes" | grep -Fxq -- "$migrated"; then
-  echo "Unknown node $migrated" >&2
-  exit 2
-fi
 while read -r node _ src; do
   pod=$(cluster -n kube-system get pod -l k8s-app=cilium \
     --field-selector "spec.nodeName=$node,status.phase=Running" -o jsonpath='{.items[0].metadata.name}')
   while read -r other cidr ip; do
     [[ "$node" != "$other" ]] || continue
-    dev=tailscale0
-    if [[ $node == "$migrated" || $other == "$migrated" ]]; then dev=wt0; fi
+    dev=wt0
     echo "$node → $other expecting $dev"
     # shellcheck disable=SC2016
     cluster -n kube-system exec "$pod" -c cilium-agent -- sh -ec '

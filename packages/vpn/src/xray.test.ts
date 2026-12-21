@@ -60,11 +60,7 @@ describe("FREEDOM_FINAL_RULES", () => {
   });
 
   it("opens exactly the tailnet ranges the profile routes through the entry", () => {
-    const profile = buildProfile(
-      { name: "jc", role: "admin" },
-      [node],
-      "ts.net",
-    );
+    const profile = buildProfile({ name: "jc", role: "admin" }, [node]);
     const routed = (
       profile.route.rules as { ip_cidr?: string[]; outbound?: string }[]
     ).flatMap((r) => (r.outbound === "entry-select" && r.ip_cidr) || []);

@@ -977,7 +977,7 @@ export function createHostFirewall(
     "22/tcp",
     ...open.tcp.map((p) => `${p}/tcp`),
     ...open.udp.map((p) => `${p}/udp`),
-    "41641/udp",
+    "41820/udp",
   ];
   const trusted = open.cluster?.trusted ?? [];
   const routed = open.cluster ? "allow" : "deny";
@@ -995,7 +995,8 @@ public_if="$(ip -o route show default | awk '{print $5; exit}')"
 ${trusted.map((cidr) => `ufw deny in on "$public_if" from ${cidr}`).join("\n")}
 ${open.cluster ? 'ufw route deny in on "$public_if"' : ""}
 ${allow.map((a) => `ufw allow ${a}`).join("\n")}
-ufw allow in on tailscale0
+ufw allow in on wt0
+ufw allow in on tailscale0 proto tcp to any port 22
 ${trusted.map((cidr) => `ufw allow from ${cidr}`).join("\n")}
 ufw --force enable
 ufw status | grep -q '^Status: active'`,
@@ -1047,7 +1048,7 @@ delete table inet jaritanet_hop
 table inet jaritanet_hop {
   chain prerouting {
     type nat hook prerouting priority dstnat; policy accept;
-    iifname != { "lo", "tailscale0" } fib daddr type local udp dport ${hop.from}-${hop.to} redirect to :${hop.port}
+    iifname != { "lo", "wt0" } fib daddr type local udp dport ${hop.from}-${hop.to} redirect to :${hop.port}
   }
 }`;
   return new command.remote.Command(

@@ -37,7 +37,7 @@
 # Nothing secret is stored in this repo. The SSH key comes from the running
 # agent, and the k3s join token is read from the cluster at build time.
 #
-# Reads SEED_TS_AUTHKEY, SEED_PASSWORD, SEED_PRO_TOKEN and the optional
+# Reads SEED_PASSWORD, SEED_PRO_TOKEN and the optional
 # SEED_MOUNT_DEV/SEED_MOUNT_POINT/SEED_NODE_LABELS from the environment.
 #
 # ## What a node declares about itself
@@ -64,15 +64,6 @@ JOIN=true
 
 USER_NAME="${SEED_USER:-jc}"
 CONTEXT="${KUBE_CONTEXT:-jaritanet}"
-
-# Non-ephemeral (an ephemeral node is dropped from the tailnet when it goes
-# offline, taking the address kubelet advertises with it) and tagged, since
-# tagged nodes have no key expiry — otherwise the node silently leaves the
-# tailnet months later and the control plane loses its route to the kubelet.
-# Its own variable, not TS_AUTHKEY: that one is the gateway relay's key, and a
-# node's key is a different credential for a different machine. Sharing the name
-# means whichever was written last silently becomes both.
-$JOIN && : "${SEED_TS_AUTHKEY:?set SEED_TS_AUTHKEY to a non-ephemeral, tagged tailscale auth key}"
 
 # Refuse anything that is not an external disk. The failure mode this guards
 # against is unrecoverable, and `diskutil list` numbering shifts between boots.
@@ -344,11 +335,7 @@ YAML
 # again, so a node that joins with the wrong address stays wrong. Better to
 # arrive with no k3s at all, which is obvious and fixable at the console.
 #
-# Tailscale first, because \`--node-ip\` needs the address it hands out. The node
-# is behind NAT: it dials the API server outbound fine, but kubelet is reached
-# the other way, control plane to node on :10250, and an address only routable
-# on the home LAN makes \`kubectl logs\` and \`exec\` hang rather than fail.
-#
+# The agent waits for NetBird enrolment before registering.
 # The k3s version is pinned to the server's rather than left to \`latest\`, so a
 # release landing between now and first boot cannot put the agent ahead of the
 # control plane. No VPN *entry* label and no taint: which machine serves an
@@ -406,30 +393,26 @@ runcmd:
     - -c
     - |
       set -eu
-      curl -fsSL "https://pkgs.tailscale.com/stable/ubuntu/\$(lsb_release -cs).noarmor.gpg" \\
-        > /usr/share/keyrings/tailscale-archive-keyring.gpg
-      curl -fsSL "https://pkgs.tailscale.com/stable/ubuntu/\$(lsb_release -cs).tailscale-keyring.list" \\
-        > /etc/apt/sources.list.d/tailscale.list
-      apt-get update -qq
-      DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tailscale
-      tailscale up --auth-key='$SEED_TS_AUTHKEY' --hostname='$HOSTNAME' --accept-dns=false
-      # Tailscale's own repo is not the security pocket, so unattended-upgrades
-      # will not touch it. Left alone the client rots on the version installed
-      # here, which for the thing carrying the control plane's route to this
-      # node is not a good place to accumulate age.
-      tailscale set --auto-update
-      NODE_IP="\$(tailscale ip -4)"
+YAML
+    (
+      cd packages/hetzner/scripts
+      cat install-netbird.sh
+      echo "cat >/usr/local/sbin/jaritanet-mesh-routing <<'ROUTING'"
+      cat netbird-routing.sh
+      echo ROUTING
+      echo 'chmod 755 /usr/local/sbin/jaritanet-mesh-routing'
+      cat agent-address.sh install-routing.sh
+    ) | sed 's/^/      /'
+    cat <<YAML
       curl -sfL https://get.k3s.io | \\
         INSTALL_K3S_VERSION='$VERSION' \\
         K3S_URL='$SERVER' \\
         K3S_TOKEN='$TOKEN' \\
-        INSTALL_K3S_EXEC="agent --node-ip=\$NODE_IP$LABEL_ARGS" \\
+        INSTALL_K3S_SKIP_START=true INSTALL_K3S_EXEC="agent$LABEL_ARGS" \\
         sh -
+      systemctl enable k3s-agent
+      systemctl start --no-block k3s-agent
 YAML
-    if [[ ${SEED_NETBIRD:-} == 1 ]]; then
-      printf '  - - sh\n    - -c\n    - |\n'
-      sed 's/^/      /' packages/infra/scripts/install-netbird.sh
-    fi
   fi
 
   printf '\nfinal_message: "%s up after $UPTIME seconds"\n' "$HOSTNAME"

@@ -8,7 +8,7 @@ cluster() {
   kubectl --context "$context" --request-timeout=15s "$@"
 }
 
-# Both DaemonSets already ship BusyBox. Only tailnet-rule uses hostNetwork.
+# Both DaemonSets already ship BusyBox. Only metrics-node-exporter uses hostNetwork.
 pod_on_node() {
   cluster -n "$1" get pods -l "app=$2" \
     --field-selector "spec.nodeName=$3,status.phase=Running" \
@@ -20,12 +20,12 @@ probe() {
   pod=$(pod_on_node "$namespace" "$app" "$node")
   echo "$node ($app)"
   cluster -n "$namespace" exec "$pod" -- sh -ec '
-    if [ "$2" = tailnet-rule ]; then
+    if [ "$2" = metrics-node-exporter ]; then
       route=$(ip -4 route get "$1")
       echo "$route"
       case "$3" in
         server) ip -4 addr show dev jnet0 | grep -F "inet $1/32 " ;;
-        agent) echo "$route" | grep -q "dev tailscale0 " ;;
+        agent) echo "$route" | grep -q "dev wt0 " ;;
       esac
     fi
     for port in 6443 10250; do
@@ -35,18 +35,18 @@ probe() {
 }
 
 server=$(cluster get nodes -l node-role.kubernetes.io/control-plane -o jsonpath='{.items[0].metadata.name}')
-gateway=$(pod_on_node kube-system tailnet-rule "$server")
+gateway=$(pod_on_node jaritanet metrics-node-exporter "$server")
 nodes=$(cluster get nodes -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}')
 while read -r node; do
   role=agent
   if [[ "$node" == "$server" ]]; then
     role=server
   else
-    # Bind the source so a working path from the tailnet IP cannot mask a missing return route.
+    # Bind the source so a working path from the NetBird IP cannot mask a missing return route.
     agent=$(cluster get node "$node" -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}')
     echo "$server to $node kubelet"
-    cluster -n kube-system exec "$gateway" -- nc -nvz -w 4 -s "$address" "$agent" 10250
+    cluster -n jaritanet exec "$gateway" -- nc -nvz -w 4 -s "$address" "$agent" 10250
   fi
-  probe kube-system tailnet-rule "$node" "$role"
+  probe jaritanet metrics-node-exporter "$node" "$role"
   probe jaritanet metrics-vmagent "$node" "$role"
 done <<< "$nodes"

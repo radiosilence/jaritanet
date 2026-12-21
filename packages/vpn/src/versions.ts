@@ -18,7 +18,6 @@ export const VERSIONS = {
    */
   hysteria: "ghcr.io/radiosilence/jaritanet-hysteria:1.0.1",
   ssRust: "ghcr.io/shadowsocks/ssserver-rust:v1.25.0",
-  tailscale: "ghcr.io/tailscale/tailscale:v1.106.6",
   traefik: "docker.io/library/traefik:v3.8.3",
   unbound: "docker.io/klutchell/unbound:v1.26.3",
   xray: "ghcr.io/xtls/xray-core:26.11.9",
@@ -32,6 +31,3 @@ export const VERSIONS = {
  * cores, which is what a second entry here would eventually do.
  */
 export const XRAY_VERSION = VERSIONS.xray.split(":")[1];
-
-/** The bare Tailscale version, for hosts that run tailscaled under systemd. */
-export const TAILSCALE_VERSION = VERSIONS.tailscale.split(":v")[1];

@@ -14,7 +14,7 @@ all workloads in it. The box itself runs k3s and sshd and nothing else.
 
 The gateway is the **hub**. A client picks how it *enters* (`entry-select`) and
 where it *egresses* (`exit-select`). Everything transits an entry; an exit is a
-second hop past it, over the tailnet.
+second hop past it, over NetBird.
 
 ```mermaid
 flowchart TD
@@ -65,9 +65,6 @@ There is no tunnel between the gateway and the cluster: they are the same box,
 and tunnelling one to itself buys nothing. Traefik binds a host port and Xray
 relays to it over loopback.
 
-Tailnet `100.x` isn't drawn here — it rides the same entry transports and the
-gateway dials it locally over `tailscale0`; see
-[Tailnet over the tunnel](#tailnet-over-the-tunnel-censorship-resistant-100x).
 
 ## The two data planes
 
@@ -120,64 +117,10 @@ flowchart LR
 
 ## Gateway bootstrap
 
-The gateway needs local ingress before a remote entry can enrol through it.
-Traefik selects the gateway by hostname. The gateway entry label starts Xray,
-and each remote entry receives its label after its own site is ready. On a
-fresh gateway, Pulumi checks the HTTPS handoff on loopback. Waiting for the
-shared Xray rollout would block recovery of an offline labelled entry. Pulumi
-can still report a failed SSH connection to an offline entry. Rerun the
-deployment when the entry returns.
-
-`gateway.k3s.gatewayAddress` controls the migration. In `prepare`, systemd
-assigns `10.99.0.1/32` to a dummy interface before k3s starts. The gateway
-advertises that host route alongside its pod range. All nodes consult table 52
-for that address before Tailscale checks packet marks. The existing server
-and agents continue to use their tailnet addresses.
-
-Before switching to `active` and after each change of address, run
-`mise run k3s:check-gateway` with all expected nodes online. It checks the
-route from each host and TCP 6443 and 10250 from both the host and a pod
-on each registered node. It also binds the new address as the source for
-connections to each agent kubelet. Pass the IP as the first argument if it
-changes. The gateway should show the address on `ip -4 addr show jnet0`
-after a reboot. If the policy is managed outside Pulumi, approve only the
-gateway's /32 alongside the existing pod routes.
-
-In `active`, the server reads its node IP from configuration and starts
-without waiting for mesh enrolment. Cilium uses the public API endpoint.
-On an existing cluster the deploy checks the address on `jnet0` before
-rewriting k3s configuration, then waits for the new InternalIP and a response
-from the kubelet. The gateway starts Tailscale enrolment and policy updates after local HTTPS
-responds. A failed enrolment still fails the update, leaving ingress running.
-Check the node InternalIP, HTTPS through Xray, kubelet logs, pod DNS, source
-IPs and NetworkPolicy across nodes. Test a cold boot with agents offline
-before relying on local ingress for enrolment. To roll back, restore
-`prepare` with tailscaled connected and redeploy. The node IP change restarts
-k3s in either direction. Keep public SSH available throughout.
-
-### Checking gateway independence
-
-Xray forwards public HTTPS to Traefik on loopback. Traefik gets the local
-management endpoint from Kubernetes. All three pods use the gateway kubelet's
-resolver file so ACME and external lookups work even if CoreDNS is on an
-offline agent. Keep cluster-only DNS names out of this startup path.
-
-Run `mise run netbird:check-bootstrap` from outside the cluster. It checks the
-gateway address, API route, local pods and endpoints, then verifies TLS and
-OIDC discovery by public DNS and by the gateway IPv4 address. A passing check
-on a running cluster cannot prove boot order.
-
-For a cold boot drill, use a disposable gateway with its own public endpoint
-and set `KUBE_CONTEXT` and `NETBIRD_HOST` accordingly, or use an approved
-maintenance window. Keep
-public SSH available, leave agents offline and prevent both mesh clients from
-starting before reboot. Verify the boot ID changed. Run
-`mise run netbird:check-bootstrap --isolated` before restoring clients.
-This also requires absent mesh interfaces and Default DNS on all three pods.
-Restore gateway clients first, then agents. Run `mise run netbird:check-mesh`
-for marked route lookups and full-size IPv4 pings over wt0. While Tailscale
-carries production routes, rerun `mise run netbird:probe` and
-`mise run k3s:check-gateway`. These checks never stop services or change routes.
+Sympathy owns 10.99.0.1/32 on jnet0 independently of wt0. K3s, Cilium,
+Traefik, Xray and management start locally using the public API address
+and host DNS. Run `mise run netbird:check-bootstrap` from outside the
+cluster. Reserve --isolated for a planned drill with both meshes down.
 
 ## NetBird
 
@@ -185,7 +128,7 @@ The combined server and dashboard share one pod on sympathy. Xray forwards
 `bird.blit.cc` to Traefik. Management and signal use h2c upstream, while the
 dashboard, embedded OIDC provider and WebSocket relay use HTTP behind TLS.
 STUN reaches the pod directly on UDP 3479 because Hysteria uses 3478.
-Neither remote node is required. Tailscale still carries the node and pod routes.
+Neither remote node is required. NetBird carries the node and pod routes.
 
 Run `mise run netbird:credentials seed` once with 1Password unlocked.
 It adds the server keys, owner password and bcrypt hash to the `pulumi` item
@@ -207,7 +150,7 @@ Test login, gRPC, STUN and forced relay with isolated peers before migration.
 
 ### NetBird client startup
 
-Pulumi sends `packages/infra/scripts/install-netbird.sh` to the public
+Pulumi sends `packages/hetzner/scripts/install-netbird.sh` to the public
 hosts. The seed can run the same installer on lady. GitHub Actions has no
 SSH path to lady. Her first enrolment currently needs an operator with LAN
 access after management is ready. An unattended remote reinstall needs
@@ -215,7 +158,7 @@ a private bootstrap credential distributed before the host goes offsite.
 
 The existing CIDATA drive supplies cloud-init configuration to an Ubuntu
 cloud image already on the internal disk. It cannot install a blank PC.
-A joining seed contains the Tailscale auth key and the k3s **server**
+A joining seed contains the k3s **server**
 token in plaintext. Keep it under physical control. For shipping, provision
 and enrol the machine locally and remove the seed. A future remote installer
 should obtain an expiring k3s agent bootstrap token and one-use NetBird
@@ -229,77 +172,21 @@ leave the client waiting for login. Restore the database before exposing
 a rebuilt controller to peers or issue new one-use keys. The five server
 secrets in 1Password alone do not restore peer registrations.
 
-### Parallel NetBird enrolment
+### Cluster transport
 
-Keep this phase host-only. On all three nodes the native nftables
-`ip filter ts-input` chain drops sources in `100.64.0.0/10` arriving outside
-`tailscale0` after earlier exceptions. The initial NetBird `100.91.0.0/16`
-falls inside it. The drop counters were zero before server enrolment.
-Keep those rules intact.
+The three native clients accept and serve Network Routes. Only the server
+group receives each node's pod CIDR and the gateway's 10.99.0.1/32.
+Masquerading is off. Cilium enforces workload policies using original pod
+addresses. Node deletion can reallocate a /24. Reconcile the route with
+the new Node.spec.podCIDR before assuming a Ready node can serve traffic.
 
-The candidate `10.91.0.0/16` was clear of all three hosts' IPv4 routes, the
-two peers' reported interfaces, local Docker networks, the sing-box TUN,
-pods, services and jnet0. Recheck before changing it, especially on roaming
-devices. Xray blocks private destinations and sing-box selects the tailnet
-for CGNAT. Existing profiles cannot provide access to this new range.
-Keep testing with the native clients.
-
-NetBird 0.85.2 accepts private IPv4 prefixes down to /28 subject to capacity.
-[Changing the range](https://github.com/netbirdio/netbird/blob/v0.85.2/management/server/account.go)
-reallocates existing peer addresses. Changing it back can assign different
-IPs again. Plan a maintenance window and obtain approval before renumbering.
-
-1. With management healthy, create an expiring admin PAT in the dashboard
-   and store it as the credential of a 1Password API Credential item
-   `Private/Jaritanet NetBird API`. Run `mise run netbird:hosts audit`.
-   The [official Terraform provider](https://registry.terraform.io/providers/netbirdio/netbird/latest/docs)
-   also needs a token. Keep this bootstrap outside the gateway update so
-   a missing account or token cannot block recovery. The task only needs
-   the personal session. Revoke the PAT after the rollout.
-2. Run `mise run netbird:probe` and `mise run k3s:check-gateway`.
-   Take a verified backup as below before changing the account. In the
-   dashboard set the range to `10.91.0.0/16`, reconnect both devices and
-   audit again. Verify both IPs and identify each peer by ID.
-3. Run `mise run netbird:hosts prepare <laptop-id> <phone-id>`. This creates
-   missing groups and policies. Inspect membership and rules before disabling
-   Default in the dashboard. Retain all protocols between the two personal
-   devices and only ICMP between servers. See [NetBird access](netbird-access.md) for the separate Mac policies.
-   Run `mise run netbird:hosts check`. Resolve drift explicitly. Leave route
-   distribution, DNS changes and setup keys off.
-4. Pulumi stages sympathy and kratt via `netbirdHosts` in `stack.ts`.
-   For fresh lady use `SEED_NETBIRD=1 mise run seed …`.
-   On existing lady pipe `packages/infra/scripts/install-netbird.sh` into
-   `ssh jc@lady sudo -n sh -s` over a verified LAN connection. Staging
-   installs the pinned binary and helper without starting either. No key
-   goes on the seed. Verify the SSH host key and passwordless sudo first.
-5. Run `mise run netbird:hosts enrol sympathy root@<gateway-ip>`, then
-   `mise run netbird:hosts check`, `mise run netbird:probe` and
-   `mise run k3s:check-gateway`. Repeat with kratt and lady using their own
-   SSH destinations. Each key expires in ten minutes, joins only the server
-   group and is revoked after SSH returns. A key is a bearer credential,
-   so check the destination and newly registered identity. Never retry
-   without inspecting partial enrolment. Back up again after enrolment.
-6. On each host check `netbird status -d`, `ip -4 rule` and
-   `ip -4 route show table all`. Ping each other server's new IP with
-   `ping -I wt0` in both directions. Check TCP 22 is denied and verify
-   isolation from the phone and SSH from the operator Mac. Record direct and relayed paths. Test
-   forced relay on disposable peers before changing any production routes.
-
-To roll back one host, use its existing SSH path, run `netbird down` and
-`systemctl disable --now netbird.service`, then remove its peer and any
-unused key in management. Remove the staging selection. Rerun both routing
-checks. Only restore Default once all servers and setup keys are gone.
-Restore the verified snapshot if the original peer assignments are needed.
-
-NetBird's [Linux routing code](https://github.com/netbirdio/netbird/blob/v0.85.2/client/internal/routemanager/systemops/systemops_linux.go)
-can consult main without its default at priority 105 and table 7120 at 110
-except for control mark `0x1bd00`. Both precede 5207–5209. Verify actual
-rules with client routes disabled. Do not copy the table 52 workaround or
-publish duplicate routes. For a later isolated test use Network Routes
-between cluster peers only. [Unmasqueraded reciprocal routes](https://docs.netbird.io/manage/network-routes/access-control)
-allow unrestricted site-to-site traffic. Enforce source bounds at the host
-and test Cilium ingress and egress denies, pod source IP, DNS, MTU and
-kubelet reachability on a disjoint test range before transferring any /24.
+The gateway starts on jnet0 and reaches the public API locally. Agents
+select their wt0 address at start. The k3s reverse tunnel subsequently
+connects to the gateway /32. NetBird routing uses table 7120. A lookup
+at priority 104 for cluster destinations handles marks that would bypass
+the client's rule. A prerouting guard limits forwarded destinations and
+host input exceptions preserve authenticated Kubernetes access for routed
+sources. See [checks and access](netbird-access.md).
 
 ### NetBird recovery
 
@@ -332,7 +219,7 @@ and unbound are DaemonSets in it rather than systemd units installed over SSH.
 The daemons and their configuration are unchanged; what changes is who starts
 them and where their secrets come from.
 
-tailscaled runs on the host so the mesh can carry traffic for the cluster.
+NetBird runs on the host so the mesh can carry traffic for the cluster.
 
 All three are `hostNetwork`, and that is a requirement rather than a
 convenience. Xray must own the host's real `:443` and see real client source
@@ -773,19 +660,18 @@ flowchart TD
     HIJACK --> RES{"*.ts.net?"}
     RES -->|yes| TSDNS["ts-dns → 100.100.100.100<br/>(detour entry-select)"]
     RES -->|no| GW["gw-cache → gateway unbound<br/>(127.0.0.1:53, detour entry-select)"]
-    DNSQ -->|no| TN{"100.x tailnet?"}
+    DNSQ -->|no| TN{"10.91.x tailnet?"}
     TN -->|yes| ENTRY["entry-select<br/>gateway → tailscale relay"]
     TN -->|no| EXIT["exit-select"]
     EXIT --> ED["exit-direct → entry-select<br/>(egress at the gateway)"]
-    EXIT --> EN["exit-&lt;name&gt;<br/>(ss to 100.x, detour entry-select)"]
+    EXIT --> EN["exit-&lt;name&gt;<br/>(ss to 10.91.x, detour entry-select)"]
 ```
 
-Two route rules do the work: `100.x` → `entry-select` (tailnet egresses at the
+Two route rules do the work: `10.91.x` → `entry-select` (tailnet egresses at the
 gateway, never via an exit), and everything else → `final: exit-select`.
 `hijack-dns` (after `sniff`) is load-bearing: without it, sing-box flings
 port-53 queries out the tunnel as raw packets to a dead internal resolver;
-nothing resolves and the client looks offline. With it, `*.ts.net` resolves via
-`ts-dns` (the gateway's tailnet resolver) and everything else via `gw-cache`.
+nothing resolves. The gateway cache handles client DNS.
 
 **DNS is built for latency, not just leak-safety.** Every resolver is pinned to
 `entry-select`, so DNS egresses at the gateway and never inherits an exit hop —
@@ -815,95 +701,6 @@ the gateway's own egress is encrypted too — Hetzner never sees a domain in the
 clear. `cf-doh` (DoH → 1.1.1.1) stays in the profile as the manual-revert
 resolver: sing-box does not auto-fail between DNS servers, so if the gateway
 cache is ever down, flip `final` to it (also leak-safe, just no local cache).
-
-## Tailnet over the tunnel (censorship-resistant `100.x`)
-
-The gateway VPS is itself a tailnet member. Because hy2/reality are
-connection-level proxies (not raw IP tunnels), a client flow to `100.x` arrives
-at the VPS and the VPS *dials that address locally* — the OS routes it out
-`tailscale0` to the home nodes over the mesh. So the VPS needs nothing but
-membership: **no IP forwarding, no NAT, no subnet-router advertisement.**
-
-```mermaid
-flowchart LR
-    DEV["device<br/>(hostile net)"] -->|"100.x over hy2/reality"| VPS["VPS<br/>tailscale member"]
-    VPS -->|"dials 100.x over tailscale0"| HOME["tailnet peers"]
-```
-
-Why this beats a Tailscale-hostile censor: the only leg crossing the hostile
-network is the obfuscated tunnel. The VPS↔tailnet leg (WireGuard + DERP + the
-Tailscale control plane) happens from Germany, where none of it is blocked — the
-censor never sees a Tailscale handshake.
-
-Two profiles, one VPN slot (matters on iOS):
-
-- **Native Tailscale app** — fast, direct peer-to-peer, full MagicDNS. Use on
-  open networks. Dies where Tailscale is blocked.
-- **This sing-box profile** — tailnet relayed through the VPS, obfuscated,
-  survives censorship. Slower (relay hop + geography). Use when the native
-  client can't connect.
-
-The VPS joins with `tailscale up --accept-routes=false`: a peer advertising
-routes must not swallow its default route, or the relay and every service riding
-it go dark. As a cluster node it then accepts routes after all, to reach the
-other nodes' pods (see Pod network over the tailnet); that is safe because
-the policy approves routes only inside the pod network and only from the
-cluster's tag.
-
-On the gateway this runs as a pod, which means the tailnet goes with the
-cluster. That is accepted rather than defended against: sshd on the public IP is
-the way back in (see Break-glass SSH), so nothing is built to keep tailscale up
-while k3s is down.
-
-Node state lives in a Kubernetes Secret, not on the node's disk, so the identity
-survives reprovisioning the box. The Secret is created empty by Pulumi and never
-written by it again — RBAC cannot scope `create` to a resource name, so a
-container minting its own would need create on every Secret in the namespace,
-which is where the VPN credentials live. Creating it up front buys a Role that
-names one object and grants get/update/patch on it. Pulumi ignores the contents
-from then on; containerboot owns them.
-
-The `tailnet.authKey` secret is an **OAuth client secret** (`tskey-client-…`, with
-the `auth_keys` scope and the tag), not a raw auth key — raw keys cap at 90-day
-expiry, OAuth secrets don't. OAuth-minted keys default to ephemeral, so the
-`up` command forces `ephemeral=false` to keep the relay persistent.
-
-A persistent device outlives the machine it was. A rebuilt gateway registers as
-a new device while the old one still holds the hostname, so Tailscale names it
-`<hostname>-1`, and `apiHost`, the kubeconfig and the k3s certificate name the
-dead device. With `tailnet.oauth` set, the gateway therefore claims its name
-once per box: it reads its own node id from tailscaled, deletes every other
-device registered under the same hostname and tag through the Tailscale API,
-and renames itself to the hostname, before k3s is configured. The old box does
-not have to be reachable, and `tailscale up` is not re-run. Matching on the tag
-as well as the hostname keeps a person's device that shares the name out of it.
-Deleting and renaming need `devices:core` write on the OAuth client (see the
-README); on a box that already holds its name the claim only reads, so a client
-without write access fails only the deploy that rebuilds the gateway.
-
-MagicDNS is best-effort here: `ts-dns` points at `100.100.100.100` detoured
-through the tunnel, so the VPS resolves `*.ts.net` on the client's behalf. If a
-sing-box version doesn't honour `detour` on a DNS server, fall back to raw
-`100.x` IPs — and the native client covers names on open networks anyway.
-
-The profile is generated and served entirely by Pulumi. `buildProfile`
-(`modules/singbox.ts`) constructs the config as a TypeScript object
-(`JSON.stringify`, so it cannot emit invalid JSON — no templating), and
-`createProfileServer` (`modules/profiles.ts`) puts every user's profile into one
-Secret as a path→body table, served by `serve-from-env` at
-`<profile-host>/<slug>.json`.
-
-The routing table *is* the content, which is the point: a rotated slug stops
-existing rather than lingering as a file someone must remember to delete. It
-replaced writing the same JSON over SSH to a file server, which needed a
-specific machine to exist — the thing you cannot rely on while migrating.
-
-Served from `radiosilence.dev` rather than `blit.cc` deliberately: FortiGuard
-rated the latter "Other Adult Materials", so on a filtered network — precisely
-where a VPN profile is wanted — a device could not fetch its own subscription.
-(That rating has since been corrected on appeal. The domain split stays; being
-one category-database mistake away from undeliverable profiles is not a
-dependency worth keeping.)
 
 ## Edge nodes (multi-location)
 
@@ -966,7 +763,7 @@ keep `dest` pointed at its own backend to serve real visitors on the same
 `:443`, so its default SNI is a name that backend really serves, and only its
 fallback SNIs borrow untouchable names; see Hardening notes.
 
-Every edge is also a tailnet member, so any of them relays `100.x` into the
+Every edge is also a tailnet member, so any of them relays `10.91.x` into the
 mesh — the same censorship-resistant tailnet path works whichever location you
 pick.
 
@@ -1023,9 +820,7 @@ SSH it:
   reboots, without Ubuntu Pro;
 - stops any systemd Xray or Hysteria2 left by an earlier life as an edge, which
   would hold the ports the DaemonSets need;
-- runs tailscaled under the gateway's tag, which is the tag whose podCIDR routes
-  the policy approves, with `--accept-dns=false` so the box's own lookups do not
-  go through MagicDNS;
+- starts the native NetBird client with host DNS management disabled;
 - joins the k3s agent at the server's version, with the tailnet address as
   `node-ip`, `node-name` set (a provider names the box), 1.1.1.1 as the
   `resolv-conf` for `Default`-DNS pods, the token read off the server over the
@@ -1038,7 +833,7 @@ puts ss-rust there too.
 
 **Reserved by a taint.** `jaritanet.radiosilence.dev/vpn-only=true:NoSchedule`
 keeps every workload off the box except the ones that tolerate it: the VPN
-DaemonSets, Cilium, the tailnet DaemonSets, node-exporter, vmagent and the k3s
+DaemonSets, Cilium, node-exporter, vmagent and the k3s
 agent upgrade Plan. An untainted node with nothing requested on it is where the
 scheduler puts the next unconstrained pod.
 
@@ -1104,7 +899,7 @@ export const exits = z.array(ExitConfSchema).parse([
 ```mermaid
 flowchart LR
     DEV["device"] -->|"detour: entry-select (hy2/reality)"| GW["entry — gateway or edge"]
-    GW -->|"tailnet — 100.x:&lt;port&gt;"| SS["ss-rust exit (hostNetwork, on lady)"]
+    GW -->|"tailnet — 10.91.x:&lt;port&gt;"| SS["ss-rust exit (hostNetwork, on lady)"]
     SS -->|"host stack, src = LAN → residential IP"| INET(("Internet"))
 ```
 
@@ -1112,22 +907,10 @@ flowchart LR
 the host stack picks the source address by routing, so no CNI masquerade sits in
 the path and lady egresses her residential IPv4 (verified: default route
 `via 192.168.50.1 dev eno1`, egress `168.199.77.151`). It is also what puts
-`tailscale0` in the pod's namespace, so the port an entry dials is the node's
+`wt0` in the pod's namespace, so the port an entry dials is the node's
 tailnet address rather than a ClusterIP the overlay would have to carry.
 
-**The tailnet is the transport.** lady is behind NAT with nothing forwarded,
-deliberately; every path to her is one she opened outbound. Her k3s node IP is
-already her tailnet address, so this reuses a path that carries the cluster's
-own node-to-node traffic. Every gateway and edge is a tailnet member, which is
-why the client's `exit-<name>` outbound detours through **`entry-select`** rather
-than pinning to the primary: the two axes are genuinely independent, and the
-full entry × exit cross-product comes for free. (The predecessor pinned to the
-primary only because that was the one node terminating the reverse tunnel.)
-
-That membership is therefore load-bearing rather than optional. `createEdge`
-gates tailscale on `tailnet.authKey`, and an entry without a tailnet reaches no
-exit at all while the profile goes on offering every pair — so an `exits` list
-with no `authKey` fails the preview instead.
+Entries reach exits over NetBird. Each new entry needs enrolment and exit access before publication.
 
 **Every machine is an exit, and any entry composes with any exit.** An exit is
 a `hostNetwork` DaemonSet, so it runs on cluster nodes: the gateway, the entry
@@ -1217,7 +1000,7 @@ identity disappears from Xray and hy2 — a hard revoke.
 | Reality (Xray) | ✅ | ✅ |
 | Hysteria2 | ✅ | ❌ |
 | Exits | all | none (direct egress only) |
-| Tailnet `100.x` | ✅ | ❌ (blackholed) |
+| Tailnet `10.91.x` | ✅ | ❌ (blackholed) |
 
 **Enforcement is server-side, not profile-shaped.** A guest could hand-edit
 their profile JSON; the restrictions still hold because they live at the gateway:
@@ -1255,7 +1038,7 @@ Delivery is owner-relayed: a bot can't cold-DM a handle, so on change the owner
 gets one Telegram message grouping users under Admins / Guests, each URL a
 tap-to-copy `<code>` block plus a `copy_text` inline-keyboard button.
 
-## Metrics collect locally and ship over the tailnet
+## Metrics collect locally and ship over NetBird
 
 Collection is per node and shipping is central, which is the opposite way round
 from the obvious design and the only one that survives the home uplink.
@@ -1363,30 +1146,6 @@ relay. Removing the secret deletes the key from the boxes on the next deploy.
 The reload is conditional on `ssh.service` being active: Ubuntu 24.04 activates
 sshd from `ssh.socket`, where each connection is a fresh process that reads the
 config anyway, and starting `ssh.service` there would fight the socket for `:22`.
-
-## Pod network over the tailnet
-
-The nodes reach each other only over the tailnet (lady is behind NAT with
-nothing forwarded), so that is what pod traffic crosses. It crosses natively:
-each node advertises its own podCIDR as a subnet route, the policy's
-`autoApprovers` approve it for the cluster's tag, every node accepts the others',
-and Cilium routes pods through the kernel to `tailscale0` with
-`routingMode: native`. `createTailnetRoutes` keeps that asserted on every node.
-
-It used to be VXLAN, and VXLAN halved throughput. The tun device takes TCP
-segmentation offload but not tunnelled GSO, so encapsulated traffic reached
-tailscaled one 1230-byte packet at a time, some fifty times the packet rate of
-the same bytes as host TCP. tailscaled could not drain the queue, the tun
-dropped about 17% of what was sent into it, and pod-to-pod TCP managed 29 MB/s
-where host-to-host over the same tunnel does 103 MB/s. Every service behind the
-ingress on the other node was capped by it.
-
-Three details hold it together. `--snat-subnet-routes=false` keeps a pod's
-own source address on arrival, which NetworkPolicy matches on. The pod MTU is
-the tunnel's 1280, stated rather than detected. And `--accept-routes` is now on
-for cluster nodes, which the VPS otherwise refuses (see Tailnet over the tunnel);
-the approval scope is what makes that safe, since a route outside the pod
-network or from another tag is never approved and so never accepted.
 
 ## Hardening notes
 
@@ -1536,7 +1295,7 @@ Live tradeoffs worth knowing, not necessarily bugs:
   Kubernetes puts an added capability in the effective set only for root, and
   a `hostNetwork` pod cannot lower `net.ipv4.ip_unprivileged_port_start`
   because that is the host's own namespace. The same goes for what manages the host itself (the btrfs
-  maintenance, the tailnet-rule and tailnet-routes DaemonSets, the two chown
+  maintenance, the two chown
   init containers). Everything else runs as a fixed non-root uid with
   `runAsNonRoot`, so an image that switched back to root fails to start instead
   of running as root. A workload that owns data on a host directory gets a uid
@@ -1556,20 +1315,8 @@ Live tradeoffs worth knowing, not necessarily bugs:
   alternative and was rejected: UDP GRO looks up the socket by the pre-NAT
   port, so the daily-driver port would lose it.
 
-- **Cilium's packet marks collide with tailscaled's routing rules, and the
-  collision selects victims by identity arithmetic.** Cilium stamps the
-  sender's security identity into skb mark bits 16–31 on cross-node traffic;
-  Tailscale claims mark `0x80000/0xff0000` as "bypass table 52" and routes
-  matches via the main table — out the public interface. So a pod whose
-  identity is ≡ 8 (mod 256) had its cross-node packets silently exit
-  eth0 toward CGNAT space: one pod unreachable between nodes while its
-  neighbours answer, appearing and disappearing as identity allocation
-  happens to land on a colliding value. CoreDNS drew identity 21000 (0x5208)
-  and cluster DNS died for every pod on the agent node. Neither side has a
-  knob, so `createTailnetRule` (a DaemonSet) holds `ip rule`s ahead of the
-  bypass rules — pref 5209 for 100.64.0.0/10, 5208 for the pod network —
-  sending both to the tailnet table regardless of mark. If cross-node traffic to *one specific pod* ever
-  blackholes again, check that rule is present before anything else.
+- Check host policy routing with `ip rule` and `ip route show table 7120`. See [cluster transport](#cluster-transport).
+
 
 - **hy2 uses adaptive congestion control (BBR) everywhere; Brutal is not
   offered.** Setting bandwidth hints switches Hysteria2 to Brutal, which paces

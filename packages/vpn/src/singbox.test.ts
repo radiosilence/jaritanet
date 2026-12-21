@@ -25,7 +25,7 @@ const exits = [
     port: 9000,
     method: "aes-128-gcm",
     password: "ss-psk",
-    server: "100.74.66.121",
+    server: "10.91.195.101",
   },
 ];
 
@@ -48,7 +48,7 @@ const outs = (p: ReturnType<typeof buildProfile>) =>
 
 describe("buildProfile IPv6", () => {
   const rules = (role: "admin" | "guest") =>
-    buildProfile({ name: "jc", role }, [node], "ts.net", exits).route.rules as {
+    buildProfile({ name: "jc", role }, [node], exits).route.rules as {
       ip_cidr?: string[];
       ip_version?: number;
       action?: string;
@@ -61,9 +61,7 @@ describe("buildProfile IPv6", () => {
     "refuses IPv6 for %s before sniff",
     (role) => {
       const r = rules(role);
-      const tailnet = r.findIndex((x) =>
-        x.ip_cidr?.includes("fd7a:115c:a1e0::/48"),
-      );
+      const tailnet = r.findIndex((x) => x.ip_cidr?.includes("10.91.0.0/16"));
       const dns = r.findIndex(
         (x) => x.ip_version === 6 && x.action === "hijack-dns",
       );
@@ -71,9 +69,9 @@ describe("buildProfile IPv6", () => {
         (x) => x.ip_version === 6 && x.action === "reject",
       );
       const sniff = r.findIndex((x) => x.action === "sniff");
-      expect(tailnet).toBe(0);
-      expect(dns).toBe(1);
-      expect(reject).toBe(2);
+      expect(tailnet).toBeGreaterThan(sniff);
+      expect(dns).toBe(0);
+      expect(reject).toBe(1);
       expect(sniff).toBeGreaterThan(reject);
     },
   );
@@ -81,12 +79,7 @@ describe("buildProfile IPv6", () => {
 
 describe("buildProfile roles", () => {
   it("gives an admin hy2 + reality with their own UUID, plus the exit axis", () => {
-    const p = buildProfile(
-      { name: "jc", role: "admin" },
-      [node],
-      "ts.net",
-      exits,
-    );
+    const p = buildProfile({ name: "jc", role: "admin" }, [node], exits);
     const t = tags(p);
     expect(t).toContain("hy2-primary-443");
     expect(t).toContain("reality-primary-koan");
@@ -107,12 +100,7 @@ describe("buildProfile roles", () => {
   });
 
   it("gives a guest reality-only, direct egress, and no exit/hy2/PSK", () => {
-    const p = buildProfile(
-      { name: "guest1", role: "guest" },
-      [node],
-      "ts.net",
-      exits,
-    );
+    const p = buildProfile({ name: "guest1", role: "guest" }, [node], exits);
     const t = tags(p);
     expect(t).toContain("reality-primary-koan");
     expect(t).not.toContain("hy2-primary-443");
@@ -139,7 +127,7 @@ describe("buildProfile exit axis", () => {
   const edge = { ...node, name: "edge1", server: "5.6.7.8" };
   const exitOut = (nodes: (typeof node)[]) =>
     (
-      buildProfile(admin, nodes, "ts.net", exits).outbounds as {
+      buildProfile(admin, nodes, exits).outbounds as {
         tag: string;
         server?: string;
         detour?: string;
@@ -147,7 +135,7 @@ describe("buildProfile exit axis", () => {
     ).find((o) => o.tag === "exit-home");
 
   it("dials the exit node's own address, not a loopback on the entry", () => {
-    expect(exitOut([node])?.server).toBe("100.74.66.121");
+    expect(exitOut([node])?.server).toBe("10.91.195.101");
   });
 
   // The two axes are independent: the exit is reached over the tailnet, which
@@ -162,7 +150,7 @@ describe("buildProfile hy2 ports", () => {
   const admin = { name: "jc", role: "admin" } as const;
 
   it("gives every listening port its own outbound, main port untagged", () => {
-    const p = buildProfile(admin, [node], "ts.net");
+    const p = buildProfile(admin, [node]);
     const t = tags(p);
     expect(t).toContain("hy2-primary-443");
     expect(t).toContain("hy2-primary-3478");
@@ -177,7 +165,7 @@ describe("buildProfile hy2 ports", () => {
   });
 
   it("pins the server's own certificate on every port and never skips verification", () => {
-    const p = buildProfile(admin, [node], "ts.net");
+    const p = buildProfile(admin, [node]);
     const hy2s = (
       p.outbounds as {
         type: string;
@@ -192,7 +180,7 @@ describe("buildProfile hy2 ports", () => {
   });
 
   it("puts alt ports in the urltest, so a blocked port fails over unattended", () => {
-    const p = buildProfile(admin, [node], "ts.net");
+    const p = buildProfile(admin, [node]);
     const auto = (p.outbounds as { tag: string; outbounds?: string[] }[]).find(
       (o) => o.tag === "auto",
     );
@@ -206,14 +194,14 @@ describe("buildProfile hy2 ports", () => {
 
   it("emits only the main port when a node has no alt ports", () => {
     const bare = { ...node, hysteria: { ...node.hysteria, altPorts: [] } };
-    const t = tags(buildProfile(admin, [bare], "ts.net"));
+    const t = tags(buildProfile(admin, [bare]));
     expect(t).toContain("hy2-primary-443");
     expect(t).not.toContain("hy2-primary-3478");
   });
 
   it("keeps hy2 off a guest profile whatever ports the node serves", () => {
     const json = JSON.stringify(
-      buildProfile({ name: "guest1", role: "guest" }, [node], "ts.net"),
+      buildProfile({ name: "guest1", role: "guest" }, [node]),
     );
     expect(json).not.toContain("3478");
   });
@@ -228,7 +216,7 @@ describe("buildProfile REALITY identities", () => {
   };
 
   it("gives each SNI its own outbound on the same credentials", () => {
-    const outs = buildProfile(admin, [node], "ts.net").outbounds as {
+    const outs = buildProfile(admin, [node]).outbounds as {
       tag: string;
       uuid?: string;
       tls?: { server_name?: string };
@@ -244,7 +232,7 @@ describe("buildProfile REALITY identities", () => {
   });
 
   it("gives a guest a urltest, so an intercepted SNI fails over unattended", () => {
-    const p = buildProfile(guest, [node], "ts.net");
+    const p = buildProfile(guest, [node]);
     const auto = (p.outbounds as { tag: string; outbounds?: string[] }[]).find(
       (o) => o.tag === "auto",
     );
@@ -265,7 +253,7 @@ describe("buildProfile REALITY identities", () => {
         autoNames: "first" as const,
       },
     };
-    const p = buildProfile(admin, [own, oneSni], "ts.net");
+    const p = buildProfile(admin, [own, oneSni]);
     const group = (tag: string) =>
       outs(p).find((o) => o.tag === tag)?.outbounds ?? [];
     for (const auto of ["auto-primary", "auto-all"]) {
@@ -282,7 +270,7 @@ describe("buildProfile REALITY identities", () => {
       ...node,
       reality: { ...node.reality, autoNames: "first" as const },
     };
-    const p = buildProfile(guest, [own], "ts.net");
+    const p = buildProfile(guest, [own]);
     expect(tags(p)).not.toContain("auto");
     expect(outs(p).find((o) => o.tag === "entry-select")?.outbounds).toEqual([
       "reality-primary-koan",
@@ -291,7 +279,7 @@ describe("buildProfile REALITY identities", () => {
   });
 
   it("skips the urltest when a guest node serves one identity", () => {
-    const p = buildProfile(guest, [oneSni], "ts.net");
+    const p = buildProfile(guest, [oneSni]);
     expect(tags(p)).not.toContain("auto");
     const entry = (p.outbounds as { tag: string; default?: string }[]).find(
       (o) => o.tag === "entry-select",
@@ -312,14 +300,12 @@ describe("buildProfile XHTTP variant", () => {
   // variant, so a node serving XHTTP must not change it at all.
   it("leaves the sing-box profile exactly as it is", () => {
     for (const user of [admin, guest]) {
-      expect(buildProfile(user, [cdnNode], "ts.net")).toEqual(
-        buildProfile(user, [node], "ts.net"),
-      );
+      expect(buildProfile(user, [cdnNode])).toEqual(buildProfile(user, [node]));
     }
   });
 
   it("dials the CDN hostname over XHTTP with the user's REALITY UUID", () => {
-    const p = buildProfile(admin, [cdnNode], "ts.net", [], "sbr");
+    const p = buildProfile(admin, [cdnNode], [], "sbr");
     const out = outs(p).find((o) => o.tag === "xhttp-primary");
     expect(out?.server).toBe("cdn.example.com");
     expect(out?.tls?.server_name).toBe("cdn.example.com");
@@ -335,7 +321,7 @@ describe("buildProfile XHTTP variant", () => {
   // Every other resolver detours through the tunnel, which this leaf may be
   // the only way into.
   it("resolves the CDN hostname outside the tunnel", () => {
-    const p = buildProfile(guest, [cdnNode], "ts.net", [], "sbr");
+    const p = buildProfile(guest, [cdnNode], [], "sbr");
     const out = outs(p).find((o) => o.tag === "xhttp-primary");
     expect(out?.domain_resolver).toBe("local");
     expect(p.dns.servers).toContainEqual({ type: "local", tag: "local" });
@@ -343,7 +329,7 @@ describe("buildProfile XHTTP variant", () => {
 
   it("puts XHTTP last in the urltest, for admins and guests alike", () => {
     const auto = (user: typeof admin | typeof guest) =>
-      outs(buildProfile(user, [cdnNode], "ts.net", [], "sbr")).find(
+      outs(buildProfile(user, [cdnNode], [], "sbr")).find(
         (o) => o.tag === "auto",
       )?.outbounds;
     expect(auto(admin)?.at(-1)).toBe("xhttp-primary");
@@ -358,12 +344,12 @@ describe("buildProfile XHTTP variant", () => {
   // says, and warns about a key it ignores. It caps UDP apart from the tun MTU,
   // so its tun can take a large one for TCP.
   it("differs only by auto_detect_interface and the tun MTU for a node without XHTTP", () => {
-    const singBox = buildProfile(admin, [node], "ts.net");
+    const singBox = buildProfile(admin, [node]);
     expect(singBox.route.auto_detect_interface).toBe(true);
     expect(singBox.inbounds[0]).toMatchObject({ mtu: 1280 });
     expect(singBox.inbounds[0]).not.toHaveProperty("udp_mtu");
     const { auto_detect_interface: _, ...route } = singBox.route;
-    expect(buildProfile(admin, [node], "ts.net", [], "sbr")).toEqual({
+    expect(buildProfile(admin, [node], [], "sbr")).toEqual({
       ...singBox,
       inbounds: [{ ...singBox.inbounds[0], mtu: 9000, udp_mtu: 1280 }],
       route,
@@ -381,12 +367,12 @@ describe("buildProfile XHTTP over REALITY", () => {
   };
 
   it("leaves the sing-box profile without it", () => {
-    const p = buildProfile(admin, [muxNode], "ts.net");
+    const p = buildProfile(admin, [muxNode]);
     expect(tags(p)).not.toContain("xhttp-primary-2053");
   });
 
   it("dials the node with the first name's REALITY identity and no flow", () => {
-    const p = buildProfile(guest, [muxNode], "ts.net", [], "sbr");
+    const p = buildProfile(guest, [muxNode], [], "sbr");
     const out = outs(p).find((o) => o.tag === "xhttp-primary-2053");
     const vision = outs(p).find((o) => o.tag === "reality-primary-koan");
     expect(out?.server_port).toBe(2053);
@@ -400,7 +386,7 @@ describe("buildProfile XHTTP over REALITY", () => {
   // sbr's urltest prefers earlier members within `tolerance`, so this order is
   // what keeps Vision the main path.
   it("comes after the Vision leaves and before the CDN leaf", () => {
-    const p = buildProfile(guest, [muxNode], "ts.net", [], "sbr");
+    const p = buildProfile(guest, [muxNode], [], "sbr");
     expect(outs(p).find((o) => o.tag === "auto")?.outbounds).toEqual([
       "reality-primary-koan",
       "reality-primary-bing",
@@ -422,7 +408,7 @@ describe("buildProfile hopping and extra ports", () => {
     outs(p).find((o) => o.tag === tag);
 
   it("hops one QUIC connection across the range, beside the fixed ports", () => {
-    const p = buildProfile(admin, [wide], "ts.net");
+    const p = buildProfile(admin, [wide]);
     const hop = leaf(p, "hy2-primary-hop");
     expect(hop?.server_ports).toEqual(["50000:59999"]);
     // Both ends of the range, or the client hops on a fixed period.
@@ -435,7 +421,7 @@ describe("buildProfile hopping and extra ports", () => {
   });
 
   it("offers the first name on each extra REALITY port", () => {
-    const p = buildProfile(guest, [wide], "ts.net");
+    const p = buildProfile(guest, [wide]);
     const alt = leaf(p, "reality-primary-koan-2083");
     expect(alt?.server_port).toBe(2083);
     expect(alt?.tls?.server_name).toBe("koan.rocks");
@@ -453,11 +439,10 @@ describe("buildProfile flags", () => {
   });
 
   it("probes all configured entries even without a matching exit", () => {
-    const profile = buildProfile(
-      admin,
-      [node, { ...node, name: "kratt", server: "192.0.2.2" }],
-      "ts.net",
-    );
+    const profile = buildProfile(admin, [
+      node,
+      { ...node, name: "kratt", server: "192.0.2.2" },
+    ]);
     expect(outs(profile).find((o) => o.tag === "auto-all")?.outbounds).toEqual(
       expect.arrayContaining(["hy2-primary-443", "hy2-kratt-443"]),
     );
@@ -467,7 +452,7 @@ describe("buildProfile flags", () => {
     const de = { ...node, name: "sympathy", country: "DE" };
     const ee = { ...node, name: "kratt", country: "EE" };
     const gb = [{ ...exits[0], country: "GB" }];
-    const p = buildProfile(admin, [de, ee], "ts.net", gb);
+    const p = buildProfile(admin, [de, ee], gb);
     const entry = outs(p).find((o) => o.tag === "entry-select");
     expect(entry?.outbounds).toEqual(["auto-all", "sympathy 🇩🇪", "kratt 🇪🇪"]);
     const exit = outs(p).find((o) => o.tag === "exit-select");
@@ -477,7 +462,7 @@ describe("buildProfile flags", () => {
   });
 
   it("leaves a location without a country unflagged", () => {
-    const p = buildProfile(admin, [node], "ts.net", exits);
+    const p = buildProfile(admin, [node], exits);
     expect(tags(p)).toContain("exit-home");
   });
 });

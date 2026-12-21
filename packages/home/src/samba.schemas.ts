@@ -64,7 +64,6 @@ export const SambaConfSchema = z.object({
   allowedNetworks: z
     .array(z.string())
     .default([
-      "100.64.0.0/10",
       "10.91.0.0/16",
       "192.168.0.0/16",
       "127.0.0.1",

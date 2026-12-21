@@ -77,7 +77,7 @@ const exits = [
     port: 9000,
     method: "aes-128-gcm",
     password: "ss-psk",
-    server: "100.64.0.1",
+    server: "10.91.0.1",
   },
 ];
 
@@ -128,7 +128,7 @@ describe.skipIf(!runnable)(`sing-box ${MIN_CORE} accepts`, () => {
         const file = join(dir, `${label}.json`);
         await writeFile(
           file,
-          JSON.stringify(buildProfile(user, [...nodes], "ts.net", exits)),
+          JSON.stringify(buildProfile(user, [...nodes], exits)),
         );
         await promisify(execFile)("docker", [
           "run",

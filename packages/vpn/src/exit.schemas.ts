@@ -14,38 +14,7 @@ export const CountryCode = z
  * The built-in hostname label selects the exit when the machine joins.
  * This keeps the profile deployable while the node is absent.
  *
- * `server` is where an entry dials the exit — its tailnet address, since the
- * home node has no inbound port. An address rather than a name because it
- * resolves at the *entry* end of a detour, where MagicDNS does not exist: the
- * client's resolvers are all tunnelled and the gateway's unbound knows nothing
- * of the tailnet.
- *
- * That makes a tailnet a hard requirement of the exit axis, not a nicety: an
- * entry's membership is gated on `tailnet.authKey`, and an entry without one
- * reaches no exit at all while the profile goes on offering every pair. Asserted
- * in main rather than left to be discovered.
- *
- * An exit can only run on a **cluster node**, since it is a DaemonSet. Every
- * entry node is one (the gateway, and the entry nodes on other providers'
- * boxes), so any of them can also be an exit, and any entry composes with any
- * exit. Edges are standalone boxes with systemd transports that never join, so
- * they cannot; nor can a NATed home node ever be an entry.
- *
- * It is **pinned, not stable**. A tailnet address survives reboots but not a
- * re-registration: sympathy's moved from `100.69.78.57` to `100.78.67.16` when
- * its identity left the DaemonSet's Secret for systemd state. Re-auth, node
- * deletion or state loss on an exit node does the same, and the failure is
- * quiet — the DaemonSet stays healthy and the profile stays valid while the
- * entry dials an address nobody answers on. So it is updated by hand, from
- * `tailscale ip -4` on the host, whenever that happens.
- *
- * Reading it from the Node's `InternalIP` would be self-correcting (a seeded
- * agent joins with `--node-ip=$(tailscale ip -4)`, so the value is already
- * there) and was deliberately not done: it makes every preview depend on that
- * Node object existing, which puts the *gateway's* deploy behind a home box
- * being in the cluster. On a cluster rebuild, where the gateway is the thing
- * being restored and the home node has not rejoined yet, that is the wrong
- * failure.
+ * The entry dials the exit at its NetBird IPv4 address.
  *
  * `country` is where the address is, as an ISO 3166-1 alpha-2 code; the picker
  * shows it as a flag beside the tag.

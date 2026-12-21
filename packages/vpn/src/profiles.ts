@@ -52,7 +52,6 @@ export function createProfileServer(
   nodes: SingboxNode[],
   opts: {
     slug: pulumi.Input<string>;
-    magicdnsSuffix: string;
     exits?: Exit[];
     hostname: string;
     telegram?: { botToken: pulumi.Output<string>; chatId: string };
@@ -92,7 +91,6 @@ export function createProfileServer(
               buildProfile(
                 e.user,
                 resolved as ResolvedNode[],
-                opts.magicdnsSuffix,
                 resolvedExits as ResolvedExit[],
                 e.client,
               ),

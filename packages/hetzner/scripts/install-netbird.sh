@@ -2,7 +2,7 @@
 # netbird-host.ts sends this file over SSH after ingress or agent join.
 # mise-tasks/seed embeds the same script in cloud-init for SEED_NETBIRD=1.
 # Stage the binary and a root-only enrolment command without starting a VPN.
-# Only mise run netbird:hosts enrol supplies a one-use key and starts systemd.
+# An operator supplies a one-use key over stdin after installation.
 set -eu
 version=0.85.2
 case $(uname -m) in
@@ -41,7 +41,7 @@ systemctl enable --now netbird.service </dev/null
 # Keep ICE off Tailscale-routed pod and node IPs. Hysteria redirects 50000-59999, including 51820.
 timeout 90 "$nb" up --management-url https://bird.blit.cc --setup-key-file "$key" \
   --wireguard-port 41820 --extra-iface-blacklist tailscale,cilium,lxc,jnet \
-  --hostname "$1" --disable-dns --disable-client-routes --disable-server-routes \
+  --hostname "$1" --disable-dns --disable-client-routes=false --disable-server-routes=false \
   --disable-ipv6 --allow-server-ssh=false --enable-pq-mlkem
 for attempt in $(seq 1 15); do
   if ip -4 -o addr show dev wt0 | grep -q ' inet 10\.91\.'; then exit 0; fi

@@ -104,7 +104,6 @@ export type EstateContext = {
   /** Rotates the profile slug along with every other VPN credential. */
   credentialRotation: string;
   exits: Exit[];
-  magicdnsSuffix?: string;
   /** Entry nodes for the client profile — the gateway, then every edge. */
   singboxNodes: SingboxNode[];
   users: VpnUser[];
@@ -570,7 +569,7 @@ export function createServices(ctx: EstateContext) {
 
   // What lady serves off the media drive. Shares are anonymous — `map to guest`
   // turns unknown users into `guestAccount`, which must own the files or every
-  // read fails — and reachable only from the tailnet and the LAN, never the
+  // read fails — and reachable only from NetBird and the LAN, never the
   // internet. jc owns /mnt/kontent, and is uid/gid 1000 on the node.
   //
   // Paths are under the mount, so an unmounted drive means the hostPath type
@@ -585,7 +584,7 @@ export function createServices(ctx: EstateContext) {
     {
       guestAccount: "jc",
       // What faces the house on lady. Avahi answers mDNS here and nowhere
-      // else, so the Apple TV finds the shares without needing the tailnet to
+      // else, so the Apple TV finds the shares without needing NetBird to
       // reach a box on the same switch.
       lanInterface: "eno1",
       shares: [
@@ -845,7 +844,7 @@ export function createServices(ctx: EstateContext) {
   // so a filtered network — exactly the network a VPN profile is wanted on —
   // blocks the device from fetching its own subscription.
   const profileHost = hostnames["singbox-profiles"];
-  if (profileHost && ctx.singboxNodes.length && ctx.magicdnsSuffix) {
+  if (profileHost && ctx.singboxNodes.length) {
     // Generated rather than carried as a secret, and rotated by the same value
     // that reissues every other VPN credential. It was the one credential
     // outside that mechanism — a separate thing to hold, in a separate place,
@@ -862,7 +861,6 @@ export function createServices(ctx: EstateContext) {
     );
     createProfileServer(provider, ns, ctx.users, ctx.singboxNodes, {
       slug: slug.result,
-      magicdnsSuffix: ctx.magicdnsSuffix,
       exits: ctx.exits,
       hostname: profileHost,
       telegram: ctx.telegram

@@ -18,7 +18,7 @@ import { entryScheduling, type EntryPlacement } from "./placement.ts";
 // tailnet addresses, so the first entry denies them as a consequence rather
 // than as a rule of its own.
 export const GUEST_DENY_CIDRS = [
-  "100.64.0.0/10", // tailnet, incl. every exit
+  "100.64.0.0/10", // CGNAT
   "fd7a:115c:a1e0::/48",
   "127.0.0.0/8", // the gateway itself
   "0.0.0.0/8",
@@ -41,16 +41,11 @@ export const GUEST_DENY_CIDRS = [
  * matches does the built-in private block apply, so anything not listed here
  * stays blackholed.
  *
- * The client profile (singbox.ts) needs two of them at the entry: its
- * `gw-cache` resolver, which is unbound on the gateway's own loopback, and the
- * tailnet, which carries MagicDNS (100.100.100.100), every exit and the
- * profile's tailnet route. The tailnet ranges must match that route. Guests
- * reach neither: their routing rule blackholes GUEST_DENY_CIDRS before freedom
- * is chosen.
+ * Only loopback DNS and NetBird peers are reachable by administrators.
  */
 export const FREEDOM_FINAL_RULES = [
   { action: "allow", network: "tcp,udp", port: "53", ip: ["127.0.0.1/32"] },
-  { action: "allow", ip: ["100.64.0.0/10", "fd7a:115c:a1e0::/48"] },
+  { action: "allow", ip: ["10.91.0.0/16"] },
 ];
 
 /** One entry node's REALITY inbound: the node, and what it presents there. */
@@ -142,7 +137,7 @@ export function createXray(
   // per-user dimension Xray gives us and hy2 does not. Admins match no guest
   // rule and fall through to `direct`. `IPIfNonMatch` below is load-bearing:
   // under `AsIs` these IP rules never match a destination given as a domain,
-  // and a guest pointing an A record into the tailnet walks past.
+  // and a guest pointing an A record into the mesh walks past.
   const guests = users.filter((u) => u.role === "guest").map((u) => u.name);
 
   // The CDN reaches the XHTTP inbound through Traefik, which runs only beside

@@ -18,8 +18,6 @@ export {
   type SingboxNode,
 } from "./singbox.ts";
 export type { SshConnection } from "./ssh.ts";
-export { TailnetConfSchema } from "./tailscale.schemas.ts";
-export { createTailscaleSystemd } from "./tailscale-systemd.ts";
 export { UPSTREAM_ROOTS, createUnbound } from "./unbound.ts";
 export { VERSIONS as VPN_VERSIONS } from "./versions.ts";
 export { parseVpnUsers, type VpnUser } from "./users.ts";

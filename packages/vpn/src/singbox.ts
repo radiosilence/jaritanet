@@ -314,17 +314,17 @@ const selector = (tag: string, outbounds: string[], def: string) => ({
  *     [auto, leaves]; N → auto-all | per-host groups.
  *   - `exit-select` — where you egress: `entry-select` (direct, at the gateway)
  *     or an `exit-<name>` (a Shadowsocks proxy on that exit, dialled via the
- *     entry gateway). Route `final` points here; tailnet + DNS stay on
+ *     entry gateway). Route `final` points here; NetBird + DNS stay on
  *     `entry-select` so they egress at the gateway, never via an exit.
  *
- * Each exit outbound targets the exit node's own (tailnet) address and detours
+ * Each exit outbound targets the exit node's own (NetBird) address and detours
  * through `entry-select`, so the inner address resolves at whichever entry the
- * client is using. Every entry is a tailnet member, so the two axes are
+ * client is using. Every entry is a NetBird member, so the two axes are
  * independent: any entry composes with any exit.
  *
  * Per-user + role-aware: reality outbounds use the user's own UUID; admins also
  * get hy2 (their per-node password) and the exit axis; guests are
- * reality-only with direct egress (no hy2, no exits) — and their exit/tailnet
+ * reality-only with direct egress (no hy2, no exits) — and their exit/NetBird
  * access is additionally blackholed server-side, so the profile shape is a
  * convenience, not the security boundary.
  *
@@ -339,7 +339,6 @@ const selector = (tag: string, outbounds: string[], def: string) => ({
 export function buildProfile(
   user: VpnUser,
   nodes: ResolvedNode[],
-  magicdnsSuffix: string,
   exits: ResolvedExit[] = [],
   client: "sing-box" | "sbr" = "sing-box",
 ) {
@@ -424,8 +423,8 @@ export function buildProfile(
   // straight at entry-select (direct egress, no extra groups).
   if (effExits.length) {
     // Each exit: a Shadowsocks outbound dialled through whichever entry
-    // `entry-select` picked. The exit's tailnet address resolves at that end,
-    // and every gateway and edge is a tailnet member — so the axes are
+    // `entry-select` picked. The exit's NetBird address resolves at that end,
+    // and every gateway and edge is a NetBird member — so the axes are
     // genuinely independent and any entry can reach any exit.
     for (const e of effExits) {
       outbounds.push({
@@ -489,17 +488,10 @@ export function buildProfile(
           server: "1.1.1.1",
           detour: "entry-select",
         },
-        {
-          type: "udp",
-          tag: "ts-dns",
-          server: "100.100.100.100",
-          detour: "entry-select",
-        },
         // For the XHTTP leaf's CDN hostname only: nothing else names it, and it
         // must not need the tunnel to resolve.
         ...(xhttpNodes.length ? [{ type: "local", tag: "local" }] : []),
       ],
-      rules: [{ domain_suffix: [magicdnsSuffix], server: "ts-dns" }],
       final: resolver,
       strategy: "ipv4_only",
       // Optimistic cache (1.14+): serve an expired entry instantly and refresh
@@ -541,8 +533,6 @@ export function buildProfile(
     route: {
       default_domain_resolver: resolver,
       rules: [
-        // Tailnet egresses at the gateway (into the mesh), never via an exit.
-        { ip_cidr: ["fd7a:115c:a1e0::/48"], outbound: "entry-select" },
         // DNS to the tun's IPv6 address is still answered, since the OS may
         // use it as its resolver.
         { ip_version: 6, port: 53, action: "hijack-dns" },
@@ -562,7 +552,7 @@ export function buildProfile(
         },
         { action: "sniff" },
         { protocol: "dns", action: "hijack-dns" },
-        { ip_cidr: ["100.64.0.0/10"], outbound: "entry-select" },
+        { ip_cidr: ["10.91.0.0/16"], outbound: "entry-select" },
       ],
       final: finalOutbound,
       // sing-box needs it to keep its own sockets off the tun; sbr always binds
