@@ -156,6 +156,16 @@ export const MCPS: z.input<typeof McpSchema>[] = [
     graphqlPath: "/graphql",
     noAuth: true,
   },
+  // Deployed beside the gateway rather than by it, since kōan asks it too
+  // (`services.ts`). It holds only public data and takes no credentials.
+  {
+    id: "metamuse",
+    name: "Metamuse (music metadata)",
+    url: "http://metamuse-service",
+    path: "/mcp",
+    graphqlPath: "/graphql",
+    noAuth: true,
+  },
   // TfL needs no key at all — anonymous callers get 50 requests/minute, which
   // is the same data, not a degraded tier. A key raises that to 500, so the
   // field is offered and optional: the proxy treats a missing credential as

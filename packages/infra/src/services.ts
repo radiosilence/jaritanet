@@ -30,6 +30,7 @@ import { createIngressRoute, createPathAlias } from "@jaritanet/ingress";
 import { sha256hex, type Deployed, type Route } from "@jaritanet/k8s";
 import { createMariastew } from "@radiosilence/mariastew-pulumi";
 import { createMcpGateway } from "@radiosilence/mcp-gateway-pulumi";
+import { createMetamuse } from "@radiosilence/metamuse-pulumi";
 import {
   createKoan,
   VERSIONS as KOAN_VERSIONS,
@@ -598,6 +599,28 @@ export function createServices(ctx: EstateContext) {
     FILE_NODE_LABEL,
   );
 
+  // --- metamuse -------------------------------------------------------------
+  // Music metadata gathered from public sources: for the gateway's MCP clients
+  // and kōan's server, which reach it in the cluster without a key, and for
+  // kōan's apps, which reach it at its hostname with one. On the VPS: its cache
+  // is small, and it works while the home connection is down.
+  let metamuseKey: pulumi.Output<string> | undefined;
+  if (hostnames.metamuse) {
+    metamuseKey = new random.RandomPassword("metamuse-key", {
+      length: 40,
+      special: false,
+    }).result;
+    add(
+      createMetamuse(provider, ns, {
+        node: CLOUD_NODE,
+        callers: [{ "app.kubernetes.io/name": "koan" }, { app: "mcp-gateway" }],
+        published: { hostname: hostnames.metamuse, key: metamuseKey },
+        limits: { cpu: CLOUD_CORES, memory: "256Mi" },
+        requests: { cpu: "10m", memory: "64Mi" },
+      }),
+    );
+  }
+
   // --- The MCP gateway ------------------------------------------------------
   // No identity provider, no gateway: the dashboard signs people in through it,
   // and one that cannot would front every backend with no way to say who is
@@ -873,7 +896,7 @@ export function createServices(ctx: EstateContext) {
     routes.push({ service: "singbox-profiles", hostname: profileHost });
   }
 
-  return { routes, clients };
+  return { routes, clients, metamuseKey };
 }
 
 /**
