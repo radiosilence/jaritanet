@@ -43,6 +43,7 @@ export function createKoanDemo(
         template: {
           metadata: { labels },
           spec: {
+            automountServiceAccountToken: false,
             nodeSelector: { "kubernetes.io/hostname": opts.node },
             securityContext: {
               runAsUser: 1000,

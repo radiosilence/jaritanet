@@ -58,6 +58,11 @@ export const TrackedSchema = z.intersection(
     image: z.string().optional(),
     tagPrefix: z.string().optional(),
     /**
+     * Minutes a release must have been out before it is taken, the unit and the
+     * name aube uses for the npm packages. Not read for a `branch`.
+     */
+    minimumReleaseAge: z.number().int().positive().optional(),
+    /**
      * A Helm repository's `index.yaml`, with `chart` the name in it. A chart's
      * GitHub release can precede its publication to the repository, and a pin
      * the repository does not serve fails every deploy, so the bump waits for
@@ -151,6 +156,26 @@ export const pickLatestTag = (tags: string[], prefix?: string) =>
   (prefix ? tags.filter((tag) => tag.startsWith(prefix)) : tags)
     .toSorted(compareVersions)
     .at(-1);
+
+/**
+ * The tags of the releases an entry with a `minimumReleaseAge` may take: those
+ * that have been out long enough, and the one it is pinned to. Without the pin,
+ * a version moved by hand before its time would be put back to an older one.
+ */
+export const settledTags = (
+  releases: { tag: string; published: string }[],
+  entry: Pick<Tracked, "minimumReleaseAge" | "value">,
+  pinned: string | undefined,
+  now: number,
+) =>
+  releases
+    .filter(
+      ({ tag, published }) =>
+        now - Date.parse(published) >=
+          (entry.minimumReleaseAge ?? 0) * 60_000 ||
+        applyTemplate(entry.value, normaliseVersion(tag)) === pinned,
+    )
+    .map(({ tag }) => tag);
 
 export const applyTemplate = (template: string, version: string) =>
   template.replaceAll("{version}", version);
