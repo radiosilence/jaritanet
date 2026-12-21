@@ -27,6 +27,7 @@ import {
   createHysteria,
   createUnbound,
   createXray,
+  type Hosts,
   deriveExitPort,
   type EntryPlacement,
   parseVpnUsers,
@@ -62,7 +63,7 @@ import {
 import { createEdge } from "./edge.ts";
 import { createEntryNode } from "./entry-node.ts";
 import { stageNetbird } from "./netbird-host.ts";
-import { createNetbird, NetbirdCredentials } from "./netbird.ts";
+import { createNetbird, NetbirdCredentials, STUN_PORT } from "./netbird.ts";
 import { createGateway } from "./gateway.ts";
 import type { Route } from "@jaritanet/k8s";
 import {
@@ -113,10 +114,23 @@ export default async function () {
     proToken: secrets.ubuntuProToken,
   });
 
+  const hosts: Hosts = {
+    addresses: [
+      gw.server.ipv4Address,
+      gw.server.ipv6Address,
+      ...entryNodes.flatMap(({ host, ipv6 }) => (ipv6 ? [host, ipv6] : [host])),
+    ],
+    // What a client on the VPN uses there: SSH, the websites, the Kubernetes
+    // API, and NetBird's STUN and direct connections.
+    tcp: [22, 80, 443, 6443],
+    udp: [STUN_PORT, 41820],
+  };
+
   for (const edge of edges) {
     const e = createEdge(
       edge,
       users,
+      hosts,
       ADMIN_SSH_KEY,
       secrets.ubuntuProToken,
       gw.sshKey,
@@ -312,6 +326,7 @@ export default async function () {
       ],
       users,
       entryPlacement,
+      hosts,
       gatewayConf.credentialRotation,
       [...transportDeps, traefikRelease],
     );
@@ -483,6 +498,7 @@ exit 1`,
       hysteriaConf,
       users,
       entryPlacement,
+      hosts,
       gatewayConf.credentialRotation,
       transportDeps,
     );
