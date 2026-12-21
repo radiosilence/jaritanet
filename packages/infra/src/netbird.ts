@@ -22,7 +22,6 @@ export const NetbirdCredentials = z.object({
   NETBIRD_COOKIE_KEY: z.string().regex(/^[a-f0-9]{32}$/),
   NETBIRD_STORE_KEY: serverKey,
   NETBIRD_OWNER_HASH: z.string().regex(/^\$2[aby]\$12\$[./A-Za-z0-9]{53}$/),
-  NETBIRD_OWNER_PASSWORD: z.string().length(40),
 });
 const state = { name: "state", mountPath: "/var/lib/netbird" };
 export const ownerGuard = "!Path(`/api/setup`) && !PathPrefix(`/api/setup/`)";
@@ -288,9 +287,4 @@ export function createNetbird(
     },
     { provider, dependsOn: [traefik, service] },
   );
-  return pulumi.secret({
-    username,
-    password: credentials.NETBIRD_OWNER_PASSWORD,
-    url,
-  });
 }
