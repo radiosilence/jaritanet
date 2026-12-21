@@ -278,7 +278,7 @@ export default async function () {
   if (!bird || !birdZone)
     throw new Error("NetBird needs a hostname in a managed DNS zone");
   createServiceRecord(gw.vpsIp, birdZone, bird);
-  const netbirdOwnerLogin = createNetbird(
+  const netbird = createNetbird(
     provider,
     nsName,
     gatewayConf.name,
@@ -318,6 +318,10 @@ export default async function () {
 
   // A reinstalled entry may still have its label. Waiting for the shared
   // DaemonSet would block the SSH work that brings that entry back online.
+  //
+  // NetBird's server comes first because the host installs behind this may
+  // restart its clients. A restarting client drops its tunnels until it has
+  // logged in again; one left alone keeps them while the server is away.
   const ingress = xray
     ? new command.remote.Command(
         "gateway-ingress-ready",
@@ -335,11 +339,11 @@ echo "Gateway HTTPS did not answer on loopback" >&2
 exit 1`,
         },
         {
-          dependsOn: [traefikRelease, ...transportDeps],
+          dependsOn: [netbird, ...transportDeps],
           replaceWith: [gw.server],
         },
       )
-    : traefikRelease;
+    : netbird;
   stageNetbird(gatewayConf.name, gw.connection, gw.server, ingress, false);
   if (secrets.tailnetOauthClientSecret)
     createRecoveryAccess(pulumi.secret(secrets.tailnetOauthClientSecret));
@@ -634,7 +638,6 @@ exit 1`,
   return {
     namespace: NAMESPACE,
     services,
-    netbirdOwnerLogin,
     vpsIp: gw.vpsIp,
     // So the cluster can be reached with kubectl without SSHing in first:
     //   pulumi stack output kubeconfig --show-secrets > ~/.kube/jaritanet

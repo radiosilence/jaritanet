@@ -138,10 +138,22 @@ fields from item history before redeploying an existing mesh.
 Pulumi mounts the server configuration as a read-only Kubernetes Secret.
 NetBird's embedded identity provider creates `jc@blit.cc` from the hash.
 Traefik excludes `/api/setup` and its descendants while allowing
-`/api/setup-keys`. CI syncs the managed Login in `JARITANET-LOGINS` after
-deployment. NetBird reapplies the configured hash on restart. Rotate with
+`/api/setup-keys`. The owner's password is the `NETBIRD_OWNER_PASSWORD` field
+of the same item. NetBird reapplies the configured hash on restart. Rotate with
 `mise run netbird:credentials rotate-owner` and redeploy. A password set
 in the dashboard lasts only until the server restarts.
+
+The server runs as uid 8081, which owns its state directory on the gateway. An
+init container hands the directory over at each start, so state that root wrote,
+a restored backup included, needs no step of its own. The dashboard is the
+image's rootless variant.
+
+The updater follows patch releases of the server only, and moves the client
+version and digests in `install-netbird.sh` in the same commit. The deploy then
+installs that client on the public hosts, where it runs from the client's next
+restart. Lady's is installed by hand. A minor moves by hand: `tagPrefix` in
+`.github/tracked-versions.yml`, the pin in `versions.ts` and the install script
+together.
 
 After deployment, check `kubectl -n jaritanet rollout status deployment/netbird`
 and `curl -fsS https://bird.blit.cc/api/instance` (expect `setup_required` false).
@@ -171,6 +183,20 @@ is spent. A new empty management database can reject that identity and
 leave the client waiting for login. Restore the database before exposing
 a rebuilt controller to peers or issue new one-use keys. The five server
 secrets in 1Password alone do not restore peer registrations.
+
+### Host firewall
+
+NetBird drops what arrives on wt0 unless a policy names its source, and pods
+and 10.99.0.1 are not peers. `netbird-routing.sh` therefore accepts them on
+6443 and 10250 in NetBird's own input chain. NetBird picks nftables or iptables
+from the tables it finds when it starts, so a reboot could move that chain and
+leave the node's kubelet unreachable. The systemd drop-in pins it to iptables
+with `NB_SKIP_NFTABLES_CHECK`.
+
+NetBird rebuilds the chain with its engine, so a timer checks the exceptions
+every 30 seconds. If wt0 is up and the chain is missing, `jaritanet-mesh.service`
+fails and so does a deploy: look for it in `systemctl --failed` and
+`journalctl -u jaritanet-mesh`. No alert is raised for it.
 
 ### Cluster transport
 
@@ -202,8 +228,8 @@ includes the database key fingerprint. Restore checks it against the deployed
 Secret before stopping NetBird. Keep the matching 1Password fields.
 
 Use a personal 1Password session and the public SSH address. Both commands
-briefly stop NetBird. Run them outside a Pulumi deployment while Tailscale
-and SSH are available. Back up before destroying sympathy and after changes
+briefly stop NetBird. Run them outside a Pulumi deployment while public SSH
+to the gateway works. Back up before destroying sympathy and after changes
 to access or enrolment. Backups are manual.
 
 ```sh

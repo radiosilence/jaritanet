@@ -285,17 +285,14 @@ hosts freely.
 ### GitHub Actions secrets
 
 `mise run pulumi:bootstrap` configures the read-only deployment account.
-Run `mise run pulumi:bootstrap-logins` as a vault and repository administrator
-to provision the separate writer for generated logins. Its token is kept in
-the operator's personal vault and the main-only `generated-logins` environment.
 Run `mise run netbird:credentials seed` once to persist the keys in 1Password.
-After deployment CI syncs the managed NetBird login. See
+The dashboard's owner signs in with `env.NETBIRD_OWNER_PASSWORD` from the
+`pulumi` item. See
 [NetBird recovery](docs/architecture.md#netbird-recovery) before destroying the gateway.
 
 | Secret | Workflow | Purpose |
 |---|---|---|
 | `OP_SERVICE_ACCOUNT_TOKEN` | `ci-cd` (`preview`, `deploy`) | Reads the `pulumi` item: the state's credentials and every secret |
-| `OP_LOGINS_TOKEN` | `ci-cd` (deploy only) | Creates Logins in `JARITANET-LOGINS` |
 | `APP_PRIVATE_KEY` | `update-apps` | GitHub App key for version-bump commits (pairs with the `APP_ID` repo variable, passed as the action's `client-id`) |
 
 A pull request's plan is in the `preview` job's log. Pulumi redacts only what
@@ -317,7 +314,7 @@ TypeScript, and `secrets.ts` is the only thing that reads secrets.
 | `secrets.githubClientSecret` | Yes | The OAuth app the identity provider authenticates people against |
 | `secrets.ubuntuProToken` | No | Ubuntu Pro, for kernel livepatch. Unset = patching and reboots still happen and only livepatch is skipped |
 | `secrets.vpnUsers` | No | Per-user VPN roster (RBAC). Comma-separated; trailing `+` = admin, e.g. `jc+,guest1`. Unset → single implicit owner-admin. Admin = hy2 + reality, all exits, NetBird; guest = reality-only, direct egress, no private mesh |
-| `secrets.tailnetOauthClientSecret` | No | SSH recovery ACL for lady and kratt only |
+| `secrets.tailnetOauthClientSecret` | No | The Tailscale ACL that allows recovery SSH to lady, and nothing else |
 | `secrets.slskUsername` / `slskPassword` | No | The Soulseek account slsk logs in with at start. Both or neither |
 | `secrets.discogsToken` | No | Discogs token for slsk's importer |
 | `secrets.acoustidClient` | No | AcoustID key for slsk's importer, which identifies folders by fingerprint when their tags are poor |

@@ -8,6 +8,11 @@ import { VERSIONS } from "./versions.ts";
 // Hysteria owns UDP 3478, including on the gateway.
 export const STUN_PORT = 3479;
 const backend = 8081;
+const dashboard = 8080;
+/** Owns the server's state on the gateway, and nothing else does. */
+const UID = 8081;
+/** Floats, as the metrics package's init containers do: one `chown`. */
+const BUSYBOX = "docker.io/library/busybox:1.38";
 
 const serverKey = z
   .base64()
@@ -17,7 +22,6 @@ export const NetbirdCredentials = z.object({
   NETBIRD_COOKIE_KEY: z.string().regex(/^[a-f0-9]{32}$/),
   NETBIRD_STORE_KEY: serverKey,
   NETBIRD_OWNER_HASH: z.string().regex(/^\$2[aby]\$12\$[./A-Za-z0-9]{53}$/),
-  NETBIRD_OWNER_PASSWORD: z.string().length(40),
 });
 const state = { name: "state", mountPath: "/var/lib/netbird" };
 export const ownerGuard = "!Path(`/api/setup`) && !PathPrefix(`/api/setup/`)";
@@ -95,7 +99,7 @@ export function createNetbird(
                 },
               },
             ],
-            ports: [{ port: 80 }, { port: backend }],
+            ports: [{ port: dashboard }, { port: backend }],
           },
           { ports: [{ protocol: "UDP", port: STUN_PORT }] },
         ],
@@ -114,8 +118,6 @@ export function createNetbird(
     AUTH_SUPPORTED_SCOPES: "openid profile email groups",
     AUTH_REDIRECT_URI: "/nb-auth",
     AUTH_SILENT_REDIRECT_URI: "/nb-silent-auth",
-    NGINX_SSL_PORT: "443",
-    LETSENCRYPT_DOMAIN: "none",
   };
   const probe = { httpGet: { path: "/api/instance", port: backend } };
   const deployment = new k8s.apps.v1.Deployment(
@@ -139,6 +141,25 @@ export function createNetbird(
             // Use the gateway kubelet resolvers before remote pods are reachable.
             dnsPolicy: "Default",
             automountServiceAccountToken: false,
+            // The state was written by a root server, and a restored backup is
+            // extracted by root. kubelet does not apply fsGroup to a hostPath
+            // volume, so the handover is a chown.
+            initContainers: [
+              {
+                name: "fix-ownership",
+                image: BUSYBOX,
+                command: [
+                  "sh",
+                  "-c",
+                  `find ${state.mountPath} ! -user ${UID} -exec chown ${UID}:${UID} {} +`,
+                ],
+                securityContext: {
+                  runAsUser: 0,
+                  allowPrivilegeEscalation: false,
+                },
+                volumeMounts: [state],
+              },
+            ],
             containers: [
               {
                 name: "server",
@@ -157,7 +178,19 @@ export function createNetbird(
                   failureThreshold: 40,
                 },
                 readinessProbe: probe,
-                resources: { requests: { cpu: "100m", memory: "256Mi" } },
+                // Every peer depends on it, so the request covers its largest
+                // working set rather than its typical one.
+                resources: {
+                  requests: { cpu: "10m", memory: "96Mi" },
+                  limits: { memory: "1Gi" },
+                },
+                securityContext: {
+                  runAsNonRoot: true,
+                  runAsUser: UID,
+                  runAsGroup: UID,
+                  allowPrivilegeEscalation: false,
+                  capabilities: { drop: ["ALL"] },
+                },
                 volumeMounts: [
                   state,
                   { name: "config", mountPath: "/etc/netbird", readOnly: true },
@@ -170,8 +203,20 @@ export function createNetbird(
                   name: key,
                   value,
                 })),
-                readinessProbe: { httpGet: { path: "/", port: 80 } },
-                resources: { requests: { cpu: "25m", memory: "32Mi" } },
+                readinessProbe: { httpGet: { path: "/", port: dashboard } },
+                resources: {
+                  requests: { cpu: "10m", memory: "32Mi" },
+                  limits: { memory: "1Gi" },
+                },
+                // The image's own user. Its files are writable by group 0,
+                // which is how it fills in its configuration at start.
+                securityContext: {
+                  runAsNonRoot: true,
+                  runAsUser: 10001,
+                  runAsGroup: 0,
+                  allowPrivilegeEscalation: false,
+                  capabilities: { drop: ["ALL"] },
+                },
               },
             ],
             volumes: [
@@ -203,7 +248,7 @@ export function createNetbird(
       spec: {
         selector: labels,
         ports: [
-          { name: "dashboard", port: 80 },
+          { name: "dashboard", port: 80, targetPort: dashboard },
           { name: "server", port: backend },
         ],
       },
@@ -211,7 +256,8 @@ export function createNetbird(
     { provider, dependsOn: [deployment] },
   );
   const match = `Host(\`${host}\`)`;
-  new k8s.apiextensions.CustomResource(
+  // Last of the chain, so what waits for it waits for a server that answers.
+  return new k8s.apiextensions.CustomResource(
     "netbird-ingress",
     {
       apiVersion: "traefik.io/v1alpha1",
@@ -242,9 +288,4 @@ export function createNetbird(
     },
     { provider, dependsOn: [traefik, service] },
   );
-  return pulumi.secret({
-    username,
-    password: credentials.NETBIRD_OWNER_PASSWORD,
-    url,
-  });
 }
