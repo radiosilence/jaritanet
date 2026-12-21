@@ -76,10 +76,13 @@ export function createNetbird(
   const metadata = { name, namespace };
   const url = `https://${host}`;
   const config = serverConfig(url, credentials);
+  // Pulumi replaces a Secret whose contents change. Named by Pulumi, the new one
+  // exists before the Deployment moves to it; under a fixed name the old one
+  // would have to go first, and the Deployment with it.
   const secret = new k8s.core.v1.Secret(
-    name,
+    "netbird-config",
     {
-      metadata,
+      metadata: { namespace },
       stringData: {
         "config.yaml": pulumi.secret(JSON.stringify(config)),
         "store-id": createHash("sha256")
@@ -163,13 +166,7 @@ export function createNetbird(
         strategy: { type: "Recreate" },
         selector: { matchLabels: labels },
         template: {
-          metadata: {
-            labels,
-            annotations: {
-              "jaritanet.radiosilence.dev/config-version":
-                secret.metadata.resourceVersion,
-            },
-          },
+          metadata: { labels },
           spec: {
             nodeSelector: { "kubernetes.io/hostname": gateway },
             // Use the gateway kubelet resolvers before remote pods are reachable.
