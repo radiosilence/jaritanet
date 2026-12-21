@@ -54,3 +54,17 @@ registrations for ordinary SSH only. From a Tailscale-connected Mac use
 advertisements empty and route acceptance off. Tailscale cannot restore
 the cluster data plane. See [recovery](architecture.md#netbird-recovery)
 before replacing a server.
+
+## Rebuild cluster routes
+
+Until [the controller lands](https://github.com/radiosilence/jaritanet/issues/2055),
+run `mise run netbird:rebuild-routes` after node replacement. Supply a
+NetBird personal access token at the hidden prompt or via NB_PAT. The token
+needs peer and route read access and route write access for apply. Keep it
+out of shell history. Use the jaritanet kubeconfig context.
+
+Review the preview, then run `mise run netbird:rebuild-routes --apply`.
+The task creates missing routes and updates matching records in place.
+It never deletes routes. Resolve changed peer ownership or overlapping
+subnets manually. Rerun after an interrupted apply and expect zero changes,
+then run the mesh and gateway checks above.
