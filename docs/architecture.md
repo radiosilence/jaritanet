@@ -148,11 +148,18 @@ init container hands the directory over at each start, so state that root wrote,
 a restored backup included, needs no step of its own. The directory is mode 700.
 The dashboard is the image's rootless variant.
 
-The pod may open connections only to public HTTPS and DNS: the server downloads
-geolocation databases and checks for releases. Its usage statistics are off. It cannot
-dial its own public name, which Cilium counts as the gateway rather than an
-address, so anything that needs the issuer from inside the pod has to use
-localhost. Requests to `/oauth2` are rate limited per caller address, and
+The pod may open connections only to public HTTPS and DNS, for release checks
+and the geolocation databases. Its usage statistics are off. It cannot dial its
+own public name, which Cilium counts as the gateway rather than an address, so
+anything that needs the issuer from inside the pod has to use localhost.
+
+Geolocation updates are off, because with them on every start asks
+`pkgs.netbird.io` for the current databases and exits if it cannot. The server
+downloads them only when its state directory has none, so they do not refresh by
+themselves. To refresh them, delete `GeoLite2-City_*.mmdb` and `geonames_*.db`
+from the state directory and restart the server while that host is reachable.
+
+Requests to `/oauth2` are rate limited per caller address, and
 forwarded client addresses are accepted from the pod range only, where the
 ingress policy admits no pod but Traefik.
 

@@ -44,6 +44,9 @@ export function serverConfig(
       logFile: "console",
       dataDir: "/var/lib/netbird",
       disableAnonymousMetrics: true,
+      // While on, every start asks pkgs.netbird.io for the current databases and
+      // exits if it cannot. Off, only a start without databases does.
+      disableGeoliteUpdate: true,
       auth: {
         issuer,
         owner: { email: username, password: credentials.NETBIRD_OWNER_HASH },
@@ -113,8 +116,8 @@ export function createNetbird(
           },
           { ports: [{ protocol: "UDP", port: STUN_PORT }] },
         ],
-        // The server fetches its geolocation databases and checks for releases
-        // over HTTPS, and resolves names at the gateway kubelet's public
+        // The server checks for releases over HTTPS, fetches its geolocation
+        // databases when it has none, and resolves names at the gateway kubelet's public
         // resolvers. The dashboard dials nothing.
         // Cilium matches no node or pod by address, so this does not reach the
         // server's own public name; it reads its signing keys in process.
