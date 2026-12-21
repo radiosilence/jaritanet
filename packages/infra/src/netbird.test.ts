@@ -37,6 +37,7 @@ it("uses the stored keys and the bcrypt hash of the owner's password", () => {
   expect(config.server.auth.sessionCookieEncryptionKey).toBe(
     credentials.NETBIRD_COOKIE_KEY,
   );
+  expect(config.server.reverseProxy.trustedPeers).toEqual(["10.42.0.0/16"]);
   expect(() =>
     NetbirdCredentials.parse({ ...credentials, NETBIRD_STORE_KEY: undefined }),
   ).toThrow();
