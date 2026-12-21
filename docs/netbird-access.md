@@ -46,17 +46,18 @@ mise run k3s:check-gateway
 The first checks the local public ingress path, and the second that node
 addresses route over wt0 whatever Cilium's packet marks. `check-mesh` runs from
 every node to every other: Cilium's health, full-size packets between hosts and
-between pods, kubelets from pods, and DNS. It places a temporary pod on each
+between pods, DNS, and the kubelets the policies admit. It places a temporary pod on each
 node for the host pings. `check-policy` creates two temporary pods, checks DNS
 and the source IP from kratt to sympathy, and verifies a denied port between two
 allowed requests. Both delete their namespace. The last checks the API and
 kubelets from hosts and pods.
 
-If nodes are Ready but pods on different nodes cannot talk, check that UDP 8472
-is admitted. NetBird's policies appear in each host's firewall:
+If nodes are Ready but pods on different nodes cannot talk, check that NetBird
+admits UDP 8472. Run this as root on each host. Cilium has rules of its own for
+the port, so look only at NetBird's chain:
 
 ```sh
-ssh root@46.224.208.89 'nft list ruleset | grep "dport 8472"'
+iptables -S NETBIRD-ACL-INPUT | grep 8472
 ```
 
 Check `sudo netbird status -d` for ICE endpoints, including when P2P is

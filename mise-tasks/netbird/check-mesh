@@ -46,6 +46,7 @@ cluster -n "$ns" rollout status daemonset/host --timeout=100s
 nodes=$(cluster get nodes -o json | jq -er '
   .items | select(length >= 2) | .[]
   | [.metadata.name, (.status.addresses[] | select(.type=="InternalIP").address)] | @tsv')
+server=$(cluster get nodes -l node-role.kubernetes.io/control-plane -o jsonpath='{.items[0].metadata.name}')
 count=$(wc -l <<< "$nodes" | tr -d ' ')
 mesh=$(while read -r node ip; do
   pod=$(pod_on jaritanet app=metrics-vmagent "$node")
@@ -56,10 +57,13 @@ while read -r node _ pod _; do
   echo "== $node"
   ips=()
   pod_ips=()
+  # Kubelets are open between the gateway and its agents, not between agents.
+  kubelets=()
   while read -r other ip _ pod_ip; do
     [[ "$node" != "$other" ]] || continue
     ips+=("$ip")
     pod_ips+=("$pod_ip")
+    if [[ "$node" == "$server" || "$other" == "$server" ]]; then kubelets+=("$ip"); fi
   done <<< "$mesh"
 
   agent=$(pod_on kube-system k8s-app=cilium "$node")
@@ -81,17 +85,28 @@ while read -r node _ pod _; do
     done
   ' sh "${ips[@]}"
 
-  # 1152 bytes of payload fill the pods' 1180, see MTU in cilium.ts.
+  # Pods ping at the MTU their routes really have, so one too large for the
+  # tunnel fails here. BusyBox cannot show a route's MTU; the agent can.
+  # shellcheck disable=SC2016
+  mtu=$(cluster -n kube-system exec "$agent" -c cilium-agent -- sh -ec '
+    for ns in /var/run/cilium/netns/*; do
+      nsenter --net="$ns" ip -4 route show default
+    done | sed -n "s/.* mtu \([0-9]*\).*/\1/p" | sort -u
+  ')
+  echo "pod MTU: $mtu"
+  [[ "$mtu" =~ ^[0-9]+$ ]] || { echo "Pods on $node disagree about their MTU" >&2; exit 1; }
+
   # shellcheck disable=SC2016
   cluster -n jaritanet exec "$pod" -- sh -ec '
     nslookup kubernetes.default.svc.cluster.local >/dev/null
     echo "DNS resolves from a pod"
-    kubelets=$1
-    shift
+    size=$1
+    kubelets=$2
+    shift 2
     for ip in $kubelets; do nc -nvz -w 4 "$ip" 10250; done
     for ip in "$@"; do
-      ping -q -c 5 -W 2 -s 1152 "$ip" | grep ", 0% packet loss"
+      ping -q -c 5 -W 2 -s "$size" "$ip" | grep ", 0% packet loss"
       nc -nvz -w 4 "$ip" 8429
     done
-  ' sh "${ips[*]}" "${pod_ips[@]}"
+  ' sh "$((mtu - 28))" "${kubelets[*]}" "${pod_ips[@]}"
 done <<< "$mesh"
