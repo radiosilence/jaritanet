@@ -69,6 +69,40 @@ with all ports. For a permanent change, update `administration`,
 A new unrecognised enabled policy stops further server enrolment until
 reviewed. A normal Pulumi deploy leaves dashboard edits alone.
 
+## Recover Tailscale on lady from outside the LAN
+
+Connect the operator Mac to NetBird. From the repo run:
+
+```sh
+mise run netbird:recover-lady
+```
+
+This connects over NetBird to 10.91.195.101 as jc, checks the existing SSH
+host key for 100.74.66.121 and verifies the hostname. It enables and starts
+tailscaled, calls plain `tailscale up` to retain settings, checks lady's
+expected Tailscale IP and tests the gateway API over tailscale0. It needs
+the Mac's SSH key and noninteractive sudo. No NetBird management token is
+needed. If at home, use `LADY_HOST=192.168.50.138 mise run netbird:recover-lady`
+to use the LAN with the same host key check.
+
+Before a short service-stop test, with Tailscale healthy, run:
+
+```sh
+mise run netbird:recover-lady arm
+mise run netbird:recover-lady check
+```
+
+Check that the timer is active. It runs the restore on lady in five minutes
+even if SSH disconnects. Re-arm before each attempt. The timer is transient
+and disappears at reboot. Leave tailscaled enabled at boot and only stop
+the service for a temporary trial. Do not log out or delete state. If the
+registration has expired the timer cannot reauthenticate the machine.
+
+This recovers the existing Tailscale service only. It cannot undo changes
+to Kubernetes node identity or route ownership. Keep the current cluster
+paths intact until a separate rollback for those changes is in place.
+Verify with `mise run netbird:probe` and `mise run k3s:check-gateway`.
+
 ## Infuse on Apple TV
 
 At home, keep using lady on the LAN. Avahi advertises the read-only shares
@@ -117,3 +151,18 @@ destinations using default, node and Cilium host source addresses with
 three packet marks. It changes no routes. A pass only verifies route
 selection. Check actual pod source addresses, policy denies, DNS, MTU
 and kubelet access separately before stopping tailscaled.
+## Rehearsing route management
+
+Run `mise run netbird:hosts routes` for a read-only plan. This requires
+the operator API credential and Kubernetes access. The planner checks the
+server group against live node identities, addresses, MTUs and routes.
+It derives disposable /32s inside 10.98.0.0/24 from the pod subnet numbers.
+Only the server group is eligible, even if the TV also used a setup key.
+
+With no active setup keys, routes or Networks and server routing still
+disabled, run `mise run netbird:hosts rehearse`. It creates **disabled**
+non-masqueraded routes, verifies each record, removes its own records and
+checks the baseline again. Avoid concurrent management edits. If interrupted,
+audit the routes before retrying. Inspect any remaining test records by
+network ID, peer and prefix before removing them. A successful rehearsal
+only proves API behaviour. No packets traverse these routes.

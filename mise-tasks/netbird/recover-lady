@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+#MISE description="Restore lady's existing Tailscale connection over NetBird, or arm a 5 minute safety timer"
+#MISE raw=true
+set -euo pipefail
+
+case ${1:-restore} in
+  restore|arm|check) action=${1:-restore} ;;
+  *) echo 'Expected restore, arm or check' >&2; exit 2 ;;
+esac
+# Pin to the existing SSH identity even when approaching via NetBird or LAN.
+ssh -o StrictHostKeyChecking=yes -o HostKeyAlias=100.74.66.121 \
+  -o ConnectTimeout=10 "jc@${LADY_HOST:-10.91.195.101}" \
+  sudo -n bash -se -- "$action" <<'REMOTE'
+set -euo pipefail
+[[ $(hostname -s) == lady ]]
+unit=jaritanet-lady-recover
+restore() {
+  systemctl enable --now tailscaled
+  timeout 45 tailscale up >/dev/null
+  for attempt in {1..30}; do
+    if [[ $(tailscale ip -4) == 100.74.66.121 ]] &&
+       ip -4 route get 10.99.0.1 | grep -q 'dev tailscale0 ' &&
+       timeout 3 bash -c 'exec 3<>/dev/tcp/10.99.0.1/6443'; then
+      echo 'lady has her Tailscale address and can reach the gateway API over tailscale0'
+      return 0
+    fi
+    sleep 1
+  done
+  echo 'Check Tailscale authentication and gateway routes' >&2
+  return 1
+}
+case "$1" in
+  restore) restore ;;
+  arm)
+    systemctl is-enabled --quiet tailscaled
+    systemctl is-active --quiet tailscaled
+    [[ $(tailscale ip -4) == 100.74.66.121 ]]
+    systemd-run --unit="$unit" --on-active=5min --timer-property=AccuracySec=1s \
+      /bin/bash -euc "$(declare -f restore); restore"
+    systemctl is-active "$unit.timer"
+    ;;
+  check)
+    systemctl is-enabled tailscaled
+    systemctl is-active tailscaled
+    tailscale ip -4
+    ip -4 route get 10.99.0.1
+    systemctl list-timers "$unit.timer" --no-pager
+    ;;
+esac
+REMOTE
