@@ -134,7 +134,8 @@ nothing more.
 
 - **One read per Pulumi invocation.** 1Password limits service account requests per day for
   the whole account, so the secrets are fields of one item rather than items
-  of their own, and a run costs one request however many there are.
+  of their own, and a run costs one request however many there are. The task
+  drops the token once it has them, so the program runs without it.
 - **The state's secrets are encrypted with a passphrase** from the item, whose
   salt is the only thing in `Pulumi.main.yaml`. A lost passphrase leaves the
   state unreadable, which is why bootstrap refuses to make a second one.
@@ -412,7 +413,7 @@ Checks three times a day for new releases of the components listed in `.github/t
 
 It stays a workflow of its own because it is not part of the change pipeline: it produces commits rather than checking them. Its pushes reach `main` like any other, and `ci-cd.yml` checks and deploys them.
 
-The workflow only supplies tokens; the work is `packages/update-apps`, with the decisions it makes — tag normalisation, image reference parsing, and whether an entry moved — isolated in `versions.ts` where they are unit tested. A release tag is never trusted on its own: the registry is asked whether the image actually published, including for entries already up to date, so a pin that stopped resolving is reported rather than waiting for the next pod restart to find it.
+The workflow only supplies tokens; the work is `packages/update-apps`, with the decisions it makes — tag normalisation, image reference parsing, and whether an entry moved — isolated in `versions.ts` where they are unit tested. A release tag is never trusted on its own: the registry is asked whether the image actually published, including for entries already up to date, so a pin that stopped resolving is reported rather than waiting for the next pod restart to find it. An entry can also set `minimumReleaseAge`, in minutes, to leave a release alone until it has been out that long.
 
 A missing image fails the run only when it is the *pinned* one — that is a live deployment referencing something that no longer exists. A newer release whose image has not published yet warns and leaves the entry alone: several upstreams build their container separately from the release it tracks, so lag is their normal operation and there is nothing here to act on. Failing on it left the workflow permanently red, which costs the alarm rather than fixing anything.
 
