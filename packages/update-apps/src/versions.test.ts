@@ -15,6 +15,7 @@ import {
   readConst,
   readDependency,
   readTarget,
+  settledTags,
   targetFile,
   TrackedListSchema,
   verifyRef,
@@ -137,6 +138,33 @@ describe("pickLatestTag", () => {
       "mariastew-v0.1.0",
     ];
     expect(pickLatestTag(outOfOrder, "mariastew-v")).toBe("mariastew-v0.1.19");
+  });
+});
+
+describe("settledTags", () => {
+  const entry = { value: "server:{version}", minimumReleaseAge: 7 * 24 * 60 };
+  const now = Date.parse("2026-01-20T00:00:00Z");
+  const releases = [
+    { tag: "v1.3.0", published: "2026-01-19T00:00:00Z" },
+    { tag: "v1.2.0", published: "2026-01-15T00:00:00Z" },
+    { tag: "v1.1.0", published: "2026-01-13T00:00:00Z" },
+    { tag: "v1.0.0", published: "2026-01-01T00:00:00Z" },
+  ];
+  const pick = (pinned: string) =>
+    pickLatestTag(settledTags(releases, entry, pinned, now));
+
+  it("takes the newest release that is old enough", () => {
+    expect(pick("server:1.0.0")).toBe("v1.1.0");
+  });
+
+  it("does not go back from a pin that is newer than that", () => {
+    expect(pick("server:1.2.0")).toBe("v1.2.0");
+  });
+
+  it("takes every release of an entry without a minimum age", () => {
+    expect(
+      settledTags(releases, { value: entry.value }, undefined, now),
+    ).toHaveLength(4);
   });
 });
 

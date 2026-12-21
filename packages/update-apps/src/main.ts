@@ -32,6 +32,7 @@ import {
   parseImageRef,
   pickLatestTag,
   readTarget,
+  settledTags,
   targetFile,
   type Tracked,
   TrackedListSchema,
@@ -135,14 +136,18 @@ async function headSha(repo: string, branch: string) {
   }
 }
 
+const ReleaseSchema = z.object({ tag: z.string(), published: z.string() });
+
 /**
  * `releases/latest` is repo-wide, which is right until a repo releases more than
  * one thing. With a prefix the list is read instead and filtered — skipping
  * drafts and prereleases, which is what `releases/latest` does for us otherwise.
+ * A minimum age needs the list too, since the latest may be too new to take.
  */
-async function latestTag(repo: string, prefix?: string) {
+async function latestTag(entry: Tracked, pinned: string | undefined) {
+  const { repo, tagPrefix, minimumReleaseAge } = entry;
   try {
-    if (!prefix) {
+    if (!tagPrefix && !minimumReleaseAge) {
       const { stdout } = await run("gh", [
         "api",
         `repos/${repo}/releases/latest`,
@@ -156,9 +161,17 @@ async function latestTag(repo: string, prefix?: string) {
       "--paginate",
       `repos/${repo}/releases`,
       "--jq",
-      ".[] | select(.draft == false and .prerelease == false) | .tag_name",
+      ".[] | select(.draft == false and .prerelease == false) | {tag: .tag_name, published: .published_at}",
     ]);
-    return pickLatestTag(stdout.trim().split("\n").filter(Boolean), prefix);
+    const releases = stdout
+      .trim()
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => ReleaseSchema.parse(JSON.parse(line)));
+    return pickLatestTag(
+      settledTags(releases, entry, pinned, Date.now()),
+      tagPrefix,
+    );
   } catch {
     return undefined;
   }
@@ -280,9 +293,10 @@ const titles: string[] = [];
 const details: string[] = [];
 
 for (const entry of entries) {
+  const pinned = await current(entry);
   const tag = entry.branch
     ? await headSha(entry.repo, entry.branch)
-    : await latestTag(entry.repo, entry.tagPrefix);
+    : await latestTag(entry, pinned);
   if (!tag) {
     warn(`${entry.app} — no readable release on ${entry.repo}`);
     failed.push(entry.app);
@@ -297,7 +311,7 @@ for (const entry of entries) {
   const ref = chartRef ?? verifyRef(entry, version);
   const decision = decide({
     tag,
-    current: await current(entry),
+    current: pinned,
     next,
     ref,
     exists: chartRef
