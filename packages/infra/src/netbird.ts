@@ -279,7 +279,14 @@ export function createNetbird(
   const service = new k8s.core.v1.Service(
     name,
     {
-      metadata,
+      metadata: {
+        ...metadata,
+        // How the Ingress below reaches the server. An IngressRoute names the
+        // scheme itself and does not read this.
+        annotations: {
+          "traefik.ingress.kubernetes.io/service.serversscheme": "h2c",
+        },
+      },
       spec: {
         selector: labels,
         ports: [
@@ -289,6 +296,47 @@ export function createNetbird(
       },
     },
     { provider, dependsOn: [deployment] },
+  );
+  // The clients' gRPC streams, which stay open in both directions. Traefik's
+  // entry point gives a request 60 seconds to finish arriving, which cuts every
+  // such stream, so these two services alone have no limit. An Ingress because
+  // an IngressRoute takes the setting only with newer CRDs than the cluster's,
+  // which Helm installs once and never upgrades.
+  const streams = new k8s.networking.v1.Ingress(
+    "netbird-streams",
+    {
+      metadata: {
+        name: "netbird-streams",
+        namespace,
+        annotations: {
+          "traefik.ingress.kubernetes.io/router.entrypoints": "websecure",
+          "traefik.ingress.kubernetes.io/router.tls.certresolver":
+            "letsencrypt",
+          "traefik.ingress.kubernetes.io/router.respondingtimeouts.readtimeout":
+            "0s",
+          // Pulumi would wait for a load balancer address, and there is none.
+          "pulumi.com/skipAwait": "true",
+        },
+      },
+      spec: {
+        rules: [
+          {
+            host,
+            http: {
+              paths: [
+                "/management.ManagementService/",
+                "/signalexchange.SignalExchange/",
+              ].map((path) => ({
+                path,
+                pathType: "Prefix",
+                backend: { service: { name, port: { number: backend } } },
+              })),
+            },
+          },
+        ],
+      },
+    },
+    { provider, dependsOn: [traefik, service] },
   );
   // Every path of the identity provider, since a password can be tried at more
   // than one of them. A sign-in is about fifteen requests, and the busiest
@@ -325,13 +373,6 @@ export function createNetbird(
         routes: [
           {
             kind: "Rule",
-            match:
-              match +
-              " && (PathPrefix(`/management.ManagementService/`) || PathPrefix(`/signalexchange.SignalExchange/`))",
-            services: [{ name, port: backend, scheme: "h2c" }],
-          },
-          {
-            kind: "Rule",
             match: match + " && PathPrefix(`/oauth2`)",
             middlewares: [{ name: signInLimit.metadata.name }],
             services: [{ name, port: backend }],
@@ -348,6 +389,6 @@ export function createNetbird(
         ],
       },
     },
-    { provider, dependsOn: [traefik, service] },
+    { provider, dependsOn: [traefik, service, streams] },
   );
 }
