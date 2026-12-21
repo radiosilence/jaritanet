@@ -747,7 +747,7 @@ export function createServices(ctx: EstateContext) {
   // is, shares all of it, and files what it fetches into it — koan picks
   // new albums up from there like anything else.
   //
-  // The importer reads the same beets config the laptop does, so an album
+  // Sift reads the same config the laptop does, so an album
   // lands under the same path whichever machine fetched it.
   if (hostnames.slsk && ctx.authHostname) {
     const secret = oidcSecret("slsk");
@@ -763,7 +763,7 @@ export function createServices(ctx: EstateContext) {
           library: "/mnt/kontent/music",
           downloads: "/mnt/kontent/slsk",
           beetsConfig: readFileSync(
-            new URL("./beets.yaml", import.meta.url),
+            new URL("./sift.yaml", import.meta.url),
             "utf8",
           ),
           // Imports burst: the decode check and ReplayGain pass run over a
