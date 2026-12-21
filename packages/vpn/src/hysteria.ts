@@ -126,10 +126,11 @@ acl:
     ]),
   );
 
+  // Named by Pulumi so that the DaemonSet rolls; see xray.ts.
   const secret = new k8s.core.v1.Secret(
     "hysteria-config",
     {
-      metadata: { name: "hysteria", namespace },
+      metadata: { namespace },
       stringData: {
         ...configs,
         "cert.pem": cert.certPem,
@@ -146,6 +147,9 @@ acl:
       metadata: { name: app, namespace },
       spec: {
         selector: { matchLabels: { app } },
+        // A new pod must stay up this long before the next node is touched, so a
+        // config it exits on stops at one entry.
+        minReadySeconds: 10,
         // The DaemonSet default, spelled out because it is load-bearing: host
         // UDP ports are exclusive, so the old pod must be deleted before the
         // replacement is created (maxSurge 0) or the new one never binds.

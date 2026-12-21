@@ -327,16 +327,17 @@ export function createXray(
       ),
     );
 
+  // Pulumi replaces a Secret whose contents change. Named by Pulumi, the new one
+  // exists before the DaemonSet moves to it, and the pods roll one node at a
+  // time; under a fixed name the old one, and the DaemonSet with it, would have
+  // to go first.
   const secret = new k8s.core.v1.Secret(
     "xray-config",
     {
-      metadata: { name: "xray", namespace },
+      metadata: { namespace },
       stringData: configs,
     },
-    // Replacing this Secret deletes the DaemonSet before it, on every node, so
-    // what Xray waits for has to be ready before that and not only before the
-    // new one starts.
-    { provider, dependsOn },
+    { provider },
   );
 
   const app = "xray";
@@ -346,6 +347,9 @@ export function createXray(
       metadata: { name: app, namespace },
       spec: {
         selector: { matchLabels: { app } },
+        // A new pod must stay up this long before the next node is touched, so a
+        // config it exits on stops at one entry.
+        minReadySeconds: 10,
         // maxUnavailable 1 / maxSurge 0 is the DaemonSet default, set here
         // because it is load-bearing rather than incidental: the old pod must be
         // deleted before the replacement is created, or the new one waits

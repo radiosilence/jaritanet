@@ -80,10 +80,11 @@ export function createExit(
   const configHash = sha256hex(config.apply((c) => c + EXIT_ACL));
 
   // Secret, not ConfigMap: config.json embeds the ss password in cleartext.
+  // Named by Pulumi so that the DaemonSet updates in place; see xray.ts.
   const secret = new k8s.core.v1.Secret(
     `${name}-config`,
     {
-      metadata: { name, namespace },
+      metadata: { namespace },
       stringData: { "config.json": config, "exit.acl": EXIT_ACL },
     },
     { provider },
@@ -153,12 +154,14 @@ export function createExit(
                 },
               },
             ],
-            volumes: [{ name: "config", secret: { secretName: name } }],
+            volumes: [
+              { name: "config", secret: { secretName: secret.metadata.name } },
+            ],
           },
         },
       },
     },
-    { dependsOn: [secret], provider },
+    { provider },
   );
 
   return {
