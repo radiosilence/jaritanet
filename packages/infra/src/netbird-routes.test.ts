@@ -13,7 +13,7 @@ const nodes = peers.map(({ name, ip }, i) => ({
     addresses: [{ type: "InternalIP", address: i ? ip : "10.99.0.1" }],
   },
 }));
-const routes = plan(nodes, peers, []).map(({ body }) => ({
+const routes = Array.from(plan(nodes, peers, []), ({ body }) => ({
   ...body,
   id: body.network_id,
 }));
