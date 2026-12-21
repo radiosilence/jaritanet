@@ -318,9 +318,9 @@ export function createK3sAgent(
     {
       connection,
       create: pulumi.secret(pulumi.interpolate`${remotePreamble}
-NODE_IP="$(tailscale ip -4 2>/dev/null | head -1)"
+NODE_IP="$(netbird status -4 2>/dev/null | head -1)"
 if [ -z "$NODE_IP" ]; then
-  echo "tailscale reports no IPv4 address — cannot set node-ip" >&2
+  echo "netbird reports no IPv4 address — cannot set node-ip" >&2
   exit 1
 fi
 mkdir -p /etc/rancher/k3s
