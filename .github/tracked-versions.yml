@@ -271,6 +271,15 @@
   release: apps/hysteria/VERSION
   value: "docker.io/tobyxdd/hysteria:v{version}"
 
+# The tools koan's backup runs, built by apps/koan-backup.
+- app: koan backup
+  repo: radiosilence/jaritanet
+  tagPrefix: koan-backup-v
+  file: packages/home/src/versions.ts
+  key: koanBackup
+  value: "{version}"
+  image: "ghcr.io/radiosilence/jaritanet-koan-backup:{version}"
+
 # The egress side: ss-rust on an exit node. Tracked by nothing until the pin
 # moved into the package — it had no config entry to name, so this file could
 # not see it and it sat on whatever the schema default happened to say.

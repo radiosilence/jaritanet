@@ -15,12 +15,11 @@ export const KoanBackupConfSchema = z.object({
   /** The node that keeps the copies, and where. */
   backupNode: z.string(),
   backups: AbsolutePath.default("/var/lib/koan-backups"),
+  /** The newest archives kept, and the months whose first is kept beside them. */
   keep: z.number().int().positive().default(14),
+  keepMonthly: z.number().int().positive().default(6),
   /** Both before the nodes' 04:00 reboot window, the fetch once the pack is done. */
   packSchedule: z.string().default("30 2 * * *"),
   fetchSchedule: z.string().default("15 3 * * *"),
   timeZone: z.string().default("Europe/London"),
-  toolsImage: z.string().default("docker.io/library/alpine:3.23"),
-  busyboxImage: z.string().default("docker.io/library/busybox:1.38"),
-  curlImage: z.string().default("docker.io/curlimages/curl:8.17.0"),
 });

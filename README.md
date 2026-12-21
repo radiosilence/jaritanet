@@ -212,6 +212,7 @@ Published from other repositories and consumed as dependencies: `@radiosilence/m
 - **`apps/auth`** — the login and consent provider Hydra delegates to
 - **`apps/files`** — static nginx over a read-only mount
 - **`apps/hysteria`** — upstream Hysteria2 with a file capability, so it binds :443 as nobody
+- **`apps/koan-backup`** — the tools koan's nightly backup runs ([docs/koan-backup.md](docs/koan-backup.md))
 - **`apps/ip`** — ip.blit.cc: the caller's address and where it is, as JSON, from DB-IP's free databases
 - **`apps/koan-demo`** — koan's public demo, and the image of freely licensed music it plays
 - **`apps/serve-from-env`** — a Secret of path → body, and a Deployment serving

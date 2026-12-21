@@ -1,18 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { KoanBackupConfSchema } from "./koan-backup.schemas.ts";
-import { fetchScript, packScript, PREPARE_SCRIPT } from "./koan-backup.ts";
+import { fetchScript, packScript } from "./koan-backup.ts";
 
 const recipient = `age1${"q".repeat(58)}`;
 const nodes = { koanNode: "a", state: "/var/lib/koan", backupNode: "b" };
 
 describe("koan backup", () => {
   it("writes scripts a shell can parse", () => {
-    for (const script of [
-      PREPARE_SCRIPT,
-      packScript(recipient),
-      fetchScript(14),
-    ]) {
+    for (const script of [packScript(recipient), fetchScript(14, 6)]) {
       execFileSync("sh", ["-n"], { input: script });
     }
   });
