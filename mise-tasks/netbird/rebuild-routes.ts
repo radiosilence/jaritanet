@@ -1,3 +1,6 @@
+#!/usr/bin/env node
+//MISE description="Preview NetBird cluster routes or reconcile with --apply (#2055)"
+// Temporary until https://github.com/radiosilence/jaritanet/issues/2055
 import { execFileSync } from "node:child_process";
 import { BlockList } from "node:net";
 
@@ -112,7 +115,24 @@ if (import.meta.main) {
   const args = process.argv.slice(2);
   if (args.length && (args.length !== 1 || args[0] !== "--apply"))
     throw new Error("Expected no arguments or --apply");
-  const token = process.env.NB_PAT;
+  let token = process.env.NB_PAT;
+  if (!token && process.stdin.isTTY) {
+    console.error(
+      "Create a personal access token under User settings at https://bird.blit.cc",
+    );
+    token = execFileSync(
+      "bash",
+      [
+        "-c",
+        'read -rsp "NetBird personal access token: " pat && printf %s "$pat"',
+      ],
+      {
+        encoding: "utf8",
+        stdio: ["inherit", "pipe", "inherit"],
+      },
+    );
+    console.error();
+  }
   delete process.env.NB_PAT;
   if (!token) throw new Error("Missing NB_PAT");
   async function api(path: string, method = "GET", body?: unknown) {

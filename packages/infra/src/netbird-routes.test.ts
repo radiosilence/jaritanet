@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { plan } from "../../../tools/netbird/rebuild-routes.ts";
+import { plan } from "../../../mise-tasks/netbird/rebuild-routes.ts";
 const peers = ["sympathy", "kratt", "lady"].map((name, i) => ({
   name,
   id: name,

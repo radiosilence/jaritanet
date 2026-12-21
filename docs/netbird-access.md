@@ -59,7 +59,9 @@ before replacing a server.
 
 Until [the controller lands](https://github.com/radiosilence/jaritanet/issues/2055),
 run `mise run netbird:rebuild-routes` after node replacement. Supply a
-NetBird personal access token at the hidden prompt or via NB_PAT. The token
+NetBird personal access token at the hidden prompt or via `NB_PAT`. Create one
+in [the dashboard](https://bird.blit.cc) under User settings → Personal access
+tokens. Choose a short expiry and save it in 1Password if needed again. The token
 needs peer and route read access and route write access for apply. Keep it
 out of shell history. Use the jaritanet kubeconfig context.
 
