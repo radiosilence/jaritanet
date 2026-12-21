@@ -1,3 +1,4 @@
+export type { Hosts } from "./destinations.ts";
 export {
   createEntrySite,
   ENTRY_SITE_DEST,
@@ -21,7 +22,7 @@ export type { SshConnection } from "./ssh.ts";
 export { UPSTREAM_ROOTS, createUnbound } from "./unbound.ts";
 export { VERSIONS as VPN_VERSIONS } from "./versions.ts";
 export { parseVpnUsers, type VpnUser } from "./users.ts";
-export { createXray, GUEST_DENY_CIDRS, type XrayEntry } from "./xray.ts";
+export { createXray, type XrayEntry } from "./xray.ts";
 export type { EntryPlacement } from "./placement.ts";
 export { XrayConfSchema } from "./xray.schemas.ts";
 export { createXraySystemd } from "./xray-systemd.ts";

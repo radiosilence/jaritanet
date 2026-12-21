@@ -5,6 +5,7 @@ import * as tls from "@pulumi/tls";
 import type * as z from "zod";
 import type { HysteriaConfSchema } from "./hysteria.schemas.ts";
 import type { VpnUser } from "./users.ts";
+import { type Hosts, hysteriaAcl } from "./destinations.ts";
 import { sha256hex } from "@jaritanet/k8s";
 import { VERSIONS } from "./versions.ts";
 import { entryScheduling, type EntryPlacement } from "./placement.ts";
@@ -51,6 +52,7 @@ export function createHysteria(
   hysteria: z.infer<typeof HysteriaConfSchema>,
   users: VpnUser[],
   entry: EntryPlacement,
+  hosts: Hosts,
   // Changing this reissues every credential here; see credentialRotation.
   rotation: string,
   dependsOn: pulumi.Resource[] = [],
@@ -94,6 +96,13 @@ export function createHysteria(
       admins.map((a, i) => `    ${a.name}: ${pws[i]}`).join("\n"),
     );
 
+  // JSON, which YAML reads as a list.
+  const acl = pulumi
+    .all(hosts.addresses)
+    .apply((addresses) =>
+      JSON.stringify(hysteriaAcl(addresses, hosts.tcp, hosts.udp)),
+    );
+
   const configs = Object.fromEntries(
     ports.map((port) => [
       `config-${port}.yaml`,
@@ -111,14 +120,17 @@ auth:
   type: userpass
   userpass:
 ${userpassBlock}
+acl:
+  inline: ${acl}
 `,
     ]),
   );
 
+  // Named by Pulumi so that the DaemonSet rolls; see xray.ts.
   const secret = new k8s.core.v1.Secret(
     "hysteria-config",
     {
-      metadata: { name: "hysteria", namespace },
+      metadata: { namespace },
       stringData: {
         ...configs,
         "cert.pem": cert.certPem,
@@ -135,6 +147,9 @@ ${userpassBlock}
       metadata: { name: app, namespace },
       spec: {
         selector: { matchLabels: { app } },
+        // A new pod must stay up this long before the next node is touched, so a
+        // config it exits on stops at one entry.
+        minReadySeconds: 10,
         // The DaemonSet default, spelled out because it is load-bearing: host
         // UDP ports are exclusive, so the old pod must be deleted before the
         // replacement is created (maxSurge 0) or the new one never binds.

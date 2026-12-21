@@ -241,6 +241,7 @@ export const entryNodes = z.array(EntryNodeConfSchema).parse([
   {
     name: "kratt",
     host: "185.194.53.190",
+    ipv6: "2a04:6f00:4::71",
     country: "EE",
     installed: "2026-11-30",
     reality: {

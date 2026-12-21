@@ -6,7 +6,8 @@ import type * as z from "zod";
 import type { XrayConfSchema } from "./xray.schemas.ts";
 import type { VpnUser } from "./users.ts";
 import { resourcePrefix, type SshConnection, type SystemdOpts } from "./ssh.ts";
-import { FREEDOM_FINAL_RULES, GUEST_DENY_CIDRS } from "./xray.ts";
+import type { Hosts } from "./destinations.ts";
+import { xrayEgress } from "./xray.ts";
 import { XRAY_VERSION } from "./versions.ts";
 
 /**
@@ -23,15 +24,15 @@ import { XRAY_VERSION } from "./versions.ts";
  *
  * `user`-scoped routing only resolves once the inbound sniffs the flow, so the
  * inbound enables sniffing with `routeOnly` (route on the sniffed destination
- * without rewriting it). Outbounds are tagged (`direct` freedom, `block`
- * blackhole) and routing ends in an explicit `direct` default, so a non-guest
- * (matching no rule) proxies out cleanly instead of relying on ordering.
+ * without rewriting it). The outbounds and the routing are `xrayEgress`, shared
+ * with the DaemonSet.
  * Returns the shared REALITY params plus each user's per-node UUID.
  */
 export function createXraySystemd(
   connection: SshConnection,
   xray: z.infer<typeof XrayConfSchema>,
   users: VpnUser[],
+  hosts: Hosts,
   { name = "", dependsOn = [], replaceWith = [] }: SystemdOpts = {},
 ) {
   const p = resourcePrefix(name);
@@ -59,22 +60,11 @@ export function createXraySystemd(
       ),
     );
 
-  // Guest hard-block, keyed on the client's `email` (= user name), which is the
-  // per-user dimension Xray gives us and hy2 does not. Admins match no guest
-  // rule and fall through to `direct`.
-  //
-  // These are IP rules, so they are only worth anything with a domainStrategy
-  // that resolves: under `AsIs` an IP rule never matches a request whose
-  // destination is a *domain*, and a guest editing their own profile to dial a
-  // hostname they control — A record pointing into the mesh — walked straight
-  // past this into the mesh. `IPIfNonMatch` resolves after a non-matching round
-  // and matches again, which is what makes the rule mean what it looks like.
-  const guests = clients.filter((c) => c.role === "guest").map((c) => c.name);
-  const guestsList = JSON.stringify(guests);
-  const guestRules = guests.length
-    ? `
-      { "user": ${guestsList}, "ip": ${JSON.stringify(GUEST_DENY_CIDRS)}, "outboundTag": "block" },`
-    : "";
+  const egress = pulumi
+    .all(hosts.addresses)
+    .apply((addresses) => xrayEgress(users, addresses));
+  const outbounds = egress.apply((e) => JSON.stringify(e.outbounds));
+  const routing = egress.apply((e) => JSON.stringify(e.routing));
 
   const install = new command.remote.Command(
     `${p}xray-install`,
@@ -150,24 +140,15 @@ cat > /usr/local/etc/xray/config.json << XRAY_EOF
       }
     }
   ],
-  "outbounds": [
-    { "protocol": "freedom", "tag": "direct", "settings": { "finalRules": ${JSON.stringify(FREEDOM_FINAL_RULES)} } },
-    { "protocol": "blackhole", "tag": "block" }
-  ],
-  "routing": {
-    "domainStrategy": "IPIfNonMatch",
-    "rules": [${guestRules}
-      { "network": "tcp,udp", "outboundTag": "direct" }
-    ]
-  }
+  "outbounds": ${outbounds},
+  "routing": ${routing}
 }
 XRAY_EOF
 systemctl restart xray`,
       triggers: [
         clientsJson,
-        guestsList,
-        GUEST_DENY_CIDRS.join(),
-        JSON.stringify(FREEDOM_FINAL_RULES),
+        outbounds,
+        routing,
         shortId.hex,
         xray.serverNames.join(),
         xray.dest,

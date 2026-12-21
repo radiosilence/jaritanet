@@ -4,31 +4,11 @@ import * as random from "@pulumi/random";
 import type * as z from "zod";
 import type { XrayConfSchema } from "./xray.schemas.ts";
 import type { VpnUser } from "./users.ts";
+import { guestFinalRules, type Hosts, MESH_CIDR } from "./destinations.ts";
 import { sha256hex } from "@jaritanet/k8s";
 import { realityKeypair, XHTTP_REALITY_PATH } from "./reality.ts";
 import { VERSIONS } from "./versions.ts";
 import { entryScheduling, type EntryPlacement } from "./placement.ts";
-
-// A guest may address the public internet and nothing else. Narrower rules were
-// a mistake: exits were blocked only on their own port range (20000-29999, see
-// deriveExitPort in exit.ts), which left 0.0.0.0 — a synonym for localhost on
-// Linux — reachable, and said nothing about the rest of the gateway's own
-// stack. Enumerating what a guest may not touch is the losing side of that
-// argument, so this is every address that isn't the internet. Exits now live at
-// NetBird addresses, so 10.0.0.0/8 denies them as a consequence rather
-// than as a rule of its own.
-export const GUEST_DENY_CIDRS = [
-  "100.64.0.0/10", // CGNAT
-  "fd7a:115c:a1e0::/48",
-  "127.0.0.0/8", // the gateway itself
-  "0.0.0.0/8",
-  "::1/128",
-  "10.0.0.0/8",
-  "172.16.0.0/12",
-  "192.168.0.0/16",
-  "169.254.0.0/16",
-  "fc00::/7",
-];
 
 /**
  * The private destinations the `direct` freedom outbound may dial, as its
@@ -45,8 +25,38 @@ export const GUEST_DENY_CIDRS = [
  */
 export const FREEDOM_FINAL_RULES = [
   { action: "allow", network: "tcp,udp", port: "53", ip: ["127.0.0.1/32"] },
-  { action: "allow", ip: ["10.91.0.0/16"] },
+  { action: "allow", ip: [MESH_CIDR] },
 ];
+
+/**
+ * Where Xray sends each user's traffic: a guest's through an outbound with
+ * limits of its own, an administrator's through `direct`. The rule matches a
+ * client's `email`, which is its user name.
+ */
+export function xrayEgress(users: VpnUser[], addresses: string[]) {
+  const guests = users.filter((u) => u.role === "guest").map((u) => u.name);
+  return {
+    outbounds: [
+      {
+        protocol: "freedom",
+        tag: "direct",
+        settings: { finalRules: FREEDOM_FINAL_RULES },
+      },
+      {
+        protocol: "freedom",
+        tag: "guest",
+        settings: { finalRules: guestFinalRules(addresses) },
+      },
+    ],
+    routing: {
+      rules: [
+        // Without guests there is no rule: an empty list matches everyone.
+        ...(guests.length ? [{ user: guests, outboundTag: "guest" }] : []),
+        { network: "tcp,udp", outboundTag: "direct" },
+      ],
+    },
+  };
+}
 
 /** One entry node's REALITY inbound: the node, and what it presents there. */
 export type XrayEntry = { node: string; xray: z.infer<typeof XrayConfSchema> };
@@ -55,7 +65,7 @@ export type XrayEntry = { node: string; xray: z.infer<typeof XrayConfSchema> };
  * Xray-core (VLESS-Vision-REALITY), in the cluster on the nodes it fronts.
  *
  * Behaviourally the same inbound as the systemd unit in xray-systemd.ts — same
- * :443, same guest blackhole, same `dest` handoff — with one deliberate change:
+ * :443, same guest limits, same `dest` handoff — with one deliberate change:
  * the REALITY keypair, the shortId and every client UUID are Pulumi-held rather
  * than minted on the box. That is what makes this a container at all. An on-box
  * key cannot follow a rescheduled pod, and reading it back over SSH is the
@@ -102,6 +112,7 @@ export function createXray(
   entries: XrayEntry[],
   users: VpnUser[],
   entry: EntryPlacement,
+  hosts: Hosts,
   // Changing this reissues every credential here; see credentialRotation.
   rotation: string,
   dependsOn: pulumi.Resource[] = [],
@@ -132,13 +143,6 @@ export function createXray(
       keepers,
     }).result;
   }
-
-  // Guest hard-block, keyed on the client's `email` (= user name), which is the
-  // per-user dimension Xray gives us and hy2 does not. Admins match no guest
-  // rule and fall through to `direct`. `IPIfNonMatch` below is load-bearing:
-  // under `AsIs` these IP rules never match a destination given as a domain,
-  // and a guest pointing an A record into the mesh walks past.
-  const guests = users.filter((u) => u.role === "guest").map((u) => u.name);
 
   // The CDN reaches the XHTTP inbound through Traefik, which runs only beside
   // the gateway's REALITY, so one node at most can carry it.
@@ -189,8 +193,9 @@ export function createXray(
       shortId.hex,
       pulumi.all(users.map((u) => uuids[u.name])),
       xhttpPath ?? "",
+      pulumi.all(hosts.addresses),
     ])
-    .apply(([kp, sid, ids, path]) =>
+    .apply(([kp, sid, ids, path, addresses]) =>
       Object.fromEntries(
         entries.map(({ node, xray }) => [
           `${node}.json`,
@@ -313,31 +318,7 @@ export function createXray(
                     ]
                   : []),
               ],
-              outbounds: [
-                {
-                  protocol: "freedom",
-                  tag: "direct",
-                  settings: { finalRules: FREEDOM_FINAL_RULES },
-                },
-                { protocol: "blackhole", tag: "block" },
-              ],
-              routing: {
-                domainStrategy: "IPIfNonMatch",
-                rules: [
-                  ...(guests.length
-                    ? [
-                        {
-                          user: guests,
-                          ip: GUEST_DENY_CIDRS,
-                          outboundTag: "block",
-                        },
-                      ]
-                    : []),
-                  // Explicit default, so a non-guest matching no rule proxies out
-                  // cleanly rather than relying on ordering.
-                  { network: "tcp,udp", outboundTag: "direct" },
-                ],
-              },
+              ...xrayEgress(users, addresses),
             },
             null,
             2,
@@ -346,16 +327,17 @@ export function createXray(
       ),
     );
 
+  // Pulumi replaces a Secret whose contents change. Named by Pulumi, the new one
+  // exists before the DaemonSet moves to it, and the pods roll one node at a
+  // time; under a fixed name the old one, and the DaemonSet with it, would have
+  // to go first.
   const secret = new k8s.core.v1.Secret(
     "xray-config",
     {
-      metadata: { name: "xray", namespace },
+      metadata: { namespace },
       stringData: configs,
     },
-    // Replacing this Secret deletes the DaemonSet before it, on every node, so
-    // what Xray waits for has to be ready before that and not only before the
-    // new one starts.
-    { provider, dependsOn },
+    { provider },
   );
 
   const app = "xray";
@@ -365,6 +347,9 @@ export function createXray(
       metadata: { name: app, namespace },
       spec: {
         selector: { matchLabels: { app } },
+        // A new pod must stay up this long before the next node is touched, so a
+        // config it exits on stops at one entry.
+        minReadySeconds: 10,
         // maxUnavailable 1 / maxSurge 0 is the DaemonSet default, set here
         // because it is load-bearing rather than incidental: the old pod must be
         // deleted before the replacement is created, or the new one waits

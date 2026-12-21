@@ -2,6 +2,7 @@ import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
 import * as random from "@pulumi/random";
 import { sha256hex } from "@jaritanet/k8s";
+import { EXIT_ACL } from "./destinations.ts";
 import { VERSIONS } from "./versions.ts";
 
 /** An exit with its host port resolved (see deriveExitPort). */
@@ -73,16 +74,18 @@ export function createExit(
       // TCP + UDP on one port, so ss carries UDP
       // associations traverse the exit — QUIC/HTTP3 egress at the exit, not direct.
       mode: "tcp_and_udp",
+      acl: "/etc/shadowsocks/exit.acl",
     }),
   );
-  const configHash = sha256hex(config);
+  const configHash = sha256hex(config.apply((c) => c + EXIT_ACL));
 
   // Secret, not ConfigMap: config.json embeds the ss password in cleartext.
+  // Named by Pulumi so that the DaemonSet updates in place; see xray.ts.
   const secret = new k8s.core.v1.Secret(
     `${name}-config`,
     {
-      metadata: { name, namespace },
-      stringData: { "config.json": config },
+      metadata: { namespace },
+      stringData: { "config.json": config, "exit.acl": EXIT_ACL },
     },
     { provider },
   );
@@ -151,12 +154,14 @@ export function createExit(
                 },
               },
             ],
-            volumes: [{ name: "config", secret: { secretName: name } }],
+            volumes: [
+              { name: "config", secret: { secretName: secret.metadata.name } },
+            ],
           },
         },
       },
     },
-    { dependsOn: [secret], provider },
+    { provider },
   );
 
   return {

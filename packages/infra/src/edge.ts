@@ -12,6 +12,7 @@ import {
 import {
   createHysteriaSystemd,
   createXraySystemd,
+  type Hosts,
   type VpnUser,
   XrayConfSchema,
 } from "@jaritanet/vpn";
@@ -24,6 +25,7 @@ import type { EdgeConfSchema } from "./schemas.ts";
 export function createEdge(
   edge: z.infer<typeof EdgeConfSchema>,
   users: VpnUser[],
+  hosts: Hosts,
   adminSshKey: string | undefined,
   proToken: string | undefined,
   gatewaySshKey: tls.PrivateKey,
@@ -31,8 +33,8 @@ export function createEdge(
   const { name } = edge;
   const udpPorts = [edge.hysteria.port, ...edge.hysteria.altPorts];
 
-  const { connection, server, vpsIp } = edge.host
-    ? existingBox(name, edge.host, udpPorts, gatewaySshKey)
+  const { addresses, connection, server, vpsIp } = edge.host
+    ? existingBox(name, edge.host, edge.ipv6, udpPorts, gatewaySshKey)
     : hetznerBox(edge, udpPorts);
 
   createNetworkTuning(name, connection, server);
@@ -51,12 +53,14 @@ export function createEdge(
     createAdminSshAccess(name, connection, server, adminSshKey);
   }
 
+  const reachable = { ...hosts, addresses: [...hosts.addresses, ...addresses] };
   const opts = { name, dependsOn: [server], replaceWith: [server] };
 
   const hysteria = createHysteriaSystemd(
     connection,
     edge.hysteria,
     users,
+    reachable,
     opts,
   );
 
@@ -71,6 +75,7 @@ export function createEdge(
       serverNames: [edge.reality.serverName],
     }),
     users,
+    reachable,
     opts,
   );
 
@@ -125,7 +130,12 @@ function hetznerBox(edge: z.infer<typeof EdgeConfSchema>, udpPorts: number[]) {
   // box.
   createMainlineKernel(name, connection, server);
 
-  return { connection, server, vpsIp: server.ipv4Address };
+  return {
+    addresses: [server.ipv4Address, server.ipv6Address],
+    connection,
+    server,
+    vpsIp: server.ipv4Address,
+  };
 }
 
 /**
@@ -136,6 +146,7 @@ function hetznerBox(edge: z.infer<typeof EdgeConfSchema>, udpPorts: number[]) {
 function existingBox(
   name: string,
   host: string,
+  ipv6: string | undefined,
   udpPorts: number[],
   gatewaySshKey: tls.PrivateKey,
 ) {
@@ -146,5 +157,10 @@ function existingBox(
   );
   createKeyOnlySsh(name, connection, server);
   createHostFirewall(name, connection, server, { tcp: [443], udp: udpPorts });
-  return { connection, server, vpsIp: pulumi.output(host) };
+  return {
+    addresses: ipv6 ? [host, ipv6] : [host],
+    connection,
+    server,
+    vpsIp: pulumi.output(host),
+  };
 }
