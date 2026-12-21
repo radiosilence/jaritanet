@@ -198,6 +198,10 @@ every 30 seconds. If wt0 is up and the chain is missing, `jaritanet-mesh.service
 fails and so does a deploy: look for it in `systemctl --failed` and
 `journalctl -u jaritanet-mesh`. No alert is raised for it.
 
+The same timer installs the `inet jaritanet_mesh` table when it is missing. It
+limits what a peer may forward through the node, and otherwise only NetBird's
+start would put it back. A table that is there is left as it is.
+
 ### Cluster transport
 
 The three native clients accept and serve Network Routes. Only the server
