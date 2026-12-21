@@ -25,7 +25,11 @@ import {
   createServiceRecord,
 } from "@jaritanet/dns";
 import { createFiles } from "@jaritanet/files";
-import { createBtrfsMaintenance, createSamba } from "@jaritanet/home";
+import {
+  createBtrfsMaintenance,
+  createKoanBackup,
+  createSamba,
+} from "@jaritanet/home";
 import { createIngressRoute, createPathAlias } from "@jaritanet/ingress";
 import { sha256hex, type Deployed, type Route } from "@jaritanet/k8s";
 import { createMariastew } from "@radiosilence/mariastew-pulumi";
@@ -68,6 +72,12 @@ import { CLOUD_NODE, MEDIA_NODE } from "./nodes.ts";
 const MEDIA_CORES = "6";
 const CLOUD_CORES = "4";
 const FILE_NODE_LABEL = "jaritanet.radiosilence.dev/file-node";
+
+/**
+ * The age public key koan's backups are encrypted to; the private half is in
+ * 1Password. Absent → no backup is taken. See docs/koan-backup.md.
+ */
+const KOAN_BACKUP_RECIPIENT: string | undefined = undefined;
 
 /**
  * What a Traefik limit counts by: the caller's address, which Xray's PROXY
@@ -213,6 +223,22 @@ export function createServices(ctx: EstateContext) {
     });
     // The package names the Service outright; routes here name a prefix.
     add({ routes: [{ service: "koan", hostname: hostnames.koan }] });
+    if (KOAN_BACKUP_RECIPIENT) {
+      createKoanBackup(
+        provider,
+        ns,
+        {
+          recipient: KOAN_BACKUP_RECIPIENT,
+          koanNode: MEDIA_NODE,
+          state: "/var/lib/koan",
+          backupNode: CLOUD_NODE,
+        },
+        ctx.telegram && {
+          botToken: pulumi.secret(ctx.telegram.botToken),
+          chatId: ctx.telegram.chatId,
+        },
+      );
+    }
   }
   // koan's public demo. On the gateway, so signing in to it does not depend on
   // the home uplink.
