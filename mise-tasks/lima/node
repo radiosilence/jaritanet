@@ -54,7 +54,10 @@ TOKEN="$(mise run -q k3s:token "$CONTEXT")"
 limactl start --name="$NAME" --vm-type=vz --cpus=2 --memory=4 --tty=false \
   template://ubuntu-lts
 
-limactl shell "$NAME" -- sudo sh -c "$(
+# Assigned first, and with errexit restored inside the substitution, so a
+# missing script stops here rather than leaving a half-configured node.
+SETUP="$(
+  set -e
   cd packages/hetzner/scripts
   cat install-netbird.sh
   echo "cat >/usr/local/sbin/jaritanet-mesh-routing <<'ROUTING'"
@@ -63,6 +66,7 @@ limactl shell "$NAME" -- sudo sh -c "$(
   echo 'chmod 755 /usr/local/sbin/jaritanet-mesh-routing'
   cat agent-address.sh install-routing.sh
 )"
+limactl shell "$NAME" -- sudo sh -c "$SETUP"
 
 limactl shell "$NAME" -- sudo /usr/local/sbin/jaritanet-netbird "lima-$NAME" \
   <<<"$NB_SETUP_KEY"

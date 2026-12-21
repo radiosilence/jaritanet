@@ -4,8 +4,14 @@
 # the package brings the same registration back.
 set -eu
 if dpkg-query -W -f='${db:Status-Status}' tailscale 2>/dev/null | grep -qx installed; then
-  ip -4 addr show dev wt0 | grep -q 'inet 10\.91\.'
-  test -z "$(ip -4 route show table 52 2>/dev/null | grep -E '^10\.(42|99)\.' || true)"
+  if ! ip -4 addr show dev wt0 | grep -q 'inet 10\.91\.'; then
+    echo "Tailscale kept: wt0 has no NetBird address" >&2
+    exit 1
+  fi
+  if ip -4 route show table 52 2>/dev/null | grep -E '^10\.(42|99)\.' >&2; then
+    echo "Tailscale kept: it still carries the cluster routes above" >&2
+    exit 1
+  fi
   systemctl disable --now tailscaled
   DEBIAN_FRONTEND=noninteractive apt-get remove -y --no-auto-remove tailscale
 fi

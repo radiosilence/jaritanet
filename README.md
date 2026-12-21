@@ -152,7 +152,7 @@ export const exits = z.array(ExitConfSchema).parse([
   automatic selection can probe them even during a rebuild. A manually chosen
   exit stays pinned to its host.
 - **`server`** is that node's NetBird address — an address, not a name, because
-  it resolves at the entry end of a detour where MagicDNS does not exist. It is
+  it resolves at the entry end of a detour where no resolver knows NetBird's names. It is
   *pinned, not stable*: a re-registration moves it, and the exit then dials
   nobody. Check `netbird status` on the host if that happens.
 - **`port`** (the host port on the exit node) is derived from the name; set it

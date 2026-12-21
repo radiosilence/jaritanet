@@ -51,10 +51,10 @@ uses 41820. The host excludes virtual interfaces from candidate gathering.
 
 ## Emergency SSH
 
-Sympathy has public SSH. Lady and kratt keep their existing Tailscale
-registrations for ordinary SSH only. From a Tailscale-connected Mac use
-`ssh jc@100.74.66.121` or `ssh root@100.124.216.79`. Keep subnet
-advertisements empty and route acceptance off. Tailscale cannot restore
+Sympathy and kratt have public SSH: `ssh root@46.224.208.89` and
+`ssh root@185.194.53.190`. Lady is behind NAT and keeps Tailscale for
+ordinary SSH only. From a Mac signed in to the tailnet use
+`ssh jc@100.74.66.121`. Keep subnet advertisements empty and route acceptance off. Tailscale cannot restore
 the cluster data plane. See [recovery](architecture.md#netbird-recovery)
 before replacing a server.
 
