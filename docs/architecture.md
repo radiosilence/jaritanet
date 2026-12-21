@@ -177,8 +177,9 @@ secrets in 1Password alone do not restore peer registrations.
 The three native clients accept and serve Network Routes. Only the server
 group receives each node's pod CIDR and the gateway's 10.99.0.1/32.
 Masquerading is off. Cilium enforces workload policies using original pod
-addresses. Node deletion can reallocate a /24. Reconcile the route with
-the new Node.spec.podCIDR before assuming a Ready node can serve traffic.
+addresses. Node deletion can reallocate a /24. The [route controller](netbird-access.md#automatic-pod-routes) watches
+Node.spec.podCIDR on sympathy. Check convergence before assuming a Ready
+node can serve traffic.
 
 The gateway starts on jnet0 and reaches the public API locally. Agents
 select their wt0 address at start. The k3s reverse tunnel subsequently

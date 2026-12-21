@@ -61,6 +61,7 @@ import {
 } from "./stack.ts";
 import { createEdge } from "./edge.ts";
 import { createEntryNode } from "./entry-node.ts";
+import { createRouteController } from "./route-controller.ts";
 import { stageNetbird } from "./netbird-host.ts";
 import { createNetbird, NetbirdCredentials } from "./netbird.ts";
 import { createGateway } from "./gateway.ts";
@@ -286,6 +287,16 @@ export default async function () {
     traefikRelease,
     NetbirdCredentials.parse(process.env),
   );
+
+  if (process.env.ROUTE_SYNC_TOKEN)
+    createRouteController(
+      provider,
+      nsName,
+      gatewayConf.name,
+      bird,
+      process.env.ROUTE_SYNC_TOKEN,
+      process.env.ROUTE_SYNC_APPLY === "true",
+    );
 
   // --- The gateway's own transports, in the cluster on the box they front ---
   //
