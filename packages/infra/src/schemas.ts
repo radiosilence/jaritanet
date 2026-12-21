@@ -123,8 +123,8 @@ export const EntryNodeConfSchema = z
   .object({
     country: CountryCode,
     host: z.ipv4(),
-    /** The box's IPv6 address, which its VPN transports treat as its own. */
-    ipv6: z.ipv6().optional(),
+    /** The box's IPv6 address, null when it has none; see `Hosts`. */
+    ipv6: z.ipv6().nullable(),
     /**
      * When the box's operating system was installed. The deploy cannot see a
      * reinstall at the same address, so after one this changes and every step
@@ -187,6 +187,8 @@ export const EdgeConfSchema = z.object({
    * gateway's public key before the deploy that adds it.
    */
   host: z.ipv4().optional(),
+  /** That box's IPv6 address, if it has one; see `Hosts`. */
+  ipv6: z.ipv6().optional(),
   image: z.string().default("ubuntu-26.04"),
   location: z.string().default("hel1"),
   name: z.string(),

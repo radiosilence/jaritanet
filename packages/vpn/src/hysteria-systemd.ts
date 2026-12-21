@@ -51,7 +51,9 @@ export function createHysteriaSystemd(
   // JSON, which YAML reads as a list.
   const acl = pulumi
     .all(hosts.addresses)
-    .apply((addresses) => JSON.stringify(hysteriaAcl(addresses, hosts.ports)));
+    .apply((addresses) =>
+      JSON.stringify(hysteriaAcl(addresses, hosts.tcp, hosts.udp)),
+    );
 
   const obfsPassword = new random.RandomPassword(`${p}hysteria-obfs`, {
     length: 32,

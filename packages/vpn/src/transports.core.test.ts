@@ -38,7 +38,7 @@ const runnable =
 
 const HOST = "192.0.2.1";
 const HOST6 = "2001:db8::1";
-const hosts = { addresses: [HOST, HOST6], ports: ["tcp/443"] };
+const hosts = { addresses: [HOST, HOST6], tcp: [443], udp: [3479] };
 
 /** The files of each transport's Secret. */
 async function render() {
@@ -62,7 +62,7 @@ async function render() {
           hex: "ab".repeat(args.inputs.length ?? args.inputs.byteLength ?? 1),
           result:
             args.type === "random:index/randomUuid:RandomUuid"
-              ? "11111111-1111-1111-1111-111111111111"
+              ? `11111111-1111-1111-1111-${args.name.endsWith("jc") ? "1" : "2"}11111111111`
               : "test-password",
           certPem: "unused",
           privateKeyPem: "unused",
@@ -156,6 +156,7 @@ describe.skipIf(!runnable)("rendered configs", { timeout: 120_000 }, () => {
       ["reject", `${HOST}:10250`],
       ["reject", `[${HOST6}]:10250`],
       ["reject", `${HOST}:443 --proto udp`],
+      ["reject", `a.example:10250 --ipv4 10.91.0.1 --ipv6 ${HOST6}`],
       // Names, by what they resolve to.
       ["reject", "a.example:80 --ipv4 192.168.50.1"],
       ["reject", "a.example:80 --ipv4 192.168.50.1 --ipv6 2606:4700::1111"],
@@ -166,6 +167,7 @@ describe.skipIf(!runnable)("rendered configs", { timeout: 120_000 }, () => {
       ["direct", "127.0.0.1:53 --proto udp"],
       ["direct", `${HOST}:443`],
       ["direct", `[${HOST6}]:443`],
+      ["direct", `${HOST}:3479 --proto udp`],
       ["direct", "1.1.1.1:443 --proto udp"],
       ["direct", "a.example:443 --ipv4 1.1.1.1 --ipv6 2606:4700::1111"],
     ] as const;

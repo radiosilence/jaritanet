@@ -4,7 +4,7 @@ import * as random from "@pulumi/random";
 import type * as z from "zod";
 import type { XrayConfSchema } from "./xray.schemas.ts";
 import type { VpnUser } from "./users.ts";
-import { guestRules, type Hosts, MESH_CIDR } from "./destinations.ts";
+import { guestFinalRules, type Hosts, MESH_CIDR } from "./destinations.ts";
 import { sha256hex } from "@jaritanet/k8s";
 import { realityKeypair, XHTTP_REALITY_PATH } from "./reality.ts";
 import { VERSIONS } from "./versions.ts";
@@ -28,6 +28,36 @@ export const FREEDOM_FINAL_RULES = [
   { action: "allow", ip: [MESH_CIDR] },
 ];
 
+/**
+ * Where Xray sends each user's traffic: a guest's through an outbound with
+ * limits of its own, an administrator's through `direct`. The rule matches a
+ * client's `email`, which is its user name.
+ */
+export function xrayEgress(users: VpnUser[], addresses: string[]) {
+  const guests = users.filter((u) => u.role === "guest").map((u) => u.name);
+  return {
+    outbounds: [
+      {
+        protocol: "freedom",
+        tag: "direct",
+        settings: { finalRules: FREEDOM_FINAL_RULES },
+      },
+      {
+        protocol: "freedom",
+        tag: "guest",
+        settings: { finalRules: guestFinalRules(addresses) },
+      },
+    ],
+    routing: {
+      rules: [
+        // Without guests there is no rule: an empty list matches everyone.
+        ...(guests.length ? [{ user: guests, outboundTag: "guest" }] : []),
+        { network: "tcp,udp", outboundTag: "direct" },
+      ],
+    },
+  };
+}
+
 /** One entry node's REALITY inbound: the node, and what it presents there. */
 export type XrayEntry = { node: string; xray: z.infer<typeof XrayConfSchema> };
 
@@ -35,7 +65,7 @@ export type XrayEntry = { node: string; xray: z.infer<typeof XrayConfSchema> };
  * Xray-core (VLESS-Vision-REALITY), in the cluster on the nodes it fronts.
  *
  * Behaviourally the same inbound as the systemd unit in xray-systemd.ts — same
- * :443, same guest blackhole, same `dest` handoff — with one deliberate change:
+ * :443, same guest limits, same `dest` handoff — with one deliberate change:
  * the REALITY keypair, the shortId and every client UUID are Pulumi-held rather
  * than minted on the box. That is what makes this a container at all. An on-box
  * key cannot follow a rescheduled pod, and reading it back over SSH is the
@@ -113,13 +143,6 @@ export function createXray(
       keepers,
     }).result;
   }
-
-  // Guest hard-block, keyed on the client's `email` (= user name), which is the
-  // per-user dimension Xray gives us and hy2 does not. Admins match no guest
-  // rule and fall through to `direct`. `IPIfNonMatch` below is load-bearing:
-  // under `AsIs` these IP rules never match a destination given as a domain,
-  // and a guest pointing an A record into the mesh walks past.
-  const guests = users.filter((u) => u.role === "guest").map((u) => u.name);
 
   // The CDN reaches the XHTTP inbound through Traefik, which runs only beside
   // the gateway's REALITY, so one node at most can carry it.
@@ -295,23 +318,7 @@ export function createXray(
                     ]
                   : []),
               ],
-              outbounds: [
-                {
-                  protocol: "freedom",
-                  tag: "direct",
-                  settings: { finalRules: FREEDOM_FINAL_RULES },
-                },
-                { protocol: "blackhole", tag: "block" },
-              ],
-              routing: {
-                domainStrategy: "IPIfNonMatch",
-                rules: [
-                  ...guestRules(guests, addresses),
-                  // Explicit default, so a non-guest matching no rule proxies out
-                  // cleanly rather than relying on ordering.
-                  { network: "tcp,udp", outboundTag: "direct" },
-                ],
-              },
+              ...xrayEgress(users, addresses),
             },
             null,
             2,

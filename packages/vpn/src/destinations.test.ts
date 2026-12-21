@@ -2,7 +2,7 @@ import { BlockList, isIPv6 } from "node:net";
 import { describe, expect, it } from "vitest";
 import {
   EXIT_ACL,
-  guestRules,
+  guestFinalRules,
   hysteriaAcl,
   PRIVATE_CIDRS,
 } from "./destinations.ts";
@@ -40,49 +40,33 @@ describe("PRIVATE_CIDRS", () => {
   );
 });
 
-describe("guestRules", () => {
-  it("denies private ranges, and the hosts except their websites", () => {
-    expect(guestRules(["guest1"], ["192.0.2.1"])).toEqual([
-      { user: ["guest1"], ip: PRIVATE_CIDRS, outboundTag: "block" },
-      {
-        user: ["guest1"],
-        ip: ["192.0.2.1"],
-        network: "tcp",
-        port: "0-79,81-442,444-65535",
-        outboundTag: "block",
-      },
-      {
-        user: ["guest1"],
-        ip: ["192.0.2.1"],
-        network: "udp",
-        outboundTag: "block",
-      },
-    ]);
-  });
-
-  // A rule with no users would apply to everyone.
-  it("is empty without guests", () =>
-    expect(guestRules([], ["192.0.2.1"])).toEqual([]));
+it("guests reach only the websites on the hosts", () => {
+  expect(guestFinalRules(["192.0.2.1"])).toEqual([
+    { action: "block", ip: PRIVATE_CIDRS },
+    {
+      action: "block",
+      ip: ["192.0.2.1"],
+      network: "tcp",
+      port: "0-79,81-442,444-65535",
+    },
+    { action: "block", ip: ["192.0.2.1"], network: "udp" },
+  ]);
 });
 
-describe("hysteriaAcl", () => {
-  const acl = hysteriaAcl(["192.0.2.1"], ["tcp/443"]);
-
-  it("rejects every private range", () => {
-    for (const cidr of PRIVATE_CIDRS) expect(acl).toContain(`reject(${cidr})`);
-  });
-
-  it("puts each exception before the reject it carves, and after the rest", () => {
-    expect(acl.slice(PRIVATE_CIDRS.length - 2)).toEqual([
-      "direct(10.91.0.0/16)",
-      "direct(127.0.0.1, */53)",
-      "reject(10.0.0.0/8)",
-      "reject(127.0.0.0/8)",
-      "direct(192.0.2.1, tcp/443)",
-      "reject(192.0.2.1)",
-      "direct(all)",
-    ]);
-  });
+it("Hysteria's exceptions come after every reject they do not carve", () => {
+  const acl = hysteriaAcl(["192.0.2.1"], [443], [3479]);
+  for (const cidr of PRIVATE_CIDRS) expect(acl).toContain(`reject(${cidr})`);
+  expect(acl.slice(PRIVATE_CIDRS.length - 2)).toEqual([
+    "reject(192.0.2.1, tcp/0-442)",
+    "reject(192.0.2.1, tcp/444-65535)",
+    "reject(192.0.2.1, udp/0-3478)",
+    "reject(192.0.2.1, udp/3480-65535)",
+    "direct(10.91.0.0/16)",
+    "direct(127.0.0.1, */53)",
+    "reject(10.0.0.0/8)",
+    "reject(127.0.0.0/8)",
+    "direct(all)",
+  ]);
 });
 
 it("EXIT_ACL blocks every private range and nothing else", () => {

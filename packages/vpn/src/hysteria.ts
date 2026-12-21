@@ -99,7 +99,9 @@ export function createHysteria(
   // JSON, which YAML reads as a list.
   const acl = pulumi
     .all(hosts.addresses)
-    .apply((addresses) => JSON.stringify(hysteriaAcl(addresses, hosts.ports)));
+    .apply((addresses) =>
+      JSON.stringify(hysteriaAcl(addresses, hosts.tcp, hosts.udp)),
+    );
 
   const configs = Object.fromEntries(
     ports.map((port) => [

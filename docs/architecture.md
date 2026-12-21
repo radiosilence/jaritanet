@@ -715,11 +715,12 @@ Since Xray 26 the freedom outbound blackholes private and loopback destinations
 for vless clients unless a `finalRules` entry matches first, so `gw-cache`
 timed out there while working over Hysteria2. `FREEDOM_FINAL_RULES` (xray.ts)
 allows `127.0.0.1:53` and the mesh range the profile routes, and nothing
-else; every other private address stays blocked, and guests are blackholed by
-their routing rule before freedom is reached. Hysteria2 has the same limits as
+else; every other private address stays blocked, and guests use an outbound that
+allows neither. Hysteria2 has the same limits as
 an ACL, from the same list of ranges (`destinations.ts`). It also refuses the
 entries' own public addresses, except on the ports a client uses there: a
-connection from the machine itself skips the firewall in front of it.
+connection from the machine itself skips the firewall in front of it. Admins
+still reach every port at an entry's NetBird address.
 
 **No cleartext DNS anywhere in the chain.** The client↔gateway leg is plain UDP
 but rides the encrypted tunnel (DoH's per-query TLS/HTTP2 framing would be
@@ -1047,21 +1048,17 @@ their profile JSON; the restrictions still hold because they live at the gateway
   profiles, so a guest has no exit outbound to select even if they edit the JSON.
   They sit at NetBird addresses too, so the guest mesh blackhole below
   denies them a second time, on a rule that was already there.
-- **Everything that isn't the public internet** — an Xray routing rule blackholes
-  guest flows to the mesh, loopback and RFC1918. Enumerating what a guest may
-  *not* touch is the losing side of the argument, so the rule denies every
-  address that isn't the internet rather than the exit port range alone. The
-  entries' own public addresses are denied too, except TCP 80 and 443, where
-  the public websites are.
+- **Everything that isn't the public internet** — guests leave Xray through an
+  outbound of their own, whose `finalRules` block every private range
+  (`guestFinalRules` in `destinations.ts`) and the entries' own public addresses,
+  except TCP 80 and 443, where the public websites are. Enumerating what a guest
+  may *not* touch is the losing side of the argument, so the list is every
+  address that isn't the internet rather than the exit port range alone.
 
-  **This only works because `routing.domainStrategy` is `IPIfNonMatch`.** These
-  are IP rules, and under Xray's default `AsIs` an IP rule never matches a
-  request whose destination is a *domain* — so a guest editing their profile to
-  dial a hostname they control, with an A record pointing into the mesh, fell
-  through to `direct` and reached the mesh. `IPIfNonMatch` resolves after a
-  non-matching round and matches again. An IP deny-list in front of a
-  non-resolving strategy is decoration; if the strategy is ever changed back,
-  these rules quietly stop meaning anything.
+  The limits belong to the outbound because Xray checks them against the address
+  it dialled and against every UDP packet. A routing rule is decided once, on the
+  first destination of a connection, and by name unless `domainStrategy` resolves
+  it.
 
 Delivery is owner-relayed: a bot can't cold-DM a handle, so on change the owner
 gets one Telegram message grouping users under Admins / Guests, each URL a

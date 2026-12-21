@@ -122,14 +122,8 @@ export default async function () {
     ],
     // What a client on the VPN uses there: SSH, the websites, the Kubernetes
     // API, and NetBird's STUN and direct connections.
-    ports: [
-      "tcp/22",
-      "tcp/80",
-      "tcp/443",
-      "tcp/6443",
-      `udp/${STUN_PORT}`,
-      "udp/41820",
-    ],
+    tcp: [22, 80, 443, 6443],
+    udp: [STUN_PORT, 41820],
   };
 
   for (const edge of edges) {

@@ -26,36 +26,50 @@ export const PRIVATE_CIDRS = [
 ];
 
 /**
- * The machines the transports run on: their public addresses, and the ports
- * they open to the internet, as `tcp/443`. A connection from the machine itself
- * does not pass its provider's firewall, so without this a client would reach
- * ports the internet cannot.
+ * The machines the transports run on: their public addresses, and the ports a
+ * client may use there. A connection from the machine itself does not pass its
+ * provider's firewall, so without this a client would reach ports the internet
+ * cannot. Administrators still reach every port at a NetBird address.
  */
 export type Hosts = {
   addresses: pulumi.Input<string>[];
-  ports: string[];
+  tcp: number[];
+  udp: number[];
 };
+
+/** The ranges between the open ports, such as `0-79`. */
+function closed(open: number[]) {
+  const edges = [-1, ...open.toSorted((a, b) => a - b), 65536];
+  return edges
+    .slice(1)
+    .map((port, i) => [(edges[i] ?? 0) + 1, port - 1] as const)
+    .filter(([from, to]) => from <= to)
+    .map(([from, to]) => `${from}-${to}`);
+}
 
 /**
  * Hysteria's ACL. The first matching rule decides, and with an ACL Hysteria
  * resolves a name before matching it.
  *
  * A name can have an IPv4 and an IPv6 address, a rule matches on either, and
- * Hysteria then dials both. So a `direct` comes after every `reject` it does
- * not carve an exception from.
+ * Hysteria then dials both. So each `direct` comes after every `reject` it is
+ * not an exception to.
+ *
+ * For UDP, Hysteria resolves a name once to match it and again to send, so
+ * there the ACL is only as good as the two answers agreeing.
  */
-export function hysteriaAcl(addresses: string[], ports: string[]) {
+export function hysteriaAcl(addresses: string[], tcp: number[], udp: number[]) {
   const carved = ["10.0.0.0/8", "127.0.0.0/8"];
-  const reject = (address: string) => `reject(${address})`;
+  const reject = (destination: string) => `reject(${destination})`;
   return [
     ...PRIVATE_CIDRS.filter((cidr) => !carved.includes(cidr)).map(reject),
+    ...addresses.flatMap((address) => [
+      ...closed(tcp).map((ports) => reject(`${address}, tcp/${ports}`)),
+      ...closed(udp).map((ports) => reject(`${address}, udp/${ports}`)),
+    ]),
     `direct(${MESH_CIDR})`,
     "direct(127.0.0.1, */53)",
     ...carved.map(reject),
-    ...addresses.flatMap((address) =>
-      ports.map((port) => `direct(${address}, ${port})`),
-    ),
-    ...addresses.map(reject),
     "direct(all)",
   ];
 }
@@ -74,20 +88,19 @@ export const EXIT_ACL = [
 
 /**
  * What a guest may not reach through Xray: anything private, and the machines
- * themselves apart from the websites they serve. Denials only: an `allow` for
- * the websites would also match a name that has a private address as well.
+ * themselves apart from the websites they serve.
+ *
+ * `finalRules` of an outbound only guests use, rather than routing rules:
+ * routing decides once, on the first destination of a connection, while these
+ * are checked against the address dialled and against every UDP packet.
  */
-export const guestRules = (guests: string[], addresses: string[]) =>
-  guests.length
-    ? [
-        { user: guests, ip: PRIVATE_CIDRS, outboundTag: "block" },
-        {
-          user: guests,
-          ip: addresses,
-          network: "tcp",
-          port: "0-79,81-442,444-65535",
-          outboundTag: "block",
-        },
-        { user: guests, ip: addresses, network: "udp", outboundTag: "block" },
-      ]
-    : [];
+export const guestFinalRules = (addresses: string[]) => [
+  { action: "block", ip: PRIVATE_CIDRS },
+  {
+    action: "block",
+    ip: addresses,
+    network: "tcp",
+    port: closed([80, 443]).join(),
+  },
+  { action: "block", ip: addresses, network: "udp" },
+];

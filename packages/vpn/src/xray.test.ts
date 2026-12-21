@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildProfile } from "./singbox.ts";
-import { FREEDOM_FINAL_RULES } from "./xray.ts";
+import { FREEDOM_FINAL_RULES, xrayEgress } from "./xray.ts";
 import { XrayConfSchema } from "./xray.schemas.ts";
 
 describe("XrayConfSchema", () => {
@@ -48,6 +48,22 @@ const node = {
     uuids: { jc: "uuid-jc" },
   },
 };
+
+describe("xrayEgress", () => {
+  it("sends guests, and only them, through their own outbound", () => {
+    const users = [
+      { name: "jc", role: "admin" as const },
+      { name: "guest1", role: "guest" as const },
+    ];
+    expect(xrayEgress(users, []).routing.rules).toEqual([
+      { user: ["guest1"], outboundTag: "guest" },
+      { network: "tcp,udp", outboundTag: "direct" },
+    ]);
+    expect(xrayEgress(users.slice(0, 1), []).routing.rules).toEqual([
+      { network: "tcp,udp", outboundTag: "direct" },
+    ]);
+  });
+});
 
 describe("FREEDOM_FINAL_RULES", () => {
   it("opens the gateway's loopback for DNS only", () => {
