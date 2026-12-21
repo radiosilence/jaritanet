@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { parse } from "yaml";
+import * as z from "zod";
 import {
   applyTemplate,
   bumpPatch,
@@ -35,6 +36,7 @@ import {
   type Tracked,
   TrackedListSchema,
   verifyRef,
+  writeInstaller,
   writeTarget,
 } from "./versions.ts";
 
@@ -159,6 +161,21 @@ async function latestTag(repo: string, prefix?: string) {
     return pickLatestTag(stdout.trim().split("\n").filter(Boolean), prefix);
   } catch {
     return undefined;
+  }
+}
+
+/** The SHA-256 GitHub holds for each asset of a release, by the asset's name. */
+async function assetDigests(repo: string, tag: string) {
+  try {
+    const { stdout } = await run("gh", [
+      "api",
+      `repos/${repo}/releases/tags/${tag}`,
+      "--jq",
+      '[.assets[] | {key: .name, value: (.digest // "" | ltrimstr("sha256:"))}] | from_entries',
+    ]);
+    return z.record(z.string(), z.string()).parse(JSON.parse(stdout));
+  } catch {
+    return {};
   }
 }
 
@@ -315,6 +332,24 @@ for (const entry of entries) {
       warn(`${entry.app} — could not write into ${targetFile(entry)}`);
       failed.push(entry.app);
       continue;
+    }
+    if (entry.installer) {
+      const { script, asset } = entry.installer;
+      const installer = await source(script);
+      const moved = writeInstaller(
+        installer.text,
+        asset,
+        version,
+        await assetDigests(entry.repo, tag),
+      );
+      if (moved === undefined) {
+        warn(`${entry.app} — could not move ${script} to ${version}`);
+        failed.push(entry.app);
+        continue;
+      }
+      sources.set(installer.abs, moved);
+      await writeFile(installer.abs, moved);
+      await git("add", installer.abs);
     }
     if ("release" in entry) {
       const release = await source(entry.release);

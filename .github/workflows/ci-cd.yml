@@ -617,7 +617,6 @@ jobs:
   # a third arriving replaces the waiting one, which shows as cancelled.
   deploy:
     name: Deploy
-    environment: generated-logins
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: [changes, checks]
@@ -701,15 +700,6 @@ jobs:
           # An input rather than a default: left on, it would do the same to a
           # cluster that was only briefly unreachable.
           PULUMI_K8S_DELETE_UNREACHABLE: ${{ inputs.deleteUnreachable && 'true' || '' }}
-
-      - name: Save managed NetBird login
-        if: steps.current.outputs.deploy == 'true'
-        working-directory: packages/infra
-        env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-          OP_LOGINS_TOKEN: ${{ secrets.OP_LOGINS_TOKEN }}
-          MISE_TASK_DIR: ${{ github.workspace }}/mise-tasks/pulumi
-        run: '"$MISE_TASK_DIR/sync-logins"'
 
   # Each image CI pushed, retagged: `main` and `latest` on every passing push,
   # and on a release its version, and for a stable one `<major>.<minor>` and
