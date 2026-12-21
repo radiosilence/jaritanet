@@ -286,8 +286,8 @@ hosts freely.
 
 `mise run pulumi:bootstrap` configures the read-only deployment account.
 Run `mise run netbird:credentials seed` once to persist the keys in 1Password.
-The dashboard's owner signs in with `env.NETBIRD_OWNER_PASSWORD` from the
-`pulumi` item. See
+The dashboard's owner signs in with the `NetBird` login in their Personal vault;
+the `pulumi` item holds only the password's hash. See
 [NetBird recovery](docs/architecture.md#netbird-recovery) before destroying the gateway.
 
 | Secret | Workflow | Purpose |

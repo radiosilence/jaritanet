@@ -136,17 +136,18 @@ open in both directions. Traefik gives a request 60 seconds to finish arriving
 The Ingress lifts that for these two paths and leaves every other route as it is.
 
 Run `mise run netbird:credentials seed` once with 1Password unlocked.
-It adds the server keys, owner password and bcrypt hash to the `pulumi` item
-in `JARITANET`. The keys survive destruction of the stack. Restore missing
+It adds the server keys and the bcrypt hash of the owner's password to the
+`pulumi` item in `JARITANET`, and the password itself to a `NetBird` login in
+your Personal vault, since the deploy needs only the hash. The keys survive destruction of the stack. Restore missing
 fields from item history before redeploying an existing mesh.
 
 Pulumi mounts the server configuration as a read-only Kubernetes Secret.
 NetBird's embedded identity provider creates `jc@blit.cc` from the hash.
 Traefik excludes `/api/setup` and its descendants while allowing
-`/api/setup-keys`. The owner's password is the `NETBIRD_OWNER_PASSWORD` field
-of the same item. NetBird reapplies the configured hash on restart. Rotate with
-`mise run netbird:credentials rotate-owner` and redeploy. A password set
-in the dashboard lasts only until the server restarts.
+`/api/setup-keys`. NetBird reapplies the configured hash on restart. Rotate with
+`mise run netbird:credentials rotate-owner` and redeploy before rotating again:
+until then the server takes the password the login keeps as `previous password`.
+A password set in the dashboard lasts only until the server restarts.
 
 The server runs as uid 8081, which owns its state directory on the gateway. An
 init container hands the directory over at each start, so state that root wrote,
@@ -248,8 +249,8 @@ to the gateway works. Back up before destroying sympathy and after changes
 to access or enrolment. Backups are manual.
 
 ```sh
-mise run netbird:state backup <gateway-ip> --vault Private
-mise run netbird:state restore <gateway-ip> <document-id> --vault Private
+mise run netbird:state backup <gateway-ip> --vault Personal
+mise run netbird:state restore <gateway-ip> <document-id> --vault Personal
 ```
 
 Backup reads the document back to verify it. Restore on a rebuilt gateway
