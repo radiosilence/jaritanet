@@ -40,7 +40,9 @@ if ! systemctl cat netbird.service >/dev/null 2>&1; then
   "$nb" service install </dev/null
 fi
 systemctl enable --now netbird.service </dev/null
-# Keep ICE off Tailscale-routed pod and node IPs. Hysteria redirects 50000-59999, including 51820.
+# Keep ICE off the pod and node addresses, and off the Tailscale interface lady
+# keeps for recovery SSH. Hysteria redirects 50000-59999, which includes
+# WireGuard's usual 51820.
 timeout 90 "$nb" up --management-url https://bird.blit.cc --setup-key-file "$key" \
   --wireguard-port 41820 --extra-iface-blacklist tailscale,cilium,lxc,jnet \
   --hostname "$1" --disable-dns --disable-client-routes=false --disable-server-routes=false \

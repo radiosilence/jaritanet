@@ -314,7 +314,7 @@ TypeScript, and `secrets.ts` is the only thing that reads secrets.
 | `secrets.githubClientSecret` | Yes | The OAuth app the identity provider authenticates people against |
 | `secrets.ubuntuProToken` | No | Ubuntu Pro, for kernel livepatch. Unset = patching and reboots still happen and only livepatch is skipped |
 | `secrets.vpnUsers` | No | Per-user VPN roster (RBAC). Comma-separated; trailing `+` = admin, e.g. `jc+,guest1`. Unset → single implicit owner-admin. Admin = hy2 + reality, all exits, NetBird; guest = reality-only, direct egress, no private mesh |
-| `secrets.tailnetOauthClientSecret` | No | SSH recovery ACL for lady and kratt only |
+| `secrets.tailnetOauthClientSecret` | No | The Tailscale ACL that allows recovery SSH to lady, and nothing else |
 | `secrets.slskUsername` / `slskPassword` | No | The Soulseek account slsk logs in with at start. Both or neither |
 | `secrets.discogsToken` | No | Discogs token for slsk's importer |
 | `secrets.acoustidClient` | No | AcoustID key for slsk's importer, which identifies folders by fingerprint when their tags are poor |
