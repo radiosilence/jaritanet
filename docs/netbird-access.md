@@ -73,5 +73,6 @@ kubectl --context jaritanet get nodes -o custom-columns=NAME:.metadata.name,CIDR
 A node that is deleted and joins again can get another range, and its peer
 changes if it enrols again. Either way its route has to be corrected, or its
 pods are cut off from the other nodes while it still shows as Ready. Run the
-[checks](#checks) afterwards. `k3s-api` (10.99.0.1/32) is separate, on
-sympathy, and does not change.
+[checks](#checks) afterwards. `k3s-api` is separate: its range is always
+10.99.0.1/32, but it also points at a peer. If sympathy enrols again, move it to
+the new peer as well, or the other nodes lose the Kubernetes API.
