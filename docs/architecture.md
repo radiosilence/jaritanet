@@ -149,7 +149,7 @@ a restored backup included, needs no step of its own. The directory is mode 700.
 The dashboard is the image's rootless variant.
 
 The pod may open connections only to public HTTPS and DNS: the server downloads
-geolocation databases, checks for releases and sends usage statistics. It cannot
+geolocation databases and checks for releases. Its usage statistics are off. It cannot
 dial its own public name, which Cilium counts as the gateway rather than an
 address, so anything that needs the issuer from inside the pod has to use
 localhost. Requests to `/oauth2` are rate limited per caller address, and

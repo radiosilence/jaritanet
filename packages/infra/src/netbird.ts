@@ -43,6 +43,7 @@ export function serverConfig(
       logLevel: "info",
       logFile: "console",
       dataDir: "/var/lib/netbird",
+      disableAnonymousMetrics: true,
       auth: {
         issuer,
         owner: { email: username, password: credentials.NETBIRD_OWNER_HASH },
@@ -112,9 +113,9 @@ export function createNetbird(
           },
           { ports: [{ protocol: "UDP", port: STUN_PORT }] },
         ],
-        // The server fetches its geolocation databases, checks for releases and
-        // sends its usage statistics over HTTPS, and resolves names at the
-        // gateway kubelet's public resolvers. The dashboard dials nothing.
+        // The server fetches its geolocation databases and checks for releases
+        // over HTTPS, and resolves names at the gateway kubelet's public
+        // resolvers. The dashboard dials nothing.
         // Cilium matches no node or pod by address, so this does not reach the
         // server's own public name; it reads its signing keys in process.
         egress: [
