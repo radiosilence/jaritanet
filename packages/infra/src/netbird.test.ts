@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { validateSnapshot } from "./netbird-state.ts";
+import { validateSnapshot } from "../../../tools/netbird/state.ts";
 import { NetbirdCredentials, serverConfig, ownerGuard } from "./netbird.ts";
 import { execFileSync } from "node:child_process";
 import { expect, it } from "vitest";

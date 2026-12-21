@@ -1,6 +1,0 @@
-#!/usr/bin/env bash
-#MISE description="Audit NetBird, prepare isolated groups or enrol one staged host"
-#MISE depends=["setup"]
-#MISE raw=true
-set -euo pipefail
-exec node packages/infra/src/netbird-hosts.ts "$@"

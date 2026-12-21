@@ -25,7 +25,6 @@ import {
   ExitConfSchema,
   FastmailConfSchema,
   GatewayConfSchema,
-  TailnetAccountConfSchema,
   TelegramConfSchema,
   TraefikConfSchema,
   ZonesConfSchema,
@@ -91,7 +90,7 @@ export const ADMIN_SSH_KEY =
  * address.
  *
  * A name with no entry is built and not published, which is a real state: the
- * samba shares are reached on the LAN and the tailnet and have no business
+ * samba shares are reached on the LAN and NetBird and have no business
  * having an address.
  */
 export const hostnames: Record<string, string> = {
@@ -151,9 +150,6 @@ export const cloudflare = CloudflareConfSchema.parse({
 });
 
 export const traefik = TraefikConfSchema.parse({ acmeEmail: "jc@blit.cc" });
-
-// Stage the native binary only. Enrol one host at a time after account review.
-export const netbirdHosts = new Set(["sympathy", "kratt"]);
 
 export const gateway = GatewayConfSchema.parse({
   // sympathy. cx33: 4 vCPU / 8GB, x86 like the box already running, so the last
@@ -225,8 +221,6 @@ export const gateway = GatewayConfSchema.parse({
   // Empty and present anyway: the key is what deploys it, and everything about
   // it defaults.
   hysteria: { hop: { from: 50000, to: 59999 } },
-  // Joins the VPS to the tailnet so clients can reach 100.x over the tunnel.
-  tailnet: { hostname: "sympathy" },
 });
 
 /** Pure VPN boxes in other locations, outside the cluster. None at present. */
@@ -275,13 +269,7 @@ export const entryNodes = z.array(EntryNodeConfSchema).parse([
  * datacentre range can be, and each entry node for its own, so that entering
  * by one and leaving by another is a choice in the picker.
  *
- * `server` is the machine's tailnet address — how an entry reaches a box
- * behind NAT with no forwarded port, and the only address an exit listens on
- * that the firewalls let through. Pinned rather than stable: a re-registration
- * moves it and the exit then dials nobody with everything still reporting
- * healthy, so it is re-read from `tailscale ip -4` on the host when that
- * happens.
- *
+ * The entry dials the exit over NetBird. Update the IP after re-enrolment.
  * `node` matches the hostname label the kubelet publishes at registration.
  */
 export const exits = z.array(ExitConfSchema).parse([
@@ -289,19 +277,19 @@ export const exits = z.array(ExitConfSchema).parse([
     name: "lady",
     country: "GB",
     node: "lady",
-    server: "100.74.66.121",
+    server: "10.91.195.101",
   },
   {
     name: "sympathy",
     country: "DE",
     node: "sympathy",
-    server: "100.78.67.16",
+    server: "10.91.5.143",
   },
   {
     name: "kratt",
     country: "EE",
     node: "kratt",
-    server: "100.124.216.79",
+    server: "10.91.10.115",
   },
 ]);
 
@@ -362,23 +350,6 @@ export const fastmail = FastmailConfSchema.parse({
 
 export const bluesky = BlueskyConfSchema.parse({
   did: "did:plc:d32vuqlfqjttwbckkxgxgbgl",
-});
-
-export const tailnet = TailnetAccountConfSchema.parse({
-  authKey: secrets.tailnetAuthKey,
-  magicdnsSuffix: "zonkey-jazz.ts.net",
-  name: "zonkey-jazz.ts.net",
-  oauth: secrets.tailnetOauthClientSecret && {
-    clientId: "kwGpaNTK9Y11CNTRL",
-    clientSecret: secrets.tailnetOauthClientSecret,
-  },
-  // Not derivable: Tailscale identities appear nowhere else, and
-  // `traefik.acmeEmail` happening to hold the same address is a coincidence.
-  tagOwners: ["jc@blit.cc"],
-  // Advertised by nodes this stack does not provision. A tag missing from the
-  // policy is not cosmetic: a node cannot advertise one it does not define, so
-  // it fails to join.
-  extraTags: ["tag:ci"],
 });
 
 /**

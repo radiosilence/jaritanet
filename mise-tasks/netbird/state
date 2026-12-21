@@ -2,4 +2,4 @@
 #MISE description="Back up or restore NetBird on sympathy using a private 1Password Document"
 #MISE depends=["setup"]
 set -euo pipefail
-exec node packages/infra/src/netbird-state.ts "$@"
+exec node tools/netbird/state.ts "$@"

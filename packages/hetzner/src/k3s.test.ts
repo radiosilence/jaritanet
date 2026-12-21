@@ -84,21 +84,6 @@ describe("gatewayNodeIp", () => {
     ).toThrow(/absent from jnet0/);
   });
 
-  it("uses the current Tailscale address on rollback", () => {
-    const script = gatewayNodeIp({ ip, mode: "prepare" });
-    expect(
-      execFileSync(
-        "bash",
-        [
-          "-ec",
-          `
-      tailscale() { echo 100.64.0.42; }
-      ${script}
-      printf '%s' "$NODE_IP"
-    `,
-        ],
-        { encoding: "utf8" },
-      ),
-    ).toBe("100.64.0.42");
-  });
+  it("requires a permanent gateway address", () =>
+    expect(() => gatewayNodeIp(undefined)).toThrow(/host address/));
 });

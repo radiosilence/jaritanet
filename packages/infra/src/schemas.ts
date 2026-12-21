@@ -25,7 +25,6 @@ import {
   EntrySiteConfSchema,
   ExitConfSchema,
   HysteriaConfSchema,
-  TailnetConfSchema,
   XrayConfSchema,
 } from "@jaritanet/vpn";
 import * as z from "zod";
@@ -64,54 +63,6 @@ export const TelegramConfSchema = z.object({
     .regex(/^-?\d+$/, "must be a Telegram chat id (an integer)"),
 });
 
-/**
- * The tailnet itself, as distinct from the relay that joins it.
- *
- * `gateway.tailnet` describes a *daemon* — what to call the node and which tag
- * it advertises. This describes the account that daemon authenticates against,
- * which is why the edges and the profile server read it too. Neither is a
- * sub-case of the other, so they are separate blocks rather than one with
- * optional halves.
- */
-export const TailnetAccountConfSchema = z.object({
-  /** Joins the gateway and every edge to the tailnet. */
-  authKey: z.string().optional(),
-  /**
-   * The `*.ts.net` suffix. Not a secret — it is in the certificate
-   * transparency logs the moment MagicDNS issues a cert.
-   */
-  magicdnsSuffix: Hostname.optional(),
-  /** Tailnet name for policy-as-code, e.g. `example.com` or `tail1234.ts.net`. */
-  name: z.string().optional(),
-  /**
-   * Policy-as-code credentials. Absent, the policy stays hand-managed in the
-   * admin console and the Pulumi resource is never created. Needs the
-   * `policy_file` scope; see README.
-   */
-  oauth: z
-    .object({
-      clientId: z.string(),
-      clientSecret: z.string(),
-    })
-    .optional(),
-  /**
-   * Who may apply the fleet's tags. Not derivable: Tailscale identities appear
-   * nowhere else in config, and `traefik.acmeEmail` happening to hold the same
-   * address is a coincidence rather than a relationship.
-   */
-  tagOwners: z.array(z.string()).default([]),
-  /**
-   * Tags advertised by nodes this stack does not provision — a bare-metal node
-   * joined from a cloud-init seed, or CI. Tags for nodes Pulumi does create are
-   * derived from what it tells them to advertise, so listing those here is
-   * redundant rather than harmful.
-   *
-   * A tag missing from the union is not a cosmetic problem: a node cannot
-   * advertise a tag the policy does not define, so it fails to join.
-   */
-  extraTags: z.array(z.string()).default([]),
-});
-
 export const GatewayConfSchema = z.object({
   /**
    * Bump to reissue every VPN credential: REALITY keypair, shortId and per-user
@@ -145,7 +96,6 @@ export const GatewayConfSchema = z.object({
   k3s: K3sConfSchema,
   location: z.string().default("nbg1"),
   serverType: z.string().default("cx23"),
-  tailnet: TailnetConfSchema.optional(),
   xray: XrayConfSchema.optional(),
 });
 

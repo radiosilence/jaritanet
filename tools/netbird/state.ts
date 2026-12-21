@@ -66,7 +66,7 @@ if (import.meta.main) {
     positionals: [action, gateway, document, ...extra],
     values: { vault },
   } = parseArgs({
-    options: { vault: { type: "string", default: "Private" } },
+    options: { vault: { type: "string", default: "Personal" } },
     allowPositionals: true,
   });
   if (
@@ -76,7 +76,7 @@ if (import.meta.main) {
     (action === "restore") !== Boolean(document)
   ) {
     throw new Error(
-      "Usage: mise run netbird:state backup HOST | restore HOST DOCUMENT [--vault Private]",
+      "Usage: mise run netbird:state backup HOST | restore HOST DOCUMENT [--vault Personal]",
     );
   }
   if (

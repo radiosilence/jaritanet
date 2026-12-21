@@ -12,7 +12,6 @@ import {
 } from "@jaritanet/hetzner";
 import { STUN_PORT } from "./netbird.ts";
 import { TEXTFILE_DIR } from "@jaritanet/metrics";
-import { createTailscaleSystemd } from "@jaritanet/vpn";
 import * as hcloud from "@pulumi/hcloud";
 import * as pulumi from "@pulumi/pulumi";
 import * as tls from "@pulumi/tls";
@@ -22,7 +21,7 @@ import type { GatewayConfSchema } from "./schemas.ts";
 /**
  * Provisions the Hetzner VPS the cluster and the transports run on.
  *
- * Over SSH this sets up the host: tuning, patching, admin SSH access, tailscaled
+ * Over SSH this sets up the host: tuning, patching, admin SSH access
  * and k3s. The transports and the DNS cache are pods in that cluster, deployed
  * from main.ts, which also labels the node as a VPN entry through the cluster's
  * own API.
@@ -37,22 +36,10 @@ export function createGateway(
     adminSshKey,
     clusterName,
     proToken,
-    magicdnsSuffix = "",
-    tailnetAuthKey,
-    tailnetApi,
   }: {
     adminSshKey?: string;
     clusterName: string;
     proToken?: string;
-    magicdnsSuffix?: string;
-    tailnetAuthKey?: string;
-    // Lets a rebuilt box take back its tailnet name; see
-    // createTailscaleSystemd. Without it a rebuild registers as `<name>-1`
-    // and `apiHost` names the dead device until it is deleted by hand.
-    tailnetApi?: {
-      clientId: pulumi.Input<string>;
-      clientSecret: pulumi.Input<string>;
-    };
   },
 ) {
   const sshKey = new tls.PrivateKey("gateway-ssh-key", {
@@ -63,26 +50,14 @@ export function createGateway(
     publicKey: sshKey.publicKeyOpenssh,
   });
 
-  // The API server is addressed by its MagicDNS name only when all three are
-  // set; otherwise the kubeconfig uses the public IP, which then needs 6443
-  // open. Both the firewall and `apiHost` read this, so they cannot disagree.
-  const apiTailnetName =
-    gateway.k3s.apiViaTailnet && gateway.tailnet && magicdnsSuffix
-      ? `${gateway.tailnet.hostname}.${magicdnsSuffix}`
-      : undefined;
-
   const firewall = new hcloud.Firewall("gateway", {
     rules: [
       inboundRule("SSH", 22),
       inboundRule("HTTP", 80),
       inboundRule("NetBird STUN", STUN_PORT, "udp"),
       inboundRule("HTTPS", 443),
-      // tailscaled's direct-connection port. Without it, peers behind NAT
-      // often fail to punch through and fall back to a DERP relay, which
-      // caps throughput; the cluster's own traffic to the home node rides
-      // the tailnet too.
-      inboundRule("Tailscale direct connections", 41641, "udp"),
-      ...(!apiTailnetName ? [inboundRule("k3s API server", 6443)] : []),
+      inboundRule("NetBird direct connections", 41820, "udp"),
+      inboundRule("k3s API server", 6443),
       ...(gateway.hysteria
         ? [
             inboundRule("Hysteria2 QUIC", gateway.hysteria.port, "udp"),
@@ -170,34 +145,8 @@ export function createGateway(
     createAdminSshAccess("gateway", connection, server, adminSshKey);
   }
 
-  // The host carries the mesh even when the cluster has no running pods.
-  // Only gateways using the mesh address as their node IP wait for enrolment.
-  const enrol = (dependsOn: pulumi.Resource[]) =>
-    gateway.tailnet && tailnetAuthKey
-      ? createTailscaleSystemd(
-          connection,
-          gateway.tailnet,
-          pulumi.secret(tailnetAuthKey),
-          { dependsOn: [server, ...dependsOn], replaceWith: [server] },
-          tailnetApi,
-        )
-      : undefined;
-
-  // Reachable over the tailnet when there is one, else the public IP. The
-  // certificate covers whichever is used, so the kubeconfig verifies properly
-  // in both cases rather than falling back to insecure-skip-tls-verify.
-  const apiHost = apiTailnetName ?? server.ipv4Address;
-
-  const local = gateway.k3s.gatewayAddress?.mode === "active";
-  const early = local ? undefined : enrol([]);
-  const k3s = createK3s(
-    connection,
-    server,
-    gateway.k3s,
-    apiHost,
-    clusterName,
-    early ? [early] : [],
-  );
+  const apiHost = server.ipv4Address;
+  const k3s = createK3s(connection, server, gateway.k3s, apiHost, clusterName);
 
   return {
     apiHost,
@@ -205,8 +154,6 @@ export function createGateway(
     k3s,
     server,
     sshKey,
-    enrolAfterIngress: (ingress: pulumi.Resource) =>
-      local ? enrol([ingress]) : early,
     vpsIp: server.ipv4Address,
   };
 }

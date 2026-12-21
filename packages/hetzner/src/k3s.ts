@@ -10,15 +10,11 @@ import type { SshConnection } from "./vps.ts";
 export function gatewayNodeIp(
   address: z.infer<typeof K3sConfSchema>["gatewayAddress"],
 ) {
-  return address?.mode === "active"
-    ? `NODE_IP="${address.ip}"
+  if (!address || address.mode !== "active")
+    throw Error("Gateway needs an active host address");
+  return `NODE_IP="${address.ip}"
 if ! ip -4 -o addr show dev jnet0 | grep -Fq "inet $NODE_IP/32 "; then
   echo "Gateway address $NODE_IP is absent from jnet0" >&2
-  exit 1
-fi`
-    : `NODE_IP="$(tailscale ip -4 2>/dev/null | head -1)"
-if [ -z "$NODE_IP" ]; then
-  echo "tailscale reports no IPv4 address — cannot set node-ip" >&2
   exit 1
 fi`;
 }
@@ -37,10 +33,7 @@ fi`;
  * home node joined; systemd rather than snap, so nothing self-refreshes
  * underneath the VPN.
  *
- * The API server is reached at `apiHost`, which the caller chooses: in this
- * stack a MagicDNS name when `apiViaTailnet` is set and the gateway is on a
- * tailnet, otherwise the public address with 6443 open in the firewall. Both
- * addresses are in the certificate's SANs.
+ * The public API address works before any mesh has started.
  *
  * `--disable-kube-proxy` is not an optimisation: Cilium only implements
  * hostPort when it owns service routing, and Traefik binds one. Running both
@@ -277,8 +270,7 @@ export function readK3sAgentToken(
  * Joins a box to the cluster as a k3s agent, over SSH.
  *
  * The join a seeded home node makes at first boot (mise-tasks/seed),
- * for a box this program reaches instead: the same tailnet address as
- * `node-ip`, since that is how the control plane reaches every kubelet, the
+ * for a box this program reaches instead: the host supplies its address via a config drop-in, since that is how the control plane reaches every kubelet, the
  * same image collection drop-in, the server's k3s version, and the CNI plugin
  * links createK3s explains. Pod DNS for `Default` pods comes from
  * `resolv-conf`, as on the server, so the transports resolve their `dest` and
@@ -318,18 +310,12 @@ export function createK3sAgent(
     {
       connection,
       create: pulumi.secret(pulumi.interpolate`${remotePreamble}
-NODE_IP="$(tailscale ip -4 2>/dev/null | head -1)"
-if [ -z "$NODE_IP" ]; then
-  echo "tailscale reports no IPv4 address — cannot set node-ip" >&2
-  exit 1
-fi
 mkdir -p /etc/rancher/k3s
 printf 'nameserver 1.1.1.1\nnameserver 1.0.0.1\n' > /etc/rancher/k3s/resolv.conf
 (umask 077 && printf '%s\n' '${join.token}' > /etc/rancher/k3s/agent-token)
 (umask 077 && mkdir -p /etc/rancher/node && printf '%s\n' '${join.nodePassword}' > /etc/rancher/node/password)
 cat > /etc/rancher/k3s/config.yaml << EOF
 node-name: "${name}"
-node-ip: "$NODE_IP"
 resolv-conf: /etc/rancher/k3s/resolv.conf
 node-taint:
 ${taints.map((t) => `  - "${t}"`).join("\n")}

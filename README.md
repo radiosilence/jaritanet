@@ -5,7 +5,7 @@
 Infrastructure-as-code monorepo for a single Hetzner VPS that runs its own Kubernetes cluster: public services behind Traefik with automatic TLS, and a censorship-resistant VPN, both as workloads in that cluster.
 
 [NetBird](docs/architecture.md#netbird) runs on sympathy at `bird.blit.cc`.
-Tailscale still carries cluster traffic while NetBird is evaluated.
+Native NetBird clients carry the Kubernetes data plane and VPN exits.
 [Change NetBird rules, test SSH or add Infuse](docs/netbird-access.md).
 [Add a tiny PC from the home LAN](docs/tiny-pc.md).
 
@@ -16,12 +16,12 @@ and deploys everything into the cluster it just built. There is no secret
 round-trip and nothing for a human to rotate — the kubeconfig is an output of
 the same program that consumes it.
 
-The host runs k3s, tailscaled, NetBird and sshd. Xray, Hysteria2
+The host runs k3s, NetBird and sshd. Xray, Hysteria2
 and unbound are DaemonSets rather than systemd units; Traefik, the web services
 and the MCP gateway are ordinary Deployments. `hostNetwork` is what lets the
 VPN transports own the host's real ports while still being cluster workloads.
 The gateway owns its Kubernetes address on `jnet0` before k3s starts.
-Tailscale then routes that address and the pod ranges to the other nodes. See
+NetBird routes that address and the pod ranges to the other nodes. See
 [Gateway bootstrap](docs/architecture.md#gateway-bootstrap) for verification and rollback.
 
 ```mermaid
@@ -33,7 +33,7 @@ graph TB
         subgraph host["host"]
             SSHD["sshd :22<br/>the way back in"]
             K3S["k3s<br/>jnet0 · 10.99.0.1"]
-            TS["tailscaled<br/>tailnet relay and routes"]
+            TS["NetBird<br/>native routes"]
         end
 
         subgraph k8s["k3s cluster — Cilium CNI"]
@@ -94,7 +94,7 @@ token provisions, so there is no cluster without it.
 
 A second node (`lady`, a Dell OptiPlex at home) joins as an agent by dialling
 the VPS's public `:6443`. It is behind NAT with nothing forwarded, so it
-registers its tailnet address and node-to-node traffic rides the tailnet. Media stays on its disk, which is what the static
+registers its NetBird address and node-to-node traffic rides NetBird. Media stays on its disk, which is what the static
 PV's `nodeAffinity` is for: it pins the pod to the box holding the files.
 
 ## How It Works
@@ -109,7 +109,7 @@ PV's `nodeAffinity` is for: it pins the pod to the box holding the files.
 The VPN topology is three bindings in `packages/infra/src/stack.ts`.
 
 **`gateway`** — the single entry hub (a Hetzner VPS). Runs Xray (VLESS-REALITY,
-`:443/tcp`), Hysteria2 (`:443/udp`), and the tailnet relay. This is
+`:443/tcp`), Hysteria2 (`:443/udp`), and the NetBird client. This is
 what clients connect *through*; `entry-select` picks the protocol.
 
 **`entryNodes`** — further entries on boxes at other providers, joined to the
@@ -131,7 +131,7 @@ export const entryNodes = z.array(EntryNodeConfSchema).parse([
 
 **`exits`** — where your traffic *egresses* (`exit-select`). An exit is an
 ss-rust server on the machine whose IP it presents. Every machine is one, so
-any entry can leave by any of them. Entries reach it over the tailnet, so it
+any entry can leave by any of them. Entries reach it over NetBird, so it
 works on a box behind NAT with nothing forwarded.
 
 ```ts
@@ -140,7 +140,7 @@ export const exits = z.array(ExitConfSchema).parse([
     name: "lady",
     country: "GB",
     node: "lady",
-    server: "100.74.66.121",
+    server: "10.91.195.101",
   },
 ]);
 ```
@@ -151,10 +151,10 @@ export const exits = z.array(ExitConfSchema).parse([
   starts when its host joins. The profile keeps every configured entry so
   automatic selection can probe them even during a rebuild. A manually chosen
   exit stays pinned to its host.
-- **`server`** is that node's tailnet address — an address, not a name, because
+- **`server`** is that node's NetBird address — an address, not a name, because
   it resolves at the entry end of a detour where MagicDNS does not exist. It is
   *pinned, not stable*: a re-registration moves it, and the exit then dials
-  nobody. Check `tailscale ip -4` on the host if that happens.
+  nobody. Check `netbird status` on the host if that happens.
 - **`port`** (the host port on the exit node) is derived from the name; set it
   only to resolve a rare hash collision.
 
@@ -176,7 +176,6 @@ imports `infra`, and the only sideways imports are `@jaritanet/k8s` and
 - **`cilium.ts`** — the CNI, with `kubeProxyReplacement` (which is what makes `hostPort` work at all)
 - **`vps.ts`** — firewall rules (hcloud, and ufw on boxes from other providers), the sysctls the transports need (BBR, UDP buffers), automatic patching and the journal cap
 - **`upgrades.ts`** — system-upgrade-controller Plans that carry `k3s.version` to nodes Pulumi cannot reach
-- **`tailnet-rule.ts`** — the DaemonSet that keeps Cilium's identity marks from tripping tailscaled's bypass routing
 
 **`@jaritanet/vpn`** — the transports. DaemonSets on the entry-labelled nodes, `hostNetwork`
 
@@ -185,7 +184,7 @@ imports `infra`, and the only sideways imports are `@jaritanet/k8s` and
 - **`unbound.ts`** — the client-facing resolver on `127.0.0.1:53`, DoT upstream
 - **`exit.ts`** — selectable egress exit node (ss-rust)
 - **`singbox.ts`** / **`profiles.ts`** — builds each user's profile (`buildProfile`) and serves it from a Secret via `serve-from-env`; the routing table *is* the content, so a rotated slug stops existing rather than lingering as a stale file
-- **`*-systemd.ts`** — the same transports installed over SSH, still used by edges, which have no cluster, and `tailscale-systemd.ts`, which the gateway uses too. They take an SSH connection and opaque `dependsOn` rather than a typed server, so nothing here depends on a cloud provider
+- **`*-systemd.ts`** — the same transports installed over SSH, still used by edges, which have no cluster. They take an SSH connection and opaque `dependsOn` rather than a typed server, so nothing here depends on a cloud provider
 
 **`@jaritanet/metrics`** — the history
 
@@ -317,9 +316,8 @@ TypeScript, and `secrets.ts` is the only thing that reads secrets.
 | `env.HCLOUD_TOKEN` | Yes | Hetzner API token, read by the provider. The cluster runs on the VPS it provisions, so this is not optional |
 | `secrets.githubClientSecret` | Yes | The OAuth app the identity provider authenticates people against |
 | `secrets.ubuntuProToken` | No | Ubuntu Pro, for kernel livepatch. Unset = patching and reboots still happen and only livepatch is skipped |
-| `secrets.vpnUsers` | No | Per-user VPN roster (RBAC). Comma-separated; trailing `+` = admin, e.g. `jc+,guest1`. Unset → single implicit owner-admin. Admin = hy2 + reality, all exits, tailnet; guest = reality-only, direct egress, no tailnet |
-| `secrets.tailnetAuthKey` | No | Joins the gateway and edges to the tailnet — enables the relay |
-| `secrets.tailnetOauthClientSecret` | No | Manages the tailnet policy file as code. Unset = policy stays hand-managed |
+| `secrets.vpnUsers` | No | Per-user VPN roster (RBAC). Comma-separated; trailing `+` = admin, e.g. `jc+,guest1`. Unset → single implicit owner-admin. Admin = hy2 + reality, all exits, NetBird; guest = reality-only, direct egress, no private mesh |
+| `secrets.tailnetOauthClientSecret` | No | SSH recovery ACL for lady and kratt only |
 | `secrets.slskUsername` / `slskPassword` | No | The Soulseek account slsk logs in with at start. Both or neither |
 | `secrets.discogsToken` | No | Discogs token for slsk's importer |
 | `secrets.acoustidClient` | No | AcoustID key for slsk's importer, which identifies folders by fingerprint when their tags are poor |
@@ -327,7 +325,7 @@ TypeScript, and `secrets.ts` is the only thing that reads secrets.
 | `secrets.koanApnsKey` | No | koan's APNs key, to reach its iOS app while suspended |
 | `secrets.telegramBotToken` / `telegramChatId` | No | Shared bot + chat: the profile server notifies on a URL rotation, mariastew on a download finishing, the btrfs scrub with its monthly result. Absent → none of them sends anything |
 
-Everything else — the gateway's shape, the zones, the exits, the tailnet's
+Everything else — the gateway's shape, the zones, the exits, NetBird's
 non-secret half, and every service — is stated in `stack.ts` and
 `services.ts`, where the compiler checks it.
 
@@ -355,8 +353,8 @@ Grafana has no local login form so one with nowhere to sign in is a page nobody
 can open. The metrics collection half still deploys in that case: a store that
 is filling is worth having either way.
 
-CI does not join the tailnet. It reaches the API server on the VPS's public
-`:6443`, so a tailnet outage cannot fail a deploy — which it repeatedly did.
+CI does not join NetBird. It reaches the API server on the VPS's public
+`:6443`, so a mesh outage cannot fail a deploy — which it repeatedly did.
 
 ### Enabling the gateway
 
@@ -470,100 +468,3 @@ resolving is reported rather than discovered at the next pod restart.
 The containers built from this repo (`auth`, `serve-from-env`, `ip`, `files`,
 `koan-demo`, `hysteria`) are tracked like any upstream: CI cuts `<app>-v<version>` when an
 app's version changes, and the updater moves the pin once the image exists.
-
-## Tailnet policy as code
-
-The tailnet policy is the last line of defence for anything that reaches the
-gateway. The gateway is a tailnet member so it can relay `100.x` over the
-tunnel, so whatever it may reach, a bug in Xray or Hysteria may also reach —
-grants contain that class of bug regardless of which layer above them is wrong.
-
-The tailnet carries **pod traffic between nodes** and routes the gateway
-address to agents behind NAT. Run `mise run k3s:check-gateway` to check the
-API and kubelet ports from the hosts and their pod networks. The
-policy is not a convenience path beside the cluster, it is the cluster's
-dataplane, and that constraint is invisible from the admin console. It is the
-sharper half of the argument for the policy living next to the code: a grant
-that fails to permit the node pair does not degrade access, it **partitions the
-cluster** — pods keep reporting healthy while traffic goes nowhere.
-
-Managing it here is opt-in and cannot clobber an existing policy: the provider
-refuses to modify a policy file it has not imported. Bringing it under Pulumi:
-
-1. **Create the OAuth client.** Admin console → *Settings* → *OAuth clients* →
-   *Generate OAuth client*. Tick **Policy File** with **write** access (read
-   alone lets Pulumi import but not apply), and **Devices Core** with **write**
-   access, which requires choosing a tag: pick the gateway's (`tag:server`). The
-   deploy uses the device scope to give a rebuilt gateway back its tailnet name,
-   deleting the device of the box it replaced (see docs/architecture.md); with
-   read access alone every deploy succeeds except the one that rebuilds the
-   gateway. The secret is shown once, so copy it there and then. Free on the
-   Personal plan.
-2. **Put the secret in 1Password**, not GitHub secrets, and the client id in
-   `tailnet.oauth.clientId` in `stack.ts`:
-
-   ```sh
-   mise run secret secrets.tailnetOauthClientSecret
-   ```
-
-   Leave `tailnet.name` unset for now. `main.ts` constructs the resource only
-   when both are present, so the credential sits inert until the policy file is
-   ready to import — which is what keeps steps 2 and 3 from having to land in
-   the same breath.
-3. Set the tailnet name — the one in the admin console's top-left switcher
-   (e.g. `example.com` or `tail1234.ts.net`), not the org display name — along
-   with `tailnet.tagOwners` (who may apply tags) and any `tailnet.extraTags`
-   advertised by nodes this stack does not provision, all in `tailnet` in
-   `stack.ts`.
-4. Import, so Pulumi adopts the existing policy rather than replacing it. Add
-   `import: "acl"` to the resource's options in `tailnet-policy.ts`, make the
-   generated output match the live policy exactly, run `pulumi up`, then undo
-   both. Pulumi refuses the import if they differ, so a wrong guess fails loudly
-   instead of overwriting the real one.
-
-   **The import must precede the first deploy**, which inverts the usual order:
-   merging deploys, and the provider cannot *create* a policy it has not
-   imported, so merging first leaves main red with nothing CI can do about it.
-
-   The bare CLI form (`pulumi import tailscale:index/acl:Acl tailnet-policy
-   acl`) needs `--provider`, since the resource is built with an explicit
-   provider and the default one holds no credentials.
-
-### Changing it
-
-The policy is **generated** by `buildTailnetPolicy` and emitted as JSON, which
-is valid HuJSON — so edit the TypeScript, never the admin console. A console
-edit survives until something refreshes and is then silently reverted; the
-generated header says as much to whoever finds it there.
-
-`tagOwners` is derived from the tags the fleet actually advertises, which
-removes an ordering hazard rather than merely tidying up. A node cannot
-advertise a tag the policy does not define, so pointing `gateway.tailnet.tag` at
-`tag:gateway` used to mean defining the tag and moving the node as two deploys
-in the right order. One config change now does both.
-
-Tightening still has an order, because changing a node's tag moves it between
-grants:
-
-1. Generate a **second OAuth client**, `auth_keys` scope, tagged `tag:gateway`,
-   and replace `tailnet.authKey` with its secret. A client can only mint keys
-   for the tags it was created with, so reusing the existing one cannot work.
-   Not a raw auth key from *Keys* → *Generate auth key*: those cap at 90 days,
-   and the expiry drops the gateway off the tailnet — see [Secrets](#secrets).
-2. Extend whatever grants reach the node via `tag:server` to cover
-   `tag:gateway` **before** setting `gateway.tailnet.tag`. The node re-registers
-   under the new tag on deploy and stops matching the old one the moment it
-   does — including the grant carrying pod traffic.
-3. Write grants naming what the tunnel is actually used to reach.
-
-That last step is the trap, in two directions. The gateway is a *relay*, so
-whatever it cannot reach, **you** cannot reach over the VPN either — the
-question is not how locked down it can be, but what you actually use the tailnet
-for. And the node pair carries pod traffic, so a grant that omits it takes out
-the cluster rather than your convenience.
-
-`tests` is what makes the second direction survivable: Tailscale validates it
-before applying, so a partitioning grant fails `pulumi up` rather than
-blackholing pods that all report healthy. The pod network is part of what it
-asserts: pods reach each other across nodes as tailnet subnet routes, which the
-policy's `autoApprovers` approve without a console step.
