@@ -1,38 +1,14 @@
 #!/bin/sh
 # Installed on every node as jaritanet-mesh-routing. NetBird's unit runs it
 # before the client starts, and a timer runs `jaritanet-mesh-routing refresh`
-# for the part that can only be done once the client is up.
+# for what can only be done once the client is up, and to put the guard back if
+# something removed it.
 set -eu
-
-# NetBird drops what arrives on wt0 from a source its policies do not name, and
-# routed pods and the gateway's 10.99.0.1 are not peer addresses. Accept them on
-# the two Kubernetes ports, which authenticate the caller themselves. NetBird
-# makes the chain anew each time it starts, a moment after wt0 appears. Without
-# it the node's kubelet is unreachable, so its absence is a failure.
-if [ "${1:-}" = refresh ]; then
-  ip link show wt0 >/dev/null 2>&1 || exit 0
-  chain=NETBIRD-ACL-INPUT
-  tries=20
-  until iptables -w -S "$chain" >/dev/null 2>&1; do
-    tries=$((tries - 1))
-    if [ "$tries" = 0 ]; then
-      echo "NetBird is up without $chain: routed traffic cannot reach the API server or kubelet here" >&2
-      exit 1
-    fi
-    sleep 1
-  done
-  for source in 10.42.0.0/16 10.99.0.1; do
-    set -- "$chain" -s "$source" -p tcp -m multiport --dports 6443,10250 -j ACCEPT
-    iptables -w -C "$@" 2>/dev/null || iptables -w -I "$@"
-  done
-  exit 0
-fi
-
-if [ -x /usr/local/sbin/jaritanet-recovery-ssh ]; then /usr/local/sbin/jaritanet-recovery-ssh; fi
 
 # Keep the guard outside the forward chains NetBird edits. WireGuard checks the
 # source prefix against the routing peer.
-nft -f - <<'NFT'
+install_guard() {
+  nft -f - <<'NFT'
 table inet jaritanet_mesh
 delete table inet jaritanet_mesh
 table inet jaritanet_mesh {
@@ -50,6 +26,42 @@ table inet jaritanet_mesh {
   }
 }
 NFT
+}
+
+# NetBird drops what arrives on wt0 from a source its policies do not name, and
+# routed pods and the gateway's 10.99.0.1 are not peer addresses. Accept them on
+# the two Kubernetes ports, which authenticate the caller themselves. NetBird
+# makes the chain anew each time it starts, a moment after wt0 appears. Without
+# it the node's kubelet is unreachable, so its absence is a failure.
+if [ "${1:-}" = refresh ]; then
+  # A guard that cannot be installed fails the run, but only once the
+  # exceptions below are in place: the kubelet must not depend on it.
+  status=0
+  if ! nft list table inet jaritanet_mesh >/dev/null 2>&1; then
+    echo "The inet jaritanet_mesh table is missing: installing it" >&2
+    install_guard || status=1
+  fi
+  ip link show wt0 >/dev/null 2>&1 || exit "$status"
+  chain=NETBIRD-ACL-INPUT
+  tries=20
+  until iptables -w -S "$chain" >/dev/null 2>&1; do
+    tries=$((tries - 1))
+    if [ "$tries" = 0 ]; then
+      echo "NetBird is up without $chain: routed traffic cannot reach the API server or kubelet here" >&2
+      exit 1
+    fi
+    sleep 1
+  done
+  for source in 10.42.0.0/16 10.99.0.1; do
+    set -- "$chain" -s "$source" -p tcp -m multiport --dports 6443,10250 -j ACCEPT
+    iptables -w -C "$@" 2>/dev/null || iptables -w -I "$@"
+  done
+  exit "$status"
+fi
+
+if [ -x /usr/local/sbin/jaritanet-recovery-ssh ]; then /usr/local/sbin/jaritanet-recovery-ssh; fi
+
+install_guard
 
 # Cilium marks can equal NetBird's control mark. Only look up cluster
 # destinations. The local table and directly connected pod routes still work.
