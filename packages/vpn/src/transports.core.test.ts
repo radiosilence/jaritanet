@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { PRIVATE_CIDRS } from "./destinations.ts";
 import { createExit } from "./exit.ts";
 import { HysteriaConfSchema } from "./hysteria.schemas.ts";
 import { createHysteria } from "./hysteria.ts";
@@ -202,8 +203,9 @@ timeout 3 hysteria server -c /config/config-443.yaml || true`;
 
   it("ss-rust loads the exit's ACL", async () => {
     const script = `ln -s /config /etc/shadowsocks &&
-timeout 2 ssserver -vv -c /etc/shadowsocks/config.json || true`;
+timeout 2 ssserver -vvv -c /etc/shadowsocks/config.json || true`;
     const output = await run(VERSIONS.ssRust, ["-c", script], "sh");
     expect(output).toContain("listening on 0.0.0.0:23456");
+    for (const cidr of PRIVATE_CIDRS) expect(output).toContain(`RULE ${cidr}`);
   });
 });
