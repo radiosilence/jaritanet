@@ -34,11 +34,14 @@ NFT
 # makes the chain anew each time it starts, a moment after wt0 appears. Without
 # it the node's kubelet is unreachable, so its absence is a failure.
 if [ "${1:-}" = refresh ]; then
+  # A guard that cannot be installed fails the run, but only once the
+  # exceptions below are in place: the kubelet must not depend on it.
+  status=0
   if ! nft list table inet jaritanet_mesh >/dev/null 2>&1; then
     echo "The inet jaritanet_mesh table is missing: installing it" >&2
-    install_guard
+    install_guard || status=1
   fi
-  ip link show wt0 >/dev/null 2>&1 || exit 0
+  ip link show wt0 >/dev/null 2>&1 || exit "$status"
   chain=NETBIRD-ACL-INPUT
   tries=20
   until iptables -w -S "$chain" >/dev/null 2>&1; do
@@ -53,7 +56,7 @@ if [ "${1:-}" = refresh ]; then
     set -- "$chain" -s "$source" -p tcp -m multiport --dports 6443,10250 -j ACCEPT
     iptables -w -C "$@" 2>/dev/null || iptables -w -I "$@"
   done
-  exit 0
+  exit "$status"
 fi
 
 if [ -x /usr/local/sbin/jaritanet-recovery-ssh ]; then /usr/local/sbin/jaritanet-recovery-ssh; fi
