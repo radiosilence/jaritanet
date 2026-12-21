@@ -14,7 +14,7 @@ import { entryScheduling, type EntryPlacement } from "./placement.ts";
  *
  * Same transport as the systemd units in hysteria-systemd.ts, with the same
  * split: admin-only `userpass` auth (a guest has no hy2 credential at all,
- * which is what makes the guest tailnet block in xray enforceable) and a
+ * which is what makes the guest mesh block in xray enforceable) and a
  * server-wide Salamander obfs password. What changes is where the secrets come
  * from — Pulumi mints the passwords and the self-signed cert, rather than
  * openssl on the box, so nothing has to be read back over SSH.

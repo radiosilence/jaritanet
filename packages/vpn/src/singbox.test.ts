@@ -56,13 +56,12 @@ const leaf = (p: ReturnType<typeof buildProfile>, tag: string) =>
   outs(p).find((o) => o.tag === tag);
 describe("buildProfile IPv6", () => {
   // A reset after the tun's handshake never triggers happy-eyeballs, so IPv6
-  // is refused before sniff (after which reject only closes), and tailnet IPv6
-  // is routed before that.
+  // is refused before sniff (after which reject only closes).
   it.each(["admin", "guest"] as const)(
     "refuses IPv6 for %s before sniff",
     (role) => {
       const r = rules(role);
-      const tailnet = r.findIndex((x) => x.ip_cidr?.includes("10.91.0.0/16"));
+      const mesh = r.findIndex((x) => x.ip_cidr?.includes("10.91.0.0/16"));
       const dns = r.findIndex(
         (x) => x.ip_version === 6 && x.action === "hijack-dns",
       );
@@ -70,7 +69,7 @@ describe("buildProfile IPv6", () => {
         (x) => x.ip_version === 6 && x.action === "reject",
       );
       const sniff = r.findIndex((x) => x.action === "sniff");
-      expect(tailnet).toBeGreaterThan(sniff);
+      expect(mesh).toBeGreaterThan(sniff);
       expect(dns).toBe(0);
       expect(reject).toBe(1);
       expect(sniff).toBeGreaterThan(reject);
@@ -139,8 +138,8 @@ describe("buildProfile exit axis", () => {
     expect(exitOut([node])?.server).toBe("10.91.195.101");
   });
 
-  // The two axes are independent: the exit is reached over the tailnet, which
-  // every entry is a member of, so an exit must not pin to nodes[0].
+  // The two axes are independent: the exit is reached over NetBird, which
+  // every entry node is a member of, so an exit must not pin to nodes[0].
   it("detours through entry-select whatever the entry count", () => {
     expect(exitOut([node])?.detour).toBe("entry-select");
     expect(exitOut([node, edge])?.detour).toBe("entry-select");

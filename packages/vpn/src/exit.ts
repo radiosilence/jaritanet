@@ -27,13 +27,13 @@ export function deriveExitPort(name: string): number {
 
 /**
  * A k8s egress exit: ss-rust on the node whose address the traffic should
- * leave from, reached over the tailnet by whichever entry the client picked.
+ * leave from, reached over NetBird by whichever entry the client picked.
  *
  * `hostNetwork` is the mechanism, not a shortcut. In the node's own namespace
  * the host stack picks the source address by routing, so nothing masquerades
  * the flow and a home node egresses its residential ISP address — the one
- * thing a datacentre range can never be. It is also what puts `tailscale0` in
- * the pod's namespace, so the port an entry dials is the node's tailnet
+ * thing a datacentre range can never be. It is also what puts `wt0` in the
+ * pod's namespace, so the port an entry dials is the node's NetBird
  * address rather than a ClusterIP the overlay would have to carry.
  *
  * A DaemonSet for the reason samba and the transports are: the host port is

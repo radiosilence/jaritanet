@@ -836,10 +836,9 @@ export function createServices(ctx: EstateContext) {
   }
 
   // --- The sing-box subscription server -------------------------------------
-  // Nothing to serve without entries to describe, and no way to address the
-  // exits without MagicDNS. Both are the state during a rebuild, so this is
-  // skipped rather than fatal — a profile server holding no profiles is worse
-  // than one that is not there.
+  // Nothing to serve without a hostname or without entries to describe, so this
+  // is skipped rather than fatal — a profile server holding no profiles is
+  // worse than one that is not there.
   //
   // Deliberately not on blit.cc: FortiGuard rates it "Other Adult Materials",
   // so a filtered network — exactly the network a VPN profile is wanted on —

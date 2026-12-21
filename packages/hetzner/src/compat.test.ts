@@ -44,31 +44,25 @@ describe("checkCiliumSupport", () => {
 });
 
 describe("K3sConfSchema", () => {
-  it("keeps the active gateway independent of MagicDNS", () => {
-    const gatewayAddress = { ip: "10.99.0.1", mode: "active" };
-    expect(K3sConfSchema.parse({ gatewayAddress }).apiViaTailnet).toBe(false);
-    expect(() =>
-      K3sConfSchema.parse({ gatewayAddress, apiViaTailnet: true }),
-    ).toThrow(/public API/);
-  });
+  const gatewayAddress = "10.99.0.1";
 
   it.each(["10.42.0.1", "10.43.0.1", "100.64.1.1", "10.99.0.256"])(
     "rejects a gateway outside the node range (%s)",
     (ip) => {
-      expect(
-        K3sConfSchema.safeParse({ gatewayAddress: { ip, mode: "prepare" } })
-          .success,
-      ).toBe(false);
+      expect(K3sConfSchema.safeParse({ gatewayAddress: ip }).success).toBe(
+        false,
+      );
     },
   );
 
   it("accepts its own defaults", () => {
-    expect(() => K3sConfSchema.parse({})).not.toThrow();
+    expect(() => K3sConfSchema.parse({ gatewayAddress })).not.toThrow();
   });
 
   it("fails to parse a half-bump, so a preview goes red before any resource", () => {
     expect(() =>
       K3sConfSchema.parse({
+        gatewayAddress,
         ciliumVersion: "1.18.12",
         version: "v1.36.3+k3s1",
       }),

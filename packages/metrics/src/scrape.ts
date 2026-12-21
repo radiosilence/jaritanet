@@ -33,7 +33,7 @@ const onThisNode = (port: number) => [{ targets: [`${NODE_IP}:${port}`] }];
  * The node's own IP, not `localhost`: the agent runs in the pod network so it
  * can reach pod addresses directly, while node-exporter, the kubelet and Cilium
  * all bind the host. `status.hostIP` is the address the cluster already knows
- * that node by, which on the home box is its tailnet address.
+ * that node by, which on the home box is its NetBird address.
  *
  * Cilium and Hubble are named as static targets rather than discovered by
  * annotation. Both metrics servers live on the same agent pod, so one

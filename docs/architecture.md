@@ -7,8 +7,8 @@ topology and transport layer; for the package layout and secrets see the
 [README](../README.md).
 
 Everything runs on one Hetzner VPS that hosts its own k3s cluster. The VPN
-transports, the DNS cache, the tailnet relay, Traefik and the web services are
-all workloads in it. The box itself runs k3s and sshd and nothing else.
+transports, the DNS cache, Traefik and the web services are all workloads in
+it. The box itself runs k3s, the NetBird client and sshd and nothing else.
 
 ## The whole system, end to end
 
@@ -120,7 +120,7 @@ flowchart LR
 Sympathy owns 10.99.0.1/32 on jnet0 independently of wt0. K3s, Cilium,
 Traefik, Xray and management start locally using the public API address
 and host DNS. Run `mise run netbird:check-bootstrap` from outside the
-cluster. Reserve --isolated for a planned drill with both meshes down.
+cluster. Reserve --isolated for a planned drill with NetBird down.
 
 ## NetBird
 
@@ -342,8 +342,8 @@ the tag in that command's triggers, and the cascade that follows is then the
 real thing rather than noise.
 
 Two changes still legitimately replace the provider, and both mean the
-credentials genuinely moved: replacing the server, and switching `apiHost`
-between the tailnet name and the public IP.
+credentials genuinely moved: replacing the server, and changing `apiHost`,
+which is its public IP.
 
 ## Keeping k3s current on nodes nothing can reach
 
@@ -605,8 +605,7 @@ hopping on a fixed period is a pattern of its own; QUIC's connection
 migration carries every stream across, so nothing inside notices. A block or
 residual block keyed on one destination port (the GFW's QUIC one is) loses the
 flow instead of killing it. The range is clear of the exits' 20000–29999 and of
-tailscaled's 41641, and the tailnet interface is exempt, since tailscaled binds
-ports in the range there. Only the gateway's cloud firewall needs it opened; a
+NetBird's 41820, and the mesh interface is exempt. Only the gateway's cloud firewall needs it opened; a
 host firewall sees the redirected port.
 
 **REALITY on more than 443.** `xray.altPorts` (2083 and 2096, Cloudflare's
@@ -676,25 +675,23 @@ would be a freeze that went unnoticed.
 One combined profile carries both transports and DNS handling, behind the two
 selectors: **`entry-select`** (how you reach the gateway) and **`exit-select`**
 (where you egress). They compose freely — every exit detours through
-`entry-select`, so any entry reaches any exit. The client runs **no WireGuard**;
-the tailnet hop happens on the gateway (see below).
+`entry-select`, so any entry on NetBird reaches any exit. The client runs **no WireGuard**;
+the NetBird hop happens on the gateway (see below).
 
 ```mermaid
 flowchart TD
     APP["app traffic"] --> SNIFF["sniff"]
     SNIFF --> DNSQ{"port 53?"}
     DNSQ -->|yes| HIJACK["hijack-dns"]
-    HIJACK --> RES{"*.ts.net?"}
-    RES -->|yes| TSDNS["ts-dns → 100.100.100.100<br/>(detour entry-select)"]
-    RES -->|no| GW["gw-cache → gateway unbound<br/>(127.0.0.1:53, detour entry-select)"]
-    DNSQ -->|no| TN{"10.91.x tailnet?"}
-    TN -->|yes| ENTRY["entry-select<br/>gateway → tailscale relay"]
+    HIJACK --> GW["gw-cache → gateway unbound<br/>(127.0.0.1:53, detour entry-select)"]
+    DNSQ -->|no| TN{"10.91.x mesh?"}
+    TN -->|yes| ENTRY["entry-select<br/>gateway → NetBird"]
     TN -->|no| EXIT["exit-select"]
     EXIT --> ED["exit-direct → entry-select<br/>(egress at the gateway)"]
     EXIT --> EN["exit-&lt;name&gt;<br/>(ss to 10.91.x, detour entry-select)"]
 ```
 
-Two route rules do the work: `10.91.x` → `entry-select` (tailnet egresses at the
+Two route rules do the work: `10.91.x` → `entry-select` (the mesh is reached at the
 gateway, never via an exit), and everything else → `final: exit-select`.
 `hijack-dns` (after `sniff`) is load-bearing: without it, sing-box flings
 port-53 queries out the tunnel as raw packets to a dead internal resolver;
@@ -717,7 +714,7 @@ Over REALITY that loopback dial only works because Xray is told to allow it.
 Since Xray 26 the freedom outbound blackholes private and loopback destinations
 for vless clients unless a `finalRules` entry matches first, so `gw-cache`
 timed out there while working over Hysteria2. `FREEDOM_FINAL_RULES` (xray.ts)
-allows `127.0.0.1:53` and the tailnet ranges the profile routes, and nothing
+allows `127.0.0.1:53` and the mesh range the profile routes, and nothing
 else; every other private address stays blocked, and guests are blackholed by
 their routing rule before freedom is reached.
 
@@ -732,8 +729,8 @@ cache is ever down, flip `final` to it (also leak-safe, just no local cache).
 ## Edge nodes (multi-location)
 
 Beyond the primary gateway, `edges` in `packages/infra/src/stack.ts` adds
-standalone VPN boxes in other locations, each running hy2 + REALITY + a tailnet
-relay and nothing else (no reverse proxy). Adding one is a change to that list:
+standalone VPN boxes in other locations, each running hy2 + REALITY and
+nothing else (no reverse proxy). Adding one is a change to that list:
 
 ```ts
 export const edges = [
@@ -758,9 +755,8 @@ A box at another provider can also join the cluster as an entry node, which is
 usually the better choice; see "Entry nodes" below. An edge stays outside the
 cluster, so it cannot host an exit and reports to no metrics.
 
-On the next deploy each edge is set up, gets a `<name>.<zone>` A record
-(default zone `radiosilence.dev`), and joins the tailnet as `jaritanet-<name>`.
-Every node (the gateway, the entry nodes and the edges) feeds Pulumi's
+On the next deploy each edge is set up, and gets a `<name>.<zone>` A
+record (default zone `radiosilence.dev`). Every node (the gateway, the entry nodes and the edges) feeds Pulumi's
 `buildProfile`, which renders a per-user profile with a **location picker**;
 Pulumi writes each to the file server (change-detected by content hash) and
 pushes each user's URL to Telegram (the sbr profile's, where there is one). So:
@@ -790,9 +786,8 @@ keep `dest` pointed at its own backend to serve real visitors on the same
 `:443`, so its default SNI is a name that backend really serves, and only its
 fallback SNIs borrow untouchable names; see Hardening notes.
 
-Every edge is also a tailnet member, so any of them relays `10.91.x` into the
-mesh — the same censorship-resistant tailnet path works whichever location you
-pick.
+An edge is not on NetBird, so entering by one reaches neither `10.91.x` nor the
+exits, only the internet from the edge itself. An entry node reaches both.
 
 ## Entry nodes (other providers, in the cluster)
 
@@ -837,7 +832,7 @@ SSH it:
 - checks the distribution and installs what the vendor installers need;
 - turns password login off, and puts up a ufw host firewall in place of a cloud
   one: 22, 443/tcp, 80/tcp on a node with a `site`, the Hysteria2 UDP ports and
-  tailscaled's 41641/udp from anywhere; the tailnet interface and the pod and
+  NetBird's 41820/udp from anywhere; the NetBird interface and the pod and
   service ranges in full; and forwarding left open, because Cilium's legacy host
   routing sends every pod packet through the kernel's forward path. Neither the pod ranges nor new
   forwarded traffic are accepted on the public interface, where a packet
@@ -848,7 +843,7 @@ SSH it:
 - stops any systemd Xray or Hysteria2 left by an earlier life as an edge, which
   would hold the ports the DaemonSets need;
 - starts the native NetBird client with host DNS management disabled;
-- joins the k3s agent at the server's version, with the tailnet address as
+- joins the k3s agent at the server's version, with the NetBird address as
   `node-ip`, `node-name` set (a provider names the box), 1.1.1.1 as the
   `resolv-conf` for `Default`-DNS pods, the token read off the server over the
   gateway's connection, and a node password held in Pulumi state. After that
@@ -879,7 +874,7 @@ since Traefik runs only there.
 and change `installed`. The deploy cannot see a reinstall at the same address,
 so that date is what makes every step run again, and the Pulumi-held node
 password is what lets the agent rejoin as the same node: k3s refuses a node
-name presented with a different password. The tailnet address changes, so the
+name presented with a different password. The NetBird address changes, so the
 node's `exits` entry needs its new `server`. A Debian release upgrade is done
 this way, not in place.
 
@@ -918,15 +913,15 @@ export const exits = z.array(ExitConfSchema).parse([
     name: "lady",
     country: "GB",
     node: "lady",
-    server: "100.74.66.121",
+    server: "10.91.195.101",
   },
 ]);
 ```
 
 ```mermaid
 flowchart LR
-    DEV["device"] -->|"detour: entry-select (hy2/reality)"| GW["entry — gateway or edge"]
-    GW -->|"tailnet — 10.91.x:&lt;port&gt;"| SS["ss-rust exit (hostNetwork, on lady)"]
+    DEV["device"] -->|"detour: entry-select (hy2/reality)"| GW["entry — gateway or entry node"]
+    GW -->|"NetBird — 10.91.x:&lt;port&gt;"| SS["ss-rust exit (hostNetwork, on lady)"]
     SS -->|"host stack, src = LAN → residential IP"| INET(("Internet"))
 ```
 
@@ -935,11 +930,11 @@ the host stack picks the source address by routing, so no CNI masquerade sits in
 the path and lady egresses her residential IPv4 (verified: default route
 `via 192.168.50.1 dev eno1`, egress `168.199.77.151`). It is also what puts
 `wt0` in the pod's namespace, so the port an entry dials is the node's
-tailnet address rather than a ClusterIP the overlay would have to carry.
+NetBird address rather than a ClusterIP the overlay would have to carry.
 
 Entries reach exits over NetBird. Each new entry needs enrolment and exit access before publication.
 
-**Every machine is an exit, and any entry composes with any exit.** An exit is
+**Every machine is an exit, and any cluster entry composes with any exit.** An exit is
 a `hostNetwork` DaemonSet, so it runs on cluster nodes: the gateway, the entry
 nodes and lady are each listed, so entering by one and leaving by another is a
 choice in the picker. Edges are standalone boxes with systemd transports that
@@ -953,11 +948,9 @@ the exit when the host joins, without an API patch or another deployment.
 The client probes configured entries independently. A manually selected
 exit stays pinned because changing it would change the public source address.
 
-`server` is **pinned, not stable**. A tailnet address survives reboots but not a
-re-registration — sympathy's moved from `100.69.78.57` to `100.78.67.16` in #238
-when its identity left the DaemonSet's Secret for systemd state — and the
-failure is quiet: the DaemonSet stays healthy, the profile stays valid, and the
-entry dials an address nobody answers on. Read it with `tailscale ip -4` on
+`server` is **pinned, not stable**. A NetBird address survives reboots but not a
+re-enrolment, and the failure is quiet: the DaemonSet stays healthy, the profile stays valid, and the
+entry dials an address nobody answers on. Read it with `netbird status` on
 the exit. The gateway's Kubernetes InternalIP belongs to `jnet0` and remains
 independent of its exit address.
 
@@ -969,15 +962,14 @@ out at a named address is far easier to read than a handshake that succeeds and
 then silently swallows packets. Topology is a pure function of the config lists,
 expanded at `pulumi up`.
 
-**Why not the alternatives.** A Tailscale exit node (`--advertise-exit-node`) is
-a whole-device default-route override, so the gateway selecting it would send
-*everything* out of the house — the exact failure `--accept-routes=false` exists
-to prevent — and there is no per-flow selection, which is what an exit axis is.
+**Why not the alternatives.** A mesh exit node (a default route advertised to its
+peers) is a whole-device override, so the gateway selecting it would send
+*everything* out of the house, and there is no per-flow selection, which is what an exit axis is.
 Cilium's egress gateway is the k8s-native answer and leaves the pod alone, but
 wants cluster-wide `bpf.masquerade`, resolves its egress IP once (a DHCP renewal
 on the home LAN leaves it dropping), and black-holes traffic behind a successful
 handshake when the gateway node is down. A hand-rolled WireGuard peer is a worse
-tailnet: no DERP fallback, no NAT traversal, and its config lives on lady's disk
+mesh: no relay fallback, no NAT traversal, and its config lives on lady's disk
 where Pulumi cannot reach it.
 
 Throughput does not discriminate between any of these — a residential upstream
@@ -990,7 +982,7 @@ internet — a BitTorrent swarm, in its case — and it deliberately answers to
 neither axis above. It has no entry to pick: it is a cluster workload, not a
 sing-box client, so nothing about it touches Xray, Hysteria2 or `entry-select`.
 And its `NetworkPolicy` sends that traffic straight out rather than through the
-tailnet to an exit's ss-rust, which is a decision worth recording rather than
+mesh to an exit's ss-rust, which is a decision worth recording rather than
 an omission — the shape looks, at a glance, like traffic that belongs on the
 exit axis. Two reasons it doesn't: the traffic is indistinguishable from
 ordinary home-network downloading, which is what it should look like — routing
@@ -1027,7 +1019,7 @@ identity disappears from Xray and hy2 — a hard revoke.
 | Reality (Xray) | ✅ | ✅ |
 | Hysteria2 | ✅ | ❌ |
 | Exits | all | none (direct egress only) |
-| Tailnet `10.91.x` | ✅ | ❌ (blackholed) |
+| NetBird `10.91.x` | ✅ | ❌ (blackholed) |
 
 **Enforcement is server-side, not profile-shaped.** A guest could hand-edit
 their profile JSON; the restrictions still hold because they live at the gateway:
@@ -1041,21 +1033,21 @@ their profile JSON; the restrictions still hold because they live at the gateway
   hy2 credential exists for them).
 - **Identity + revocation** — one REALITY UUID per user in Xray's `clients`;
   admins additionally in hy2's `userpass` map. Drop the user → the credential
-  vanishes → locked out. Since exits and tailnet are only reachable *through* an
+  vanishes → locked out. Since exits and the mesh are only reachable *through* an
   entry, killing the entry kills everything downstream.
 - **Exits** — gated by the ss-rust PSK, which is simply omitted from guest
   profiles, so a guest has no exit outbound to select even if they edit the JSON.
-  They now sit at tailnet addresses too, so the guest tailnet blackhole below
+  They sit at NetBird addresses too, so the guest mesh blackhole below
   denies them a second time, on a rule that was already there.
 - **Everything that isn't the public internet** — an Xray routing rule blackholes
-  guest flows to the tailnet, loopback and RFC1918. Enumerating what a guest may
+  guest flows to the mesh, loopback and RFC1918. Enumerating what a guest may
   *not* touch is the losing side of the argument, so the rule denies every
   address that isn't the internet rather than the exit port range alone.
 
   **This only works because `routing.domainStrategy` is `IPIfNonMatch`.** These
   are IP rules, and under Xray's default `AsIs` an IP rule never matches a
   request whose destination is a *domain* — so a guest editing their profile to
-  dial a hostname they control, with an A record pointing into the tailnet, fell
+  dial a hostname they control, with an A record pointing into the mesh, fell
   through to `direct` and reached the mesh. `IPIfNonMatch` resolves after a
   non-matching round and matches again. An IP deny-list in front of a
   non-resolving strategy is decoration; if the strategy is ever changed back,
@@ -1079,9 +1071,8 @@ simply lost; a local scrape with a buffered remote-write replays the gap when
 the link returns. The buffer is 512MB per agent, after which the oldest blocks
 go rather than the node's disk filling.
 
-The write leg rides the same tailnet path pod traffic already takes (see *The
-two data planes*), so it inherits both the MTU accounting and the `pref-5209`
-rule that keeps Cilium's identity marks out of tailscaled's bypass routing.
+The write leg rides the same path pod traffic already takes between nodes; see
+*Cluster transport*.
 
 The store and Grafana's own state are both directories on the gateway, pinned
 there rather than to the box holding the media: a dashboard on lady goes dark
@@ -1167,8 +1158,7 @@ drift — nothing asks to be fixed. That is how the 26.04 rebuild produced a
 gateway whose break-glass access had never been installed, and why
 `createNetworkTuning` and `createAutomaticPatching` take the same trigger.
 
-**Absent secret means no resource**, matching how `tailnet.authKey` gates the tailnet
-relay. Removing the secret deletes the key from the boxes on the next deploy.
+**Absent secret means no resource**. Removing the secret deletes the key from the boxes on the next deploy.
 
 The reload is conditional on `ssh.service` being active: Ubuntu 24.04 activates
 sshd from `ssh.socket`, where each connection is a fresh process that reads the
@@ -1290,11 +1280,11 @@ Live tradeoffs worth knowing, not necessarily bugs:
     closed: DNS upstream errors (serve-expired carries the cache for a day) or
     GitHub logins fail. The fix is replacing the file.
   - **Still on public PKI:** profile downloads (the device's trust store),
-    tailscaled's control plane, and the vendor installers the edges `curl`.
+    the mesh clients' control planes, and the vendor installers the edges `curl`.
 - **SSH (22) is open to the world.** Key-only ED25519, so it is authenticated,
-  but reachable. Tailnet-gating it would shrink the attack surface and adds
-  lockout risk on a box whose whole job is being reachable — and the tailnet is
-  a pod on that cluster, so gating it would remove exactly the access needed
+  but reachable. Gating it behind the mesh would shrink the attack surface and
+  add lockout risk on a box whose whole job is being reachable — and the mesh's
+  management is a pod on that cluster, so gating it could remove exactly the access needed
   when the cluster is the thing that broke. Left open by choice.
 - **The NetworkPolicies are enforced now, and the first thing they caught was
   ours.** The old home cluster ran flannel, a pure overlay with **no policy

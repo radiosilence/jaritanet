@@ -1,5 +1,7 @@
 #!/bin/sh
-# Existing Tailscale registrations on agents are emergency sshd paths only.
+# Limits lady's Tailscale interface to sshd. Copied there by hand, as
+# /usr/local/sbin/jaritanet-recovery-ssh: Pulumi cannot reach the host, and the
+# seed installs only the hooks that run this at boot.
 set -eu
 nft -f - <<'NFT'
 table inet jaritanet_recovery

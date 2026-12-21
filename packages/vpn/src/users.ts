@@ -2,8 +2,8 @@ import * as z from "zod";
 
 /**
  * A VPN identity and its access tier. `admin` gets hy2 + reality on every node,
- * all exits, and tailnet 100.x; `guest` gets reality only, direct egress, no
- * tailnet — enforced hard server-side (see xray.ts), not by profile shape.
+ * all exits, and the mesh; `guest` gets reality only, direct egress, no
+ * mesh — enforced hard server-side (see xray.ts), not by profile shape.
  */
 export const VpnUserSchema = z.object({
   name: z.string(),

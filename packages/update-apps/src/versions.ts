@@ -218,9 +218,9 @@ export function verifyRef(entry: Tracked, version: string) {
  * and only one of them is ours. A **pinned** ref that has gone is a live
  * deployment referencing something that no longer exists, and needs a human. A
  * **newer** release whose image has not published yet is an upstream mid-flight:
- * klutchell builds unbound's container separately from the release it tracks,
- * and tailscale's ghcr tags trail its GitHub tags by days. Nothing here is
- * wrong, nothing here can act, and the entry simply stays where it is.
+ * klutchell builds unbound's container separately from the release it tracks.
+ * Nothing here is wrong, nothing here can act, and the entry simply stays where
+ * it is.
  *
  * That distinction is the difference between an alarm and noise. Treating both
  * as failures left this workflow red for a week over two upstreams behaving

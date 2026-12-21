@@ -27,10 +27,10 @@ export const SambaShareSchema = z.object({
  * Anonymous, read-only SMB over the host's network.
  *
  * `hostNetwork` is not a shortcut here, it is the whole design. smbd has to bind
- * every one of the node's real interfaces — the LAN, and `tailscale0` — because
+ * every one of the node's real interfaces — the LAN, and `wt0` — because
  * that is how clients reach it today and the point of the move is to change how
  * the share is *configured*, not how it is *reached*. On the pod network it
- * would be unreachable from the tailnet entirely: the pod CIDR is not routed
+ * would be unreachable from the mesh entirely: the pod CIDR is not routed
  * over the mesh, and making it so would hairpin cluster traffic through the
  * gateway.
  *
@@ -58,8 +58,8 @@ export const SambaConfSchema = z.object({
    *
    * Both address families, because avahi announces the node's IPv6 addresses
    * alongside its IPv4 one and Apple clients prefer IPv6 when a name has both.
-   * `fe80::/10` is the LAN's link-local range and `fc00::/7` holds the tailnet's
-   * `fd7a:115c:a1e0::/48`; neither routes on the internet.
+   * `fe80::/10` is the LAN's link-local range and `fc00::/7` is private
+   * address space; neither routes on the internet.
    */
   allowedNetworks: z
     .array(z.string())

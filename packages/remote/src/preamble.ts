@@ -8,7 +8,7 @@
  * minutes, so every apt call exits 100 until it lets go.
  *
  * Telling apt itself to wait is the only approach that also covers the vendor
- * install scripts (k3s, xray, hysteria, tailscale), which shell out to apt with
+ * install scripts (k3s, xray, hysteria), which shell out to apt with
  * no flags we can pass. A polling loop here cannot help those, and `fuser` is
  * not installed on the minimal cloud image anyway.
  *

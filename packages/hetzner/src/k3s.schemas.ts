@@ -22,28 +22,13 @@ import { checkCiliumSupport } from "./compat.ts";
 export const K3sConfSchema = z
   .object({
     /**
-     * Reach the API server over the tailnet rather than the public IP.
-     *
-     * The tailnet is the better answer — a control plane with no public listener
-     * at all — but it puts an ephemeral CI node's ability to join a mesh on the
-     * critical path of every deploy, and that has proven flaky. With this off the
-     * kubeconfig points at the public IP and the firewall opens 6443, which is
-     * how most managed clusters expose it: TLS with client-cert auth, no
-     * anonymous access.
-     *
-     * The certificate covers whichever is chosen, so verification is real either
-     * way — this never falls back to skipping TLS checks.
+     * The node's own address, on an interface that needs no mesh to exist, so
+     * the control plane boots alone. Clients use the public IP instead.
      */
-    apiViaTailnet: z.boolean().default(false),
     gatewayAddress: z
-      .object({
-        ip: z
-          .ipv4()
-          .startsWith("10.99.0.")
-          .refine((ip) => !ip.endsWith(".0") && !ip.endsWith(".255")),
-        mode: z.enum(["prepare", "active"]),
-      })
-      .optional(),
+      .ipv4()
+      .startsWith("10.99.0.")
+      .refine((ip) => !ip.endsWith(".0") && !ip.endsWith(".255")),
     ciliumVersion: z.string().default("1.20.0"),
     version: z.string().default("v1.36.3+k3s1"),
   })
@@ -51,17 +36,6 @@ export const K3sConfSchema = z
   // which makes every field look reused to `z.toJSONSchema` and turns the
   // generated schema into `$ref`s for no gain.
   .check((ctx) => {
-    if (
-      ctx.value.gatewayAddress?.mode === "active" &&
-      ctx.value.apiViaTailnet
-    ) {
-      ctx.issues.push({
-        code: "custom",
-        input: ctx.value,
-        message: "An independent gateway needs a public API endpoint",
-        path: ["apiViaTailnet"],
-      });
-    }
     const problem = checkCiliumSupport(
       ctx.value.ciliumVersion,
       ctx.value.version,

@@ -18,7 +18,7 @@ import { XRAY_VERSION } from "./versions.ts";
  * x25519 private key stays in /usr/local/etc/xray, and one REALITY UUID is
  * minted per user (`email: <name>`) so a user is revoked by dropping them from
  * the clients list. Guests (reality-only) are blackholed server-side to the
- * tailnet CIDR — which is where the exits live too — and every other address
+ * mesh's CIDR — which is where the exits live too — and every other address
  * that is not the internet. A hard block, not a profile omission.
  *
  * `user`-scoped routing only resolves once the inbound sniffs the flow, so the
@@ -66,7 +66,7 @@ export function createXraySystemd(
   // These are IP rules, so they are only worth anything with a domainStrategy
   // that resolves: under `AsIs` an IP rule never matches a request whose
   // destination is a *domain*, and a guest editing their own profile to dial a
-  // hostname they control — A record pointing into the tailnet — walked straight
+  // hostname they control — A record pointing into the mesh — walked straight
   // past this into the mesh. `IPIfNonMatch` resolves after a non-matching round
   // and matches again, which is what makes the rule mean what it looks like.
   const guests = clients.filter((c) => c.role === "guest").map((c) => c.name);

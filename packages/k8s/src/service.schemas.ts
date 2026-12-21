@@ -19,7 +19,7 @@ export const ServiceArgsSchema = z.strictObject({
   /**
    * Deny the pod all egress, DNS included. Everything built here serves
    * requests and starts none, so there is nothing to allow: a compromised pod
-   * can reach no other pod, the node, the LAN, the tailnet or the API server,
+   * can reach no other pod, the node, the LAN, the mesh or the API server,
    * and cannot fetch tools or carry data out over the internet or through the
    * resolver either.
    *

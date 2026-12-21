@@ -7,12 +7,8 @@ import type * as z from "zod";
 import type { K3sConfSchema } from "./k3s.schemas.ts";
 import type { SshConnection } from "./vps.ts";
 
-export function gatewayNodeIp(
-  address: z.infer<typeof K3sConfSchema>["gatewayAddress"],
-) {
-  if (!address || address.mode !== "active")
-    throw Error("Gateway needs an active host address");
-  return `NODE_IP="${address.ip}"
+export function gatewayNodeIp(address: string) {
+  return `NODE_IP="${address}"
 if ! ip -4 -o addr show dev jnet0 | grep -Fq "inet $NODE_IP/32 "; then
   echo "Gateway address $NODE_IP is absent from jnet0" >&2
   exit 1
@@ -53,15 +49,15 @@ export function createK3s(
   // back. k3s calls all three `default`; this package does not know what the
   // cluster is, so the caller says.
   clusterName = "default",
-  dependsOn: pulumi.Resource[] = [],
 ) {
-  const address = k3s.gatewayAddress;
-  const local = address?.mode === "active";
-  const hostAddress =
-    address && createGatewayAddress(connection, server, address.ip);
+  const hostAddress = createGatewayAddress(
+    connection,
+    server,
+    k3s.gatewayAddress,
+  );
 
   // The public address stays in `tls-san` so the API is still reachable there
-  // for CI and for a human whose tailnet is the thing that broke.
+  // for CI and for a human whose mesh is the thing that broke.
   //
   // Image garbage collection is the kubelet's, in a drop-in in the directory k3s
   // passes it as `--config-dir`, after k3s's own `00-k3s-defaults.conf`. Left at
@@ -80,7 +76,7 @@ export function createK3s(
     {
       connection,
       create: pulumi.interpolate`set -euo pipefail
-${gatewayNodeIp(address)}
+${gatewayNodeIp(k3s.gatewayAddress)}
 mkdir -p /etc/rancher/k3s
 cat > /etc/rancher/k3s/config.yaml << EOF
 node-ip: "$NODE_IP"
@@ -131,17 +127,14 @@ fi`,
       triggers: [
         pulumi.output(apiHost),
         server.ipv4Address,
-        local ? address.ip : "node-ip-v1",
+        k3s.gatewayAddress,
         "image-gc-v1",
       ],
     },
     // replaceWith re-runs this on a rebuilt box. A new box usually has a new
     // address, but nothing guarantees it, and the install below has no trigger
     // that moves with the machine at all.
-    {
-      dependsOn: [server, ...dependsOn, ...(hostAddress ? [hostAddress] : [])],
-      replaceWith: [server],
-    },
+    { dependsOn: [server, hostAddress], replaceWith: [server] },
   );
 
   const install = new command.remote.Command(

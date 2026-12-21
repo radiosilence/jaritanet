@@ -27,7 +27,7 @@ it("registers an exit with no Node lookup or patch while its host is absent", as
         node: "lady",
         method: "aes-256-gcm",
         port: 23456,
-        server: "100.74.66.121",
+        server: "10.91.195.101",
       },
       "reserved",
     );
