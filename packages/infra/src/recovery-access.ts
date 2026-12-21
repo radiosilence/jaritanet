@@ -9,7 +9,8 @@ export function createRecoveryAccess(oauthClientSecret: pulumi.Input<string>) {
     oauthClientSecret,
     tailnet: "zonkey-jazz.ts.net",
   });
-  const owner = "jc@blit.cc";
+  // The tailnet signs in through GitHub, so its user is a login, not an email.
+  const owner = "radiosilence@github";
   return new tailscale.Acl(
     "tailnet-policy",
     {
@@ -24,6 +25,9 @@ export function createRecoveryAccess(oauthClientSecret: pulumi.Input<string>) {
           },
         ],
         ssh: [],
+        // Tailscale refuses a policy that fails this, so none can lock the
+        // owner out of lady.
+        tests: [{ src: owner, proto: "tcp", accept: ["100.74.66.121:22"] }],
       }),
     },
     { provider, retainOnDelete: true },
