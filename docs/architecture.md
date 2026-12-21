@@ -244,8 +244,8 @@ to the gateway works. Back up before destroying sympathy and after changes
 to access or enrolment. Backups are manual.
 
 ```sh
-mise run netbird:state backup <gateway-ip> --vault Private
-mise run netbird:state restore <gateway-ip> <document-id> --vault Private
+mise run netbird:state backup <gateway-ip> --vault Personal
+mise run netbird:state restore <gateway-ip> <document-id> --vault Personal
 ```
 
 Backup reads the document back to verify it. Restore on a rebuilt gateway
