@@ -16,7 +16,7 @@ import { resourcePrefix, type SshConnection, type SystemdOpts } from "./ssh.ts";
  * links where TCP-over-TCP melts down. Salamander obfuscation scrambles
  * the QUIC so DPI can't fingerprint it. hy2 is admin-only: auth is a per-admin
  * `userpass` map, so a guest has no credential here at all (their sole entry is
- * reality — that's what makes the guest tailnet block enforceable). The obfs
+ * reality — that's what makes the guest mesh block enforceable). The obfs
  * password is server-wide; the TLS cert is self-signed by Pulumi, written to the
  * box, and pinned in every profile, as in createHysteria. Returns the per-admin
  * auth passwords, the shared obfs password and the cert for the client profile.

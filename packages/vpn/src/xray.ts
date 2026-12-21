@@ -15,7 +15,7 @@ import { entryScheduling, type EntryPlacement } from "./placement.ts";
 // Linux — reachable, and said nothing about the rest of the gateway's own
 // stack. Enumerating what a guest may not touch is the losing side of that
 // argument, so this is every address that isn't the internet. Exits now live at
-// tailnet addresses, so the first entry denies them as a consequence rather
+// NetBird addresses, so 10.0.0.0/8 denies them as a consequence rather
 // than as a rule of its own.
 export const GUEST_DENY_CIDRS = [
   "100.64.0.0/10", // CGNAT

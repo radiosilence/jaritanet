@@ -38,7 +38,7 @@ export const inboundRule = (
  * changes on replacement, so including it ties the command to the box it
  * actually configured.
  *
- * The other commands that configure a box (k3s, tailscaled, the `-systemd`
+ * The other commands that configure a box (k3s, the NetBird client, the `-systemd`
  * transports, the VPN entry label) are tied to it with the `replaceWith`
  * resource option instead, which has the same effect on a rebuild. The three
  * commands here keep the id trigger because moving them would change their
@@ -361,7 +361,7 @@ test "$(sysctl -n net.core.wmem_max)" = 16777216`,
 
 /**
  * MPTCP off. Go opens every listener as MPTCP by default since 1.24, so k3s,
- * cilium, tailscaled and node_exporter all accept it, and the k3s API is on the
+ * cilium, NetBird and node_exporter all accept it, and the k3s API is on the
  * public internet. Nothing here uses multipath, and CVE-2026-98432 is remote
  * root through exactly that combination. With the sysctl off, Go's MPTCP
  * socket call fails and it falls back to plain TCP. A listener opened before
@@ -949,10 +949,10 @@ systemctl is-active --quiet ssh.service && systemctl reload ssh.service || true`
 
 /**
  * A host firewall for a box with no cloud firewall in front of it: SSH, the
- * given TCP and UDP ports, tailscaled's WireGuard port and the tailnet
- * interface in, everything else dropped. ufw because both Ubuntu and Debian
- * carry it (Debian does not install it, so the command does) and tailscaled's
- * own rules coexist with it.
+ * given TCP and UDP ports, NetBird's WireGuard port and its interface in,
+ * everything else dropped. ufw because both Ubuntu and Debian
+ * carry it (Debian does not install it, so the command does) and NetBird's own
+ * rules coexist with it.
  *
  * Reset first so the rules are exactly these rather than these plus whatever
  * an earlier port list left. Reset leaves the firewall off until `enable`, so
@@ -960,7 +960,7 @@ systemctl is-active --quiet ssh.service && systemctl reload ssh.service || true`
  *
  * A cluster node needs two more things, and `cluster` says what they are. Its
  * pods reach the node from the pod and service ranges, so those are trusted
- * like the tailnet; and with Cilium's legacy host routing every packet to or
+ * like the mesh; and with Cilium's legacy host routing every packet to or
  * from a pod crosses the kernel's forward path, so forwarding stays open. Both
  * are refused on the interface holding the default route, which is the only
  * one a stranger can reach: a packet claiming a pod address arriving there is
@@ -996,7 +996,6 @@ ${trusted.map((cidr) => `ufw deny in on "$public_if" from ${cidr}`).join("\n")}
 ${open.cluster ? 'ufw route deny in on "$public_if"' : ""}
 ${allow.map((a) => `ufw allow ${a}`).join("\n")}
 ufw allow in on wt0
-ufw allow in on tailscale0 proto tcp to any port 22
 ${trusted.map((cidr) => `ufw allow from ${cidr}`).join("\n")}
 ufw --force enable
 ufw status | grep -q '^Status: active'`,
@@ -1020,13 +1019,13 @@ ufw status | grep -q '^Status: active'`,
  *
  * Its own table and its own unit, so nothing else that writes rules can take
  * it away and it comes back at boot: not /etc/nftables.conf, whose service
- * flushes the whole ruleset (tailscaled's, Cilium's and ufw's with it) when it
+ * flushes the whole ruleset (NetBird's, Cilium's and ufw's with it) when it
  * starts. The table is replaced on every load, so a changed range leaves no
  * old rule behind. Both address families, and only packets addressed to the
  * box itself: with Cilium's legacy host routing a pod's own outgoing traffic
  * crosses this hook on its way out, and a pod talking to a remote port in the
- * range must reach that port. The tailnet interface is left alone, since
- * tailscaled binds ports in the range there. The range is reserved as well,
+ * range must reach that port. The mesh interface is left alone, since
+ * the range is Hysteria's only on public addresses. The range is reserved as well,
  * so the kernel never picks a port in it as the source of the box's own
  * connections, whose replies or peers would otherwise land on Hysteria. That
  * covers the host's own sockets only: a pod has its own network namespace, so

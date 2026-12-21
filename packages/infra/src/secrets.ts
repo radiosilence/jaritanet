@@ -21,9 +21,10 @@ const SecretsSchema = z.strictObject({
   cloudflareApiToken: z.string().min(1),
   /** The OAuth app the identity provider authenticates people against. */
   githubClientSecret: z.string().min(1),
-  /** Joins the gateway and every edge to the tailnet. */
-  tailnetAuthKey: z.string().optional(),
-  /** Policy-as-code. Absent → the policy stays hand-managed in the console. */
+  /**
+   * Manages the Tailscale policy that keeps emergency SSH to lady open; see
+   * recovery-access.ts. Absent → the policy stays as it is.
+   */
   tailnetOauthClientSecret: z.string().optional(),
   telegramBotToken: z.string().optional(),
   telegramChatId: z

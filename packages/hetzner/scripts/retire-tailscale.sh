@@ -1,5 +1,7 @@
 #!/bin/sh
-# Gateway only. Never purge state or remove dependencies.
+# Runs on every host Pulumi reaches. Never run it on lady, where Tailscale is
+# the way in when NetBird is down. Its state directory stays, so reinstalling
+# the package brings the same registration back.
 set -eu
 if dpkg-query -W -f='${db:Status-Status}' tailscale 2>/dev/null | grep -qx installed; then
   ip -4 addr show dev wt0 | grep -q 'inet 10\.91\.'
@@ -7,3 +9,8 @@ if dpkg-query -W -f='${db:Status-Status}' tailscale 2>/dev/null | grep -qx insta
   systemctl disable --now tailscaled
   DEBIAN_FRONTEND=noninteractive apt-get remove -y --no-auto-remove tailscale
 fi
+# The guard goes after the client whose interface it restricts.
+rm -f /usr/local/sbin/jaritanet-recovery-ssh \
+  /etc/apt/sources.list.d/tailscale.list \
+  /usr/share/keyrings/tailscale-archive-keyring.gpg
+nft delete table inet jaritanet_recovery 2>/dev/null || true

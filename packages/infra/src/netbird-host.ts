@@ -23,17 +23,9 @@ export function stageNetbird(
     script("netbird-routing"),
     "ROUTING",
     "chmod 755 /usr/local/sbin/jaritanet-mesh-routing",
-    ...(agent
-      ? [
-          "cat >/usr/local/sbin/jaritanet-recovery-ssh <<'SSHONLY'",
-          script("recovery-ssh"),
-          "SSHONLY",
-          "chmod 755 /usr/local/sbin/jaritanet-recovery-ssh",
-          script("agent-address"),
-        ]
-      : []),
+    ...(agent ? [script("agent-address")] : []),
     script("install-routing"),
-    agent ? "" : script("retire-tailscale"),
+    script("retire-tailscale"),
   ].join("\n");
   return new command.remote.Command(
     `${name}-netbird-client`,

@@ -175,7 +175,7 @@ export const gateway = GatewayConfSchema.parse({
   k3s: {
     version: VERSIONS.k3s,
     ciliumVersion: VERSIONS.cilium,
-    gatewayAddress: { ip: "10.99.0.1", mode: "active" },
+    gatewayAddress: "10.99.0.1",
   },
   // xray shares :443; traffic that doesn't match a client falls back to `dest`
   // (Traefik's local https port), so real visitors still get the site.

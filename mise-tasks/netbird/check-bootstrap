@@ -25,9 +25,7 @@ cluster -n kube-system exec "$pod" -c cilium-agent -- sh -ec '
   ip -4 addr show dev jnet0 | grep -F "inet 10.99.0.1/32 "
   ip -4 route get "$1" | grep "dev lo "
   if [ "$2" = --isolated ]; then
-    for dev in wt0 tailscale0; do
-      if ip link show "$dev" >/dev/null 2>&1; then echo "$dev still present" >&2; exit 1; fi
-    done
+    if ip link show wt0 >/dev/null 2>&1; then echo "wt0 still present" >&2; exit 1; fi
   fi
 ' sh "$ip" "${1:-}"
 for resolve in public pinned; do

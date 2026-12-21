@@ -84,7 +84,7 @@ export const GatewayConfSchema = z.object({
   country: CountryCode.optional(),
   hysteria: HysteriaConfSchema.optional(),
   /**
-   * What the box is called — in Hetzner, and by default on the tailnet.
+   * What the box is called — in Hetzner, and as the node it registers.
    *
    * Separate from the Pulumi resource name, which stays `gateway` so the state
    * mapping survives a rename. The machine can be called whatever it is; the
@@ -111,8 +111,8 @@ export const GatewayConfSchema = z.object({
  *
  * `host` is the box's public IPv4 address. Its root `authorized_keys` must hold
  * the gateway's public key before the first deploy; it may run Ubuntu or
- * Debian. `name` is the node, the `jaritanet-<name>` tailnet hostname and the
- * `<name>.<zone>` record. `reality` is what the node's REALITY presents: a
+ * Debian. `name` is the node, its NetBird peer and the `<name>.<zone>`
+ * record. `reality` is what the node's REALITY presents: a
  * `dest`, and the server names to accept for it. A node with a `site` presents
  * that; without one nothing on the box serves a site, and `dest` is external.
  * Only names `dest` serves with its own
@@ -164,13 +164,13 @@ export const EntryNodeConfSchema = z
   );
 
 /**
- * A standalone VPN edge box — hy2 + REALITY + tailnet relay, no reverse proxy.
+ * A standalone VPN edge box — hy2 + REALITY, no reverse proxy.
  *
  * Unlike the primary gateway it fronts no home services, which is exactly why
  * its REALITY decoy can point at a real EXTERNAL site: there's no own-site to
  * break by forwarding probe traffic away. `name` drives everything — the
- * `<name>.<zone>` A record clients connect to, the `jaritanet-<name>` tailnet
- * hostname, and the per-instance Pulumi resource names.
+ * `<name>.<zone>` A record clients connect to and the per-instance Pulumi
+ * resource names.
  */
 export const EdgeConfSchema = z.object({
   hysteria: HysteriaConfSchema.default({

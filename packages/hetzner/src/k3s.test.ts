@@ -49,14 +49,13 @@ describe("gatewayNodeIp", () => {
   const ip = "10.99.0.1";
 
   it("boots from jnet0 when enrolment is unavailable", () => {
-    const script = gatewayNodeIp({ ip, mode: "active" });
+    const script = gatewayNodeIp(ip);
     expect(
       execFileSync(
         "bash",
         [
           "-ec",
           `
-      tailscale() { return 1; }
       ip() { echo '60: jnet0 inet 10.99.0.1/32 scope global jnet0'; }
       ${script}
       printf '%s' "$NODE_IP"
@@ -68,7 +67,7 @@ describe("gatewayNodeIp", () => {
   });
 
   it("stops before rewriting the configuration if the host address is missing", () => {
-    const script = gatewayNodeIp({ ip, mode: "active" });
+    const script = gatewayNodeIp(ip);
     expect(() =>
       execFileSync(
         "bash",
@@ -83,7 +82,4 @@ describe("gatewayNodeIp", () => {
       ),
     ).toThrow(/absent from jnet0/);
   });
-
-  it("requires a permanent gateway address", () =>
-    expect(() => gatewayNodeIp(undefined)).toThrow(/host address/));
 });

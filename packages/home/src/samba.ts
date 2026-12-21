@@ -77,8 +77,8 @@ ${samba.shares.map(shareBlock).join("")}`;
  * Avahi advertises `_smb._tcp` and the node's own `<host>.local`, and it is the
  * only thing that makes the shares reachable by name on the LAN. The node takes
  * a DHCP lease and publishes nothing else, so without it a client has to be
- * given an address that can change, or reach the box over the tailnet — and a
- * player on a device whose tailnet session has lapsed then fails to open a file
+ * given an address that can change, or reach the box over the mesh — and a
+ * player on a device whose mesh session has lapsed then fails to open a file
  * sitting on the same switch. mDNS is link-local and announces only; `hosts
  * allow` is still what decides who may read.
  *
@@ -131,10 +131,10 @@ export function createSamba(
           },
           spec: {
             // The point of the whole exercise: smbd binds the node's real
-            // interfaces, LAN and tailscale0, exactly as the host install did.
+            // interfaces, LAN and wt0, exactly as the host install did.
             hostNetwork: true,
             // The node's resolver, not the cluster's — clients are on the LAN
-            // and the tailnet, neither of which coredns knows about.
+            // and the mesh, neither of which coredns knows about.
             dnsPolicy: "Default",
             automountServiceAccountToken: false,
             nodeSelector: { [nodeLabel]: "true" },

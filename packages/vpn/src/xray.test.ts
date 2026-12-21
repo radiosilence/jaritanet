@@ -59,12 +59,12 @@ describe("FREEDOM_FINAL_RULES", () => {
     ]);
   });
 
-  it("opens exactly the tailnet ranges the profile routes through the entry", () => {
+  it("opens exactly the mesh ranges the profile routes through the entry", () => {
     const profile = buildProfile({ name: "jc", role: "admin" }, [node]);
     const routed = (
       profile.route.rules as { ip_cidr?: string[]; outbound?: string }[]
     ).flatMap((r) => (r.outbound === "entry-select" && r.ip_cidr) || []);
-    const tailnetRule = FREEDOM_FINAL_RULES.find((r) => !r.port);
-    expect(tailnetRule?.ip?.toSorted()).toEqual(routed.toSorted());
+    const meshRule = FREEDOM_FINAL_RULES.find((r) => !r.port);
+    expect(meshRule?.ip?.toSorted()).toEqual(routed.toSorted());
   });
 });

@@ -559,7 +559,7 @@ const overview = dashboard(
     {
       title: "Collectors reporting",
       description:
-        "How many scrape targets each machine is answering — seven or so each. The home box dropping to nothing is the tailnet going away, which the tiles above cannot show: a machine that stops reporting has no failing target, it has no target at all.",
+        "How many scrape targets each machine is answering — seven or so each. The home box dropping to nothing is the mesh going away, which the tiles above cannot show: a machine that stops reporting has no failing target, it has no target at all.",
       targets: [["count by (node) (up == 1)", "{{node}}"]],
     },
   ],
