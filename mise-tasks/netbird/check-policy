@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+#MISE description="Check cross-node pod identity, policy and DNS with two temporary pods"
+set -euo pipefail
+cluster() {
+  kubectl --context "${KUBE_CONTEXT:-jaritanet}" --request-timeout=120s "$@"
+}
+ns=$(cluster create -f - -o jsonpath='{.metadata.name}' <<'YAML'
+apiVersion: v1
+kind: Namespace
+metadata:
+  generateName: route-check-
+YAML
+)
+trap 'cluster delete namespace "$ns" --wait=false' EXIT
+cluster -n "$ns" create -f - <<'YAML'
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: receiver
+spec:
+  podSelector:
+    matchLabels: {app: receiver}
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: sender}
+      ports: [{port: 8080}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: receiver
+  labels: {app: receiver}
+spec:
+  nodeName: sympathy
+  automountServiceAccountToken: false
+  containers:
+    - name: echo
+      image: docker.io/library/node:24-alpine
+      command:
+        - node
+        - -e
+        - |
+          for (const port of [8080, 8081])
+            require("http").createServer((req,res)=>res.end(req.socket.remoteAddress)).listen(port,"0.0.0.0")
+      readinessProbe:
+        tcpSocket: {port: 8081}
+YAML
+cluster -n "$ns" run sender --image=docker.io/library/busybox:1.38 --labels=app=sender \
+  --overrides='{"spec":{"nodeName":"kratt","automountServiceAccountToken":false}}' -- sleep 180
+cluster -n "$ns" wait --for=condition=Ready pod/receiver pod/sender --timeout=100s
+ip() { cluster -n "$ns" get pod "$1" -o jsonpath='{.status.podIP}'; }
+dest=$(ip receiver)
+src=$(ip sender)
+sender() { cluster -n "$ns" exec sender -- "$@"; }
+sender nslookup kubernetes.default.svc.cluster.local
+test "$(sender wget -T 5 -qO- "http://$dest:8080")" = "$src"
+# Run the negative assertion inside the pod so an exec failure fails the test.
+# shellcheck disable=SC2016
+sender sh -c 'if wget -T 5 -qO- "http://$1:8081"; then exit 1; fi' sh "$dest"
+test "$(sender wget -T 5 -qO- "http://$dest:8080")" = "$src"
+echo "DNS resolved, receiver saw $src, policy blocked TCP 8081"

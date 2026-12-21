@@ -34,11 +34,14 @@ Run from the repository with the jaritanet context available.
 mise run netbird:check-bootstrap
 mise run netbird:probe
 mise run netbird:check-mesh
+mise run netbird:check-policy
 mise run k3s:check-gateway
 ```
 
 The first checks the local public ingress path. The next two check marked
-routing and Cilium health. The last checks the API and kubelets from hosts
+routing and Cilium health. The policy check creates a temporary namespace,
+checks DNS and the source IP from kratt to sympathy, verifies a denied
+port between two allowed requests, then deletes the namespace. The last checks the API and kubelets from hosts
 and pods. If a node is Ready but traffic fails, compare its podCIDR with
 `ip -4 route show table 7120` on each other host. Deleting a node may
 reallocate its subnet. Update the corresponding route before resuming traffic.
@@ -55,18 +58,58 @@ advertisements empty and route acceptance off. Tailscale cannot restore
 the cluster data plane. See [recovery](architecture.md#netbird-recovery)
 before replacing a server.
 
-## Rebuild cluster routes
+## Automatic pod routes
 
-Until [the controller lands](https://github.com/radiosilence/jaritanet/issues/2055),
-run `mise run netbird:rebuild-routes` after node replacement. Supply a
-NetBird personal access token at the hidden prompt or via `NB_PAT`. Create one
-in [the dashboard](https://bird.blit.cc) under User settings → Personal access
-tokens. Choose a short expiry and save it in 1Password if needed again. The token
-needs peer and route read access and route write access for apply. Keep it
-out of shell history. Use the jaritanet kubeconfig context.
+Cilium uses Kubernetes IPAM and native routing. The host guard in
+`packages/hetzner/scripts/netbird-routing.sh` filters forwarded traffic
+independently of peer ACLs. The controller on sympathy watches Nodes and
+publishes changes to the underlying mesh. Pulumi manages the controller
+and its credentials only. Leave Tailscale subnet routing off.
 
-Review the preview, then run `mise run netbird:rebuild-routes --apply`.
-The task creates missing routes and updates matching records in place.
-It never deletes routes. Resolve changed peer ownership or overlapping
-subnets manually. Rerun after an interrupted apply and expect zero changes,
-then run the mesh and gateway checks above.
+The controller adopts `k3s-sympathy`, `k3s-lady` and `k3s-kratt` by network
+ID, server peer and distribution group. It only updates existing pod
+routes. Keep `k3s-api` (10.99.0.1/32) separately on sympathy with the
+server group and masquerading off. Verify it manually during recovery.
+
+1. Create a dedicated NetBird service user with the narrowest available
+   role for listing peers and routes and updating routes. Verify its
+   effective permissions before issuing an expiring token. The controller's
+   ownership checks do not restrict what the token itself can do.
+2. Run `mise run secret env.ROUTE_SYNC_TOKEN` and paste the token at the
+   hidden prompt. This stores it in the pulumi item in 1Password. Pulumi
+   marks it secret and mounts it only in the controller on sympathy.
+   Repeat to rotate. The controller rereads the mounted token each cycle.
+3. Run `mise run pulumi -- preview`, review the changes and deploy with
+   `mise run pulumi -- up`. Without the token the deployment is omitted.
+   With just the token it previews. Inspect
+   `kubectl --context jaritanet -n jaritanet logs deployment/netbird-routes`
+   and compare any proposed changes with
+   `kubectl --context jaritanet get nodes -o custom-columns=NAME:.metadata.name,CIDR:.spec.podCIDR`.
+4. Set `printf true | mise run secret env.ROUTE_SYNC_APPLY` and repeat
+   preview and deployment to enable writes. Check for convergence in the
+   logs and run the checks above. A failed sync backs off to one minute.
+   Gateway startup never waits for the controller.
+
+## Rollback and manual recovery
+
+Pause writes with
+`kubectl --context jaritanet -n jaritanet scale deployment/netbird-routes --replicas=0`
+and wait for the pod to exit. Remove ROUTE_SYNC_APPLY from the 1Password
+item and redeploy to return to preview. Removing both fields and redeploying
+removes the controller. Neither operation reverts previous route changes.
+Revoke unused tokens.
+
+Missing or terminating Nodes freeze updates. Wait for replacement Nodes
+and check their InternalIPs and peer addresses against `tools/netbird/pods.ts`
+and the host guard. Re-enrolment with a different peer ID requires manual
+ownership review. For a permanent removal, retire the route and update
+the inventory and guard together. For a cyclic swap, schedule downtime,
+record the old settings and remove only the affected pod routes in the
+dashboard after confirming ownership. The controller never deletes routes.
+
+Run `mise run netbird:rebuild-routes` with a NetBird token at the hidden
+prompt or via `NB_PAT`. Check the dashboard for missing records and overlaps
+before using `mise run netbird:rebuild-routes --apply`. This manual path
+can create missing pod routes. After an interrupted apply, preview again
+against fresh lists. Expect zero changes, run the checks above, then
+resume the controller through Pulumi.
