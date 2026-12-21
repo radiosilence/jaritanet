@@ -25,6 +25,9 @@
 #          releases more than one thing — this one releases each of its
 #          containers — because "the latest release" is otherwise repo-wide,
 #          and an entry would take the version of whatever released last.
+#   minimumReleaseAge
+#          minutes a release must have been out before it is taken. The release
+#          already pinned stays eligible whatever its age.
 #   helmIndex, chart
 #          a Helm chart's repository index and the chart's name in it. Upstream
 #          can cut the GitHub release before publishing the chart, and a pin the
@@ -48,6 +51,7 @@
 - app: NetBird
   repo: netbirdio/netbird
   tagPrefix: "v0.85."
+  minimumReleaseAge: 10080 # 7 days
   file: packages/infra/src/versions.ts
   key: netbird
   value: "docker.io/netbirdio/netbird-server:{version}"
@@ -55,8 +59,11 @@
     script: packages/hetzner/scripts/install-netbird.sh
     asset: "netbird_{version}_linux_{arch}.tar.gz"
 
+# Its minors come weekly and are followed; a major moves by hand.
 - app: NetBird Dashboard
   repo: netbirdio/dashboard
+  tagPrefix: "v2."
+  minimumReleaseAge: 10080 # 7 days
   file: packages/infra/src/versions.ts
   key: netbirdDashboard
   value: "docker.io/netbirdio/dashboard:v{version}-rootless"

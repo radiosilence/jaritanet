@@ -196,6 +196,7 @@ export function createAuth(
         template: {
           metadata: { labels: { app: REDIS } },
           spec: {
+            automountServiceAccountToken: false,
             ...(conf.node && {
               nodeSelector: { "kubernetes.io/hostname": conf.node },
             }),
@@ -270,6 +271,7 @@ export function createAuth(
             },
           },
           spec: {
+            automountServiceAccountToken: false,
             ...(conf.node && {
               nodeSelector: { "kubernetes.io/hostname": conf.node },
             }),

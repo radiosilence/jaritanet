@@ -104,7 +104,8 @@ if (import.meta.main) {
     test "$(k get deploy netbird -o jsonpath='{.spec.replicas}')" = 1
     stage=$(mktemp -d "$PWD"/.netbird.XXXXXXXX)
     trap 'rm -rf "$stage"' EXIT
-    k get secret netbird -o jsonpath='{.data.store-id}' | base64 -d > "$stage/store-id"
+    config=$(k get deploy netbird -o jsonpath='{.spec.template.spec.volumes[?(@.name=="config")].secret.secretName}')
+    k get secret "$config" -o jsonpath='{.data.store-id}' | base64 -d > "$stage/store-id"
     test -s "$stage/store-id"
   `;
   const stop = `

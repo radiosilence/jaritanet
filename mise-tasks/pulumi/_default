@@ -60,6 +60,10 @@ export JARITANET_SECRETS
 # A session token left by another AWS login would be sent with R2's keys.
 unset AWS_SESSION_TOKEN
 
+# The item has been read, and neither the program nor its providers sign in to
+# 1Password.
+unset OP_SERVICE_ACCOUNT_TOKEN
+
 # A checkpoint is written in full after every step of an update and copied into
 # the stack's history once per update; compressed, each is a sixth the size.
 export PULUMI_DIY_BACKEND_GZIP=true

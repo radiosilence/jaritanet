@@ -43,6 +43,10 @@ export function serverConfig(
       logLevel: "info",
       logFile: "console",
       dataDir: "/var/lib/netbird",
+      disableAnonymousMetrics: true,
+      // While on, every start asks pkgs.netbird.io for the current databases and
+      // exits if it cannot. Off, only a start without databases does.
+      disableGeoliteUpdate: true,
       auth: {
         issuer,
         owner: { email: username, password: credentials.NETBIRD_OWNER_HASH },
@@ -51,7 +55,13 @@ export function serverConfig(
         dashboardRedirectURIs: [`${url}/nb-auth`, `${url}/nb-silent-auth`],
         cliRedirectURIs: ["http://localhost:53000/"],
       },
-      reverseProxy: { trustedHTTPProxies: [POD_CIDR] },
+      // Traefik, whose pod address changes; the ingress policy admits no other
+      // pod. NetBird takes forwarded addresses from anyone while `trustedPeers`
+      // is empty.
+      reverseProxy: {
+        trustedHTTPProxies: [POD_CIDR],
+        trustedPeers: [POD_CIDR],
+      },
       store: { engine: "sqlite", encryptionKey: credentials.NETBIRD_STORE_KEY },
     },
   };
@@ -70,10 +80,13 @@ export function createNetbird(
   const metadata = { name, namespace };
   const url = `https://${host}`;
   const config = serverConfig(url, credentials);
+  // Pulumi replaces a Secret whose contents change. Named by Pulumi, the new one
+  // exists before the Deployment moves to it; under a fixed name the old one
+  // would have to go first, and the Deployment with it.
   const secret = new k8s.core.v1.Secret(
-    name,
+    "netbird-config",
     {
-      metadata,
+      metadata: { namespace },
       stringData: {
         "config.yaml": pulumi.secret(JSON.stringify(config)),
         "store-id": createHash("sha256")
@@ -89,7 +102,7 @@ export function createNetbird(
       metadata,
       spec: {
         podSelector: { matchLabels: labels },
-        policyTypes: ["Ingress"],
+        policyTypes: ["Ingress", "Egress"],
         ingress: [
           {
             from: [
@@ -102,6 +115,34 @@ export function createNetbird(
             ports: [{ port: dashboard }, { port: backend }],
           },
           { ports: [{ protocol: "UDP", port: STUN_PORT }] },
+        ],
+        // The server checks for releases over HTTPS, fetches its geolocation
+        // databases when it has none, and resolves names at the gateway kubelet's public
+        // resolvers. The dashboard dials nothing.
+        // Cilium matches no node or pod by address, so this does not reach the
+        // server's own public name; it reads its signing keys in process.
+        egress: [
+          {
+            to: [
+              {
+                ipBlock: {
+                  cidr: "0.0.0.0/0",
+                  except: [
+                    "10.0.0.0/8",
+                    "172.16.0.0/12",
+                    "192.168.0.0/16",
+                    "169.254.0.0/16",
+                    "100.64.0.0/10",
+                  ],
+                },
+              },
+            ],
+            ports: [
+              { protocol: "TCP", port: 443 },
+              { protocol: "UDP", port: 53 },
+              { protocol: "TCP", port: 53 },
+            ],
+          },
         ],
       },
     },
@@ -129,13 +170,7 @@ export function createNetbird(
         strategy: { type: "Recreate" },
         selector: { matchLabels: labels },
         template: {
-          metadata: {
-            labels,
-            annotations: {
-              "jaritanet.radiosilence.dev/config-version":
-                secret.metadata.resourceVersion,
-            },
-          },
+          metadata: { labels },
           spec: {
             nodeSelector: { "kubernetes.io/hostname": gateway },
             // Use the gateway kubelet resolvers before remote pods are reachable.
@@ -151,7 +186,7 @@ export function createNetbird(
                 command: [
                   "sh",
                   "-c",
-                  `find ${state.mountPath} ! -user ${UID} -exec chown ${UID}:${UID} {} +`,
+                  `chmod 700 ${state.mountPath} && find ${state.mountPath} ! -user ${UID} -exec chown ${UID}:${UID} {} +`,
                 ],
                 securityContext: {
                   runAsUser: 0,
@@ -303,6 +338,27 @@ export function createNetbird(
     },
     { provider, dependsOn: [traefik, service] },
   );
+  // Every path of the identity provider, since a password can be tried at more
+  // than one of them. A sign-in is about fifteen requests, and the busiest
+  // client, one polling for a device code, sends twelve a minute. Keyed on the
+  // address Xray's PROXY header carries, an IPv6 caller by its /64.
+  const signInLimit = new k8s.apiextensions.CustomResource(
+    "netbird-sign-in-rate",
+    {
+      apiVersion: "traefik.io/v1alpha1",
+      kind: "Middleware",
+      metadata: { name: "netbird-sign-in-rate", namespace },
+      spec: {
+        rateLimit: {
+          average: 30,
+          period: "1m",
+          burst: 60,
+          sourceCriterion: { ipStrategy: { ipv6Subnet: 64 } },
+        },
+      },
+    },
+    { provider, dependsOn: [traefik] },
+  );
   const match = `Host(\`${host}\`)`;
   // Last of the chain, so what waits for it waits for a server that answers.
   return new k8s.apiextensions.CustomResource(
@@ -317,9 +373,15 @@ export function createNetbird(
         routes: [
           {
             kind: "Rule",
+            match: match + " && PathPrefix(`/oauth2`)",
+            middlewares: [{ name: signInLimit.metadata.name }],
+            services: [{ name, port: backend }],
+          },
+          {
+            kind: "Rule",
             match:
               match +
-              " && (PathPrefix(`/api/`) || PathPrefix(`/oauth2`) || PathPrefix(`/relay`) || PathPrefix(`/ws-proxy/`)) && " +
+              " && (PathPrefix(`/api/`) || PathPrefix(`/relay`) || PathPrefix(`/ws-proxy/`)) && " +
               ownerGuard,
             services: [{ name, port: backend }],
           },
