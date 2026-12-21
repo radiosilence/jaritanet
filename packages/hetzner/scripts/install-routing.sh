@@ -18,7 +18,10 @@ systemctl daemon-reload
 # A running client keeps the backend it started with.
 if systemctl is-active --quiet netbird.service && nft list table ip netbird >/dev/null 2>&1; then
   systemctl restart netbird.service
-  timeout 60 sh -c 'until ip link show wt0 >/dev/null 2>&1; do sleep 1; done'
+  if ! timeout 60 sh -c 'until ip link show wt0 >/dev/null 2>&1; do sleep 1; done'; then
+    echo "NetBird did not bring wt0 back within 60s of a restart" >&2
+    exit 1
+  fi
 fi
 
 # NetBird rebuilds its input chain whenever its engine restarts, which it does
@@ -41,4 +44,8 @@ WantedBy=timers.target
 UNIT
 systemctl daemon-reload
 systemctl enable --now jaritanet-mesh.timer
-/usr/local/sbin/jaritanet-mesh-routing refresh
+# Through the unit, so this and a run the timer started cannot both insert.
+if ! systemctl start jaritanet-mesh.service; then
+  journalctl -u jaritanet-mesh.service -n 5 --no-pager >&2
+  exit 1
+fi

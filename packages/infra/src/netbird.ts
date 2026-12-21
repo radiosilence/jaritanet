@@ -256,7 +256,8 @@ export function createNetbird(
     { provider, dependsOn: [deployment] },
   );
   const match = `Host(\`${host}\`)`;
-  new k8s.apiextensions.CustomResource(
+  // Last of the chain, so what waits for it waits for a server that answers.
+  return new k8s.apiextensions.CustomResource(
     "netbird-ingress",
     {
       apiVersion: "traefik.io/v1alpha1",
