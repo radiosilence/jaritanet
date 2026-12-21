@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="Preview NetBird cluster routes or reconcile with --apply (#2055)"
+# Temporary until https://github.com/radiosilence/jaritanet/issues/2055
+set -euo pipefail
+if [[ -z ${NB_PAT:-} ]]; then
+  read -rsp 'NetBird personal access token: ' NB_PAT
+  echo
+  export NB_PAT
+fi
+exec node tools/netbird/rebuild-routes.ts "$@"
