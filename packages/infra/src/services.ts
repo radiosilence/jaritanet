@@ -170,6 +170,13 @@ export function zoneFor(zones: Zone[], hostname: string) {
   );
 }
 
+const relayKey = (id: string) =>
+  new random.RandomBytes(`koan-push-relay-${id}`, { length: 32 }).base64;
+
+function withRouteOptions(route: Route, options: Partial<Route>): Route {
+  return { ...route, ...options };
+}
+
 export function createServices(ctx: EstateContext) {
   const { provider, hostnames } = ctx;
   const ns = ctx.namespace;
@@ -228,8 +235,6 @@ export function createServices(ctx: EstateContext) {
     // relay's revocation table is keyed by it. A new handle key is added
     // beside this one, never in its place.
     const apnsPem = pulumi.secret(ctx.koanApnsKey);
-    const relayKey = (id: string) =>
-      new random.RandomBytes(`koan-push-relay-${id}`, { length: 32 }).base64;
     new k8s.core.v1.Secret(
       "koan-push-relay",
       {
@@ -309,10 +314,9 @@ export function createServices(ctx: EstateContext) {
       },
     });
     add({
-      routes: relay.routes.map((route) => ({
-        ...route,
-        middlewares,
-      })),
+      routes: relay.routes.map((route) =>
+        withRouteOptions(route, { middlewares }),
+      ),
     });
   }
   add(
@@ -406,10 +410,9 @@ export function createServices(ctx: EstateContext) {
     add({
       routes: site.routes.map((route) =>
         route.external
-          ? {
-              ...route,
+          ? withRouteOptions(route, {
               middlewares: [...limits, ...(route.middlewares ?? [])],
-            }
+            })
           : route,
       ),
     });
@@ -533,11 +536,9 @@ export function createServices(ctx: EstateContext) {
     // everything signed in as not.
     add({
       ...dither,
-      routes: dither.routes.map((route) => ({
-        ...route,
-        middlewares,
-        proxied: true,
-      })),
+      routes: dither.routes.map((route) =>
+        withRouteOptions(route, { middlewares, proxied: true }),
+      ),
     });
     const zone = zoneFor(ctx.zones, hostnames.dither);
     if (!zone) {

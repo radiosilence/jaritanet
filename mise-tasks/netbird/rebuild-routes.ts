@@ -117,8 +117,8 @@ if (import.meta.main) {
     throw new Error("Expected no arguments or --apply");
   let token = process.env.NB_PAT;
   if (!token && process.stdin.isTTY) {
-    console.error(
-      "Create a personal access token under User settings at https://bird.blit.cc",
+    process.stderr.write(
+      "Create a personal access token under User settings at https://bird.blit.cc\n",
     );
     token = execFileSync(
       "bash",
@@ -131,7 +131,7 @@ if (import.meta.main) {
         stdio: ["inherit", "pipe", "inherit"],
       },
     );
-    console.error();
+    process.stderr.write("\n");
   }
   delete process.env.NB_PAT;
   if (!token) throw new Error("Missing NB_PAT");
@@ -161,16 +161,20 @@ if (import.meta.main) {
     (await api("peers")) as Peer[],
     (await api("routes")) as Route[],
   );
-  if (!changes.length) console.log("All four NetBird routes match.");
+  if (!changes.length) process.stdout.write("All four NetBird routes match.\n");
   for (const { old, body } of changes) {
-    console.log(
-      body.network_id,
-      old?.network ?? "create",
-      "->",
-      body.network,
-      "enabled, no masquerade",
+    process.stdout.write(
+      [
+        body.network_id,
+        old?.network ?? "create",
+        "->",
+        body.network,
+        "enabled, no masquerade",
+      ].join(" ") + "\n",
     );
     if (args.length)
+      // Stop on the first failed write so a retry can re-plan from live state.
+      // oxlint-disable-next-line no-await-in-loop
       await api(
         old ? "routes/" + encodeURIComponent(old.id) : "routes",
         old ? "PUT" : "POST",
@@ -178,5 +182,5 @@ if (import.meta.main) {
       );
   }
   if (changes.length && !args.length)
-    console.log("Preview only. Use --apply to write.");
+    process.stdout.write("Preview only. Use --apply to write.\n");
 }
