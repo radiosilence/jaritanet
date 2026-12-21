@@ -42,11 +42,10 @@ const targetSources = async (entries: Entries) => {
   return new Map(files.map((f, i) => [f, texts[i]!]));
 };
 
+const image = (os: string, architecture: string) => ({
+  platform: { os, architecture },
+});
 describe("holdsImage", () => {
-  const image = (os: string, architecture: string) => ({
-    platform: { os, architecture },
-  });
-
   it("takes a single image's manifest", () => {
     expect(holdsImage({ schemaVersion: 2, config: {}, layers: [] })).toBe(true);
   });
@@ -271,11 +270,13 @@ describe("targets against the real tree", () => {
 
   it("releases every tracked base image with a version it can bump", async () => {
     const entries = await tracked();
-    for (const entry of entries) {
-      if (!("release" in entry)) continue;
-      const version = await readFile(join(ROOT, entry.release), "utf8");
-      expect(bumpPatch(version), entry.release).toEqual(expect.any(String));
-    }
+    await Promise.all(
+      entries.map(async (entry) => {
+        if (!("release" in entry)) return;
+        const version = await readFile(join(ROOT, entry.release), "utf8");
+        expect(bumpPatch(version), entry.release).toEqual(expect.any(String));
+      }),
+    );
   });
 
   /**

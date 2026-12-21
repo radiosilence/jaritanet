@@ -52,11 +52,13 @@ export async function cycle(delay: number) {
     return 1000;
   } catch (error) {
     delay = Math.min(delay * 2, 60000);
-    console.error(
-      "Route sync failed, retry in",
-      delay,
-      "ms",
-      error instanceof Error ? error.message : "unknown error",
+    process.stderr.write(
+      [
+        "Route sync failed, retry in",
+        delay,
+        "ms",
+        error instanceof Error ? error.message : "unknown error",
+      ].join(" ") + "\n",
     );
   }
   return delay;
@@ -64,6 +66,8 @@ export async function cycle(delay: number) {
 
 if (import.meta.main) {
   let delay = 1000;
+  // Serialize reconciliations and back off before retrying.
+  /* oxlint-disable no-await-in-loop */
   for (;;) {
     delay = await cycle(delay);
     await sleep(delay);

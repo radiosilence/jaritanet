@@ -53,10 +53,7 @@ export function createRouteController(
   const data = Object.fromEntries(
     ["controller.ts", "routes.ts", "pods.ts"].map((file) => [
       file,
-      readFileSync(
-        new URL("../../../tools/netbird/" + file, import.meta.url),
-        "utf8",
-      ),
+      readFileSync(new URL("./routes/" + file, import.meta.url), "utf8"),
     ]),
   );
   const code = new k8s.core.v1.ConfigMap(

@@ -1,7 +1,7 @@
 import { expect, it, vi, afterEach } from "vitest";
 import fs from "node:fs";
-import { cycle } from "../../../tools/netbird/controller.ts";
-import { plan, reconcile } from "../../../tools/netbird/routes.ts";
+import { cycle } from "./routes/controller.ts";
+import { plan, reconcile } from "./routes/routes.ts";
 const peers = ["sympathy", "kratt", "lady"].map((name, i) => ({
   name,
   id: name,
@@ -15,7 +15,7 @@ const nodes = peers.map(({ name, ip }, i) => ({
     addresses: [{ type: "InternalIP", address: i ? ip : "10.99.0.1" }],
   },
 }));
-const routes = plan(nodes, peers, []).map(({ body }) => ({
+const routes = Array.from(plan(nodes, peers, []), ({ body }) => ({
   ...body,
   id: body.network_id,
 }));
@@ -131,6 +131,8 @@ it("preserves routes during outages or incomplete inventories", async () => {
       .mockResolvedValueOnce(Response.json(peers))
       .mockResolvedValueOnce(response);
     vi.stubGlobal("fetch", request);
+    // Each case replaces the global fetch mock.
+    // oxlint-disable-next-line no-await-in-loop
     await expect(reconcile(nodes, "test", "repair")).rejects.toThrow();
     expect(request).toHaveBeenCalledTimes(2);
   }
@@ -177,7 +179,7 @@ it("freezes during deletion and converges after a partially applied move", () =>
   replacement[1]!.spec.podCIDR = "10.42.5.0/24";
   const first = plan(replacement, peers, routes)[0]!;
   const partial = routes.map((r) =>
-    r.id === first.old!.id ? { ...first.body, id: r.id } : r,
+    r.id === first.old!.id ? Object.assign({ id: r.id }, first.body) : r,
   );
   expect(plan(replacement, peers, partial).map((c) => c.body.peer)).toEqual([
     "sympathy",

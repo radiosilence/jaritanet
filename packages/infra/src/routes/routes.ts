@@ -148,20 +148,24 @@ export async function reconcile(
     (await api("peers")) as Peer[],
     (await api("routes")) as Route[],
   );
-  if (!changes.length) console.log("All pod routes match.");
+  if (!changes.length) process.stdout.write("All pod routes match.\n");
   if (mode === "repair" && changes.some((c) => !c.old))
     throw new Error(
       "Missing pod route, check inventory and run manual recovery",
     );
   for (const { old, body } of changes) {
-    console.log(
-      body.network_id,
-      old?.network ?? "create",
-      "->",
-      body.network,
-      "enabled, no masquerade",
+    process.stdout.write(
+      [
+        body.network_id,
+        old?.network ?? "create",
+        "->",
+        body.network,
+        "enabled, no masquerade\n",
+      ].join(" "),
     );
     if (mode !== "preview")
+      // Apply moves in dependency order.
+      // oxlint-disable-next-line no-await-in-loop
       await api(
         old ? "routes/" + encodeURIComponent(old.id) : "routes",
         old ? "PUT" : "POST",
@@ -169,5 +173,5 @@ export async function reconcile(
       );
   }
   if (changes.length && mode === "preview")
-    console.log("Preview only. No writes.");
+    process.stdout.write("Preview only. No writes.\n");
 }

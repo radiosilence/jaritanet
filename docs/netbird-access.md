@@ -100,7 +100,7 @@ removes the controller. Neither operation reverts previous route changes.
 Revoke unused tokens.
 
 Missing or terminating Nodes freeze updates. Wait for replacement Nodes
-and check their InternalIPs and peer addresses against `tools/netbird/pods.ts`
+and check their InternalIPs and peer addresses against `packages/infra/src/routes/pods.ts`
 and the host guard. Re-enrolment with a different peer ID requires manual
 ownership review. For a permanent removal, retire the route and update
 the inventory and guard together. For a cyclic swap, schedule downtime,

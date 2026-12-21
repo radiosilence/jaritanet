@@ -29,7 +29,7 @@ import {
   TraefikConfSchema,
   ZonesConfSchema,
 } from "./schemas.ts";
-import { servers } from "../../../tools/netbird/pods.ts";
+import { servers } from "./routes/pods.ts";
 import { CLOUD_NODE } from "./nodes.ts";
 import { secrets } from "./secrets.ts";
 import { VERSIONS } from "./versions.ts";

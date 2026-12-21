@@ -46,14 +46,15 @@ const outs = (p: ReturnType<typeof buildProfile>) =>
     transport?: Record<string, string>;
   }[];
 
+const rules = (role: "admin" | "guest") =>
+  buildProfile({ name: "jc", role }, [node], exits).route.rules as {
+    ip_cidr?: string[];
+    ip_version?: number;
+    action?: string;
+  }[];
+const leaf = (p: ReturnType<typeof buildProfile>, tag: string) =>
+  outs(p).find((o) => o.tag === tag);
 describe("buildProfile IPv6", () => {
-  const rules = (role: "admin" | "guest") =>
-    buildProfile({ name: "jc", role }, [node], exits).route.rules as {
-      ip_cidr?: string[];
-      ip_version?: number;
-      action?: string;
-    }[];
-
   // A reset after the tun's handshake never triggers happy-eyeballs, so IPv6
   // is refused before sniff (after which reject only closes), and tailnet IPv6
   // is routed before that.
@@ -155,13 +156,8 @@ describe("buildProfile hy2 ports", () => {
     expect(t).toContain("hy2-primary-443");
     expect(t).toContain("hy2-primary-3478");
 
-    const outs = p.outbounds as { tag: string; server_port?: number }[];
-    expect(outs.find((o) => o.tag === "hy2-primary-443")?.server_port).toBe(
-      443,
-    );
-    expect(outs.find((o) => o.tag === "hy2-primary-3478")?.server_port).toBe(
-      3478,
-    );
+    expect(leaf(p, "hy2-primary-443")?.server_port).toBe(443);
+    expect(leaf(p, "hy2-primary-3478")?.server_port).toBe(3478);
   });
 
   it("pins the server's own certificate on every port and never skips verification", () => {
@@ -216,13 +212,9 @@ describe("buildProfile REALITY identities", () => {
   };
 
   it("gives each SNI its own outbound on the same credentials", () => {
-    const outs = buildProfile(admin, [node]).outbounds as {
-      tag: string;
-      uuid?: string;
-      tls?: { server_name?: string };
-    }[];
-    const first = outs.find((o) => o.tag === "reality-primary-koan");
-    const second = outs.find((o) => o.tag === "reality-primary-bing");
+    const p = buildProfile(admin, [node]);
+    const first = leaf(p, "reality-primary-koan");
+    const second = leaf(p, "reality-primary-bing");
 
     expect(first?.tls?.server_name).toBe("koan.rocks");
     expect(second?.tls?.server_name).toBe("www.bing.com");
@@ -404,8 +396,6 @@ describe("buildProfile hopping and extra ports", () => {
     hysteria: { ...node.hysteria, hop: { from: 50000, to: 59999 } },
     reality: { ...node.reality, altPorts: [2083] },
   };
-  const leaf = (p: ReturnType<typeof buildProfile>, tag: string) =>
-    outs(p).find((o) => o.tag === tag);
 
   it("hops one QUIC connection across the range, beside the fixed ports", () => {
     const p = buildProfile(admin, [wide]);
