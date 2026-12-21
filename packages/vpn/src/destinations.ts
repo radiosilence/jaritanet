@@ -76,8 +76,10 @@ export function hysteriaAcl(addresses: string[], tcp: number[], udp: number[]) {
 
 /**
  * ss-rust's ACL for an exit. It blocks a name when any address it resolves to
- * is listed. DNS and NetBird addresses go to the entry, so an exit needs no
- * exception.
+ * is listed, but looks the name up again to connect, and allows it when the
+ * first lookup fails, so only a destination given as an address is certain.
+ *
+ * DNS and NetBird addresses go to the entry, so an exit needs no exception.
  */
 export const EXIT_ACL = [
   "[outbound_allow_all]",

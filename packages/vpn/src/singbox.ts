@@ -344,8 +344,8 @@ export function buildProfile(
   client: "sing-box" | "sbr" = "sing-box",
 ) {
   const isAdmin = user.role === "admin";
-  // Guests resolve over DoH: Xray blackholes 127.0.0.0/8 for them before any
-  // freedom allow rule applies, so the gateway cache never answers a guest.
+  // Guests resolve over DoH: their Xray outbound blocks loopback, where the
+  // gateway cache listens.
   const resolver = isAdmin ? "gw-cache" : "cf-doh";
   // Guests get no exit axis — the ss PSK is never in their profile anyway.
   const effExits = isAdmin ? exits : [];

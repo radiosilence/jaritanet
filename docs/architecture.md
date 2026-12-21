@@ -973,10 +973,11 @@ entry dials an address nobody answers on. Read it with `netbird status` on
 the exit. The gateway's Kubernetes InternalIP belongs to `jnet0` and remains
 independent of its exit address.
 
-An exit reaches the public internet only. Its ACL blocks every private range, so
-leaving by lady does not lead to her LAN. ss-rust's rules cannot name a port, so
-the entries' own public addresses stay reachable through an exit: blocking them
-would block the websites there.
+An exit is for the public internet. Its ACL blocks every private range, so
+leaving by lady does not lead to her LAN. ss-rust looks a name up once to check
+it and again to connect, so for names the ACL depends on both answers agreeing.
+Its rules cannot name a port, so the entries' own public addresses stay reachable
+through an exit: blocking them would block the websites there.
 
 No kernel IP forwarding anywhere — ss-rust owns both ends of each flow
 (connection-level), so there's no return-path routing to misconfigure on a

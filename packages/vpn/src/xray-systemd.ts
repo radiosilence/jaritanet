@@ -24,9 +24,8 @@ import { XRAY_VERSION } from "./versions.ts";
  *
  * `user`-scoped routing only resolves once the inbound sniffs the flow, so the
  * inbound enables sniffing with `routeOnly` (route on the sniffed destination
- * without rewriting it). Outbounds are tagged (`direct` freedom, `block`
- * blackhole) and routing ends in an explicit `direct` default, so a non-guest
- * (matching no rule) proxies out cleanly instead of relying on ordering.
+ * without rewriting it). The outbounds and the routing are `xrayEgress`, shared
+ * with the DaemonSet.
  * Returns the shared REALITY params plus each user's per-node UUID.
  */
 export function createXraySystemd(
