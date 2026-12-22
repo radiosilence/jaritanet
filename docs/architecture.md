@@ -318,6 +318,35 @@ to go. In `/var/lib/koan`, move aside `koan.db`, `koan.db-wal`, `koan.db-shm`,
 beside a restored database corrupts it. Move the restored files in, make them
 owned by uid 1000, and scale back to 1.
 
+### The cluster's two tokens
+
+k3s on the gateway has a server token and an agent token. The server token
+admits further servers, authorises the supervisor's administrative calls, and is
+the key the datastore's bootstrap data is encrypted with: the cluster's CAs, its
+service account key and `server/cred/passwd`. Agents hold the other, which only
+admits agents. `k3s-node-config` mints it into
+`/etc/rancher/k3s/agent-token.secret` before k3s first starts and names it in
+`config.yaml.d/50-agent-token.yaml`; `mise run k3s:token` and the entry nodes
+read it.
+
+**Neither the drop-in nor the secret may change by itself.** Both decide what is
+in `passwd`, and k3s compares that file with the copy in the datastore. It starts
+once with a changed one, does not update the copy, and refuses every later start,
+the one after an automatic reboot included. To change the agent token, write the
+new secret, restart k3s, and at once run `k3s token rotate --new-token` with the
+current server token, which saves `passwd` to the datastore. Until its own copy
+is updated, an agent rejoins only on its client certificate, and only while its
+Node object exists.
+
+**A copy of the datastore opens only with the server token of its time.** The
+token is in the owner's Personal vault as "jaritanet k3s server token", and has
+to be saved again after each rotation. A backup that can be restored is one set,
+taken with k3s stopped: `db`, `cred`, `tls`, `token` and `agent-token` from
+`/var/lib/rancher/k3s/server`, with `k3s` and `node` from `/etc/rancher`. After
+an interrupted rotation, restore the set rather than delete `passwd`, which is
+what k3s's own error suggests: that allows one start and leaves the same fault
+for the next.
+
 ## Where the gateway's daemons run
 
 With `gateway.k3s` the cluster runs on the gateway itself, so Xray, Hysteria2
