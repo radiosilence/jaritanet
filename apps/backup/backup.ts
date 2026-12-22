@@ -152,8 +152,14 @@ export const copySeanced = (from: string, to: string) =>
 export const copyDither = (from: string, to: string) =>
   copyLive(join(from, "dither.db"), join(to, "dither.db"));
 
-/** What the gateway's Postgres holds, and a table with rows in it unless it was lost. */
-const POSTGRES = { mcp_gateway: "credentials", hydra: "hydra_client" };
+/**
+ * The gateway's databases, each with a table that only people signing in fill.
+ * Hydra's clients would not do, since `apps/auth` registers its own at each start.
+ */
+const POSTGRES = {
+  mcp_gateway: "credentials",
+  hydra: "hydra_oauth2_refresh",
+};
 
 /**
  * Dumps the gateway's databases as SQL. Unlike pg_dump's own format, an older
@@ -239,11 +245,14 @@ export const validateDither = (input: Buffer) =>
       throw new Error("dither's database has no users");
   });
 
-/** Throws unless the archive holds an intact database with a Soulseek account. */
+/**
+ * Throws unless the archive holds an intact database with a download in it. The
+ * account says nothing: séanced saves it in a new database when it signs in.
+ */
 export const validateSeanced = (input: Buffer) =>
   inspect(input, (dir) => {
-    if (!checkDatabase(join(dir, "slsk.db"), "SELECT 1 FROM accounts"))
-      throw new Error("séanced's database has no account");
+    if (!checkDatabase(join(dir, "slsk.db"), "SELECT 1 FROM jobs"))
+      throw new Error("séanced's database has no downloads");
   });
 
 /** Throws unless each dump is complete and its table in `POSTGRES` has a row. */

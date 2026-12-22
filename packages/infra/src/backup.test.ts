@@ -28,6 +28,8 @@ it("copies séanced's database without its logs, whether it runs or not", async 
   const db = new DatabaseSync(join(from, "slsk.db"));
   db.exec(`PRAGMA journal_mode = wal; PRAGMA user_version = 13;
     CREATE TABLE accounts (username TEXT);
+    CREATE TABLE jobs (title TEXT);
+    INSERT INTO accounts VALUES ('someone');
     CREATE TABLE folder_days (opens INTEGER);
     CREATE TABLE share_events (kind TEXT);
     CREATE TABLE search_terms (term TEXT);
@@ -45,8 +47,8 @@ it("copies séanced's database without its logs, whether it runs or not", async 
     INSERT INTO library_queue DEFAULT VALUES;
     DELETE FROM library_queue;`);
   await copySeanced(from, to);
-  expect(() => validateSeanced(pack(to))).toThrow("no account");
-  db.exec("INSERT INTO accounts VALUES ('someone')");
+  expect(() => validateSeanced(pack(to))).toThrow("no downloads");
+  db.exec("INSERT INTO jobs VALUES ('an album')");
 
   const check = async () => {
     await copySeanced(from, to);
@@ -93,11 +95,11 @@ it("refuses a dump of Postgres that is empty or cut short", () => {
     return () => validatePostgres(pack(to));
   };
   const gateway = dump("credentials", "1\ta\n");
-  const hydra = dump("hydra_client", "1\tb\n");
+  const hydra = dump("hydra_oauth2_refresh", "1\tb\n");
   expect(validate(gateway, hydra)).not.toThrow();
   expect(validate(dump("credentials", ""), hydra)).toThrow("no credentials");
-  expect(validate(gateway, dump("hydra_client", ""))).toThrow(
-    "no hydra_client",
+  expect(validate(gateway, dump("hydra_oauth2_refresh", ""))).toThrow(
+    "no hydra_oauth2_refresh",
   );
   expect(validate(gateway, hydra.slice(0, -60))).toThrow("cut short");
 });
