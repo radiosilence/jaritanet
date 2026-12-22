@@ -7,18 +7,11 @@ const PERMISSION = "Workers R2 Storage Bucket Item Write";
 /**
  * Makes R2 buckets, each with an S3 credential for its objects and nothing else.
  *
- * `apiToken` can make tokens, so it is this provider's alone. The stack's other
- * Cloudflare token is also Traefik's, inside the cluster, where one that can make
- * tokens would be worth stealing.
- *
  * The state's bucket is not made here, since the stack cannot run without it.
  */
-export function createR2(accountId: string, apiToken: string) {
-  const provider = new cloudflare.Provider("cloudflare-storage", {
-    apiToken: pulumi.secret(apiToken),
-  });
+export function createR2(accountId: string) {
   const permission = cloudflare
-    .getAccountApiTokenPermissionGroupsListOutput({ accountId }, { provider })
+    .getAccountApiTokenPermissionGroupsListOutput({ accountId })
     .results.apply((results) => {
       const group = results.find(({ name }) => name === PERMISSION);
       if (!group) throw new Error(`Cloudflare has no "${PERMISSION}"`);
@@ -30,7 +23,7 @@ export function createR2(accountId: string, apiToken: string) {
       name,
       { accountId, name, location: "weur" },
       // Only a hint when it is made, and read back in another form.
-      { provider, ignoreChanges: ["location"] },
+      {, ignoreChanges: ["location"] },
     );
     const token = new cloudflare.AccountToken(
       name,
@@ -48,7 +41,7 @@ export function createR2(accountId: string, apiToken: string) {
           },
         ],
       },
-      { provider, dependsOn: [bucket] },
+      { dependsOn: [bucket] },
     );
     return {
       endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
