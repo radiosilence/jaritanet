@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Verify every marked pod and node route uses NetBird"
+#MISE description="Verify every marked pod and node route uses NetBird, and matches a node's podCIDR"
 set -euo pipefail
 
 cluster() {
@@ -37,4 +37,10 @@ while read -r node _ src; do
       done
     ' sh "${cidr%.*}.1" "$ip" "$src" "$dev"
   done <<< "$nodes"
+  # A range no node has is a route left from before that node's range changed.
+  # check-mesh finds the other mistake, a range sent to the wrong node.
+  wt0=$(cluster -n kube-system exec "$pod" -c cilium-agent -- ip -4 route show table all dev wt0)
+  stale=$(comm -23 <(awk '$1 ~ /^10\.42\./ { print $1 }' <<< "$wt0" | sort -u) \
+    <(awk -v node="$node" '$1 != node { print $2 }' <<< "$nodes" | sort -u))
+  [[ -z $stale ]] || { echo "$node routes ranges that are not another node's podCIDR: $stale" >&2; exit 1; }
 done <<< "$nodes"

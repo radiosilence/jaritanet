@@ -272,8 +272,8 @@ and the service account CI reads the vault with. It runs as you: `op` signed in
 through the 1Password app, `cf auth login`, and `gh auth login`.
 
 Every update's checkpoint is kept in the bucket under `.pulumi/history/`. A run
-that dies mid-update leaves its lock under `.pulumi/locks/`, and a backend in a
-bucket has no `pulumi cancel`: once nothing is running, delete that object.
+that dies mid-update leaves the stack locked. Once nothing is running,
+`mise run pulumi -- cancel --yes -s main` clears the lock.
 CI's deploy writes the state only when it ends (`PULUMI_SKIP_CHECKPOINTS`),
 because each write is the whole state; CLAUDE.md describes recovering from a
 runner that died mid-deploy.
@@ -295,7 +295,7 @@ the `pulumi` item holds only the password's hash. See
 
 | Secret | Environment | Workflow | Purpose |
 |---|---|---|---|
-| `OP_SERVICE_ACCOUNT_TOKEN` | `production` | `ci-cd` (`deploy`) | Reads the `pulumi` item: the state's credentials and every secret |
+| `OP_SERVICE_ACCOUNT_TOKEN` | `production` | `ci-cd` (`deploy`, `netbird`) | Reads the `pulumi` item: the state's credentials and every secret |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | `backups` | `backup-freshness` | Reads the backup bucket and reports. Made by `mise run backups:setup` |
 | `APP_PRIVATE_KEY` | `update-apps` | `update-apps` | GitHub App key for version-bump commits (pairs with the `APP_ID` repo variable, passed as the action's `client-id`) |
 
@@ -315,6 +315,7 @@ TypeScript, and `secrets.ts` is the only thing that reads secrets.
 | `env.PULUMI_CONFIG_PASSPHRASE` | Yes | Encrypts the secrets in the state. Made by `mise run pulumi:bootstrap` |
 | `env.AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | Yes | The state bucket, through an account token that reaches only its objects. Made by `mise run pulumi:bootstrap` |
 | `env.CLOUDFLARE_API_TOKEN` | Yes | The Cloudflare provider's token, also handed to Traefik for the ACME DNS-01 challenge (DNS:Edit, Zone:Read) |
+| `env.NB_PAT` | Yes | Token of a NetBird service user with the Network Admin role, for [the account's own project](docs/netbird-account.md) |
 | `env.HCLOUD_TOKEN` | Yes | Hetzner API token, read by the provider. The cluster runs on the VPS it provisions, so this is not optional |
 | `secrets.githubClientSecret` | Yes | The OAuth app the identity provider authenticates people against |
 | `secrets.ubuntuProToken` | No | Ubuntu Pro, for kernel livepatch. Unset = patching and reboots still happen and only livepatch is skipped |
