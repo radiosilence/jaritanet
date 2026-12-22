@@ -18,7 +18,7 @@ as a systemd unit. How the cluster uses it is in
 The account's groups, policies and routes are declared in
 `packages/netbird/src/account.ts`, a Pulumi project of its own that CI applies on
 every run of `main`. Preview a change by hand before merging it, since a pull
-request has no plan:
+request's plan covers only the main stack:
 
 ```sh
 mise run netbird:account preview --diff --refresh -s main
