@@ -56,12 +56,6 @@ const SecretsSchema = z.strictObject({
    */
   koanApnsKey: z.string().optional(),
   /**
-   * Written by `mise run pictures:setup`: the R2 credential for the bucket koan
-   * keeps artists' pictures in. Both absent → koan keeps them in a folder.
-   */
-  koanPicturesKeyId: z.string().optional(),
-  koanPicturesSecret: z.string().optional(),
-  /**
    * Written by `mise run backups:setup`: the age public key NetBird's backups
    * are encrypted to, and the R2 credential that uploads them. All absent → no
    * backups.
@@ -83,9 +77,6 @@ const refineBackups = (s: z.infer<typeof SecretsSchema>) =>
   !!s.backupRecipient === !!s.backupSecretAccessKey &&
   !!s.backupAccessKeyId === !!s.backupSecretAccessKey;
 
-const refinePictures = (s: z.infer<typeof SecretsSchema>) =>
-  !!s.koanPicturesKeyId === !!s.koanPicturesSecret;
-
 const json = process.env.JARITANET_SECRETS;
 if (json === undefined) {
   throw new Error(
@@ -98,10 +89,6 @@ export const secrets = SecretsSchema.refine(refineSlsk, {
 })
   .refine(refineBackups, {
     message: "a backup* secret is missing: run `mise run backups:setup` again",
-  })
-  .refine(refinePictures, {
-    message:
-      "a koanPictures* secret is missing: run `mise run pictures:setup` again",
   })
   .parse({
     ...JSON.parse(json),

@@ -48,6 +48,10 @@ export const CloudflareConfSchema = z.object({
    * too, which the provider reads from `CLOUDFLARE_API_TOKEN` itself.
    */
   apiToken: z.string().min(1),
+  /**
+   * Makes R2 buckets and the tokens for them. Absent → none are made.
+   */
+  storageToken: z.string().min(1).optional(),
 });
 
 /**
