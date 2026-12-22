@@ -285,22 +285,25 @@ hosts freely.
 
 ### GitHub Actions secrets
 
-`mise run pulumi:bootstrap` configures the read-only deployment account.
+Each secret belongs to an environment that only `main` can use, so no pull
+request can read one. `mise run pulumi:bootstrap` makes the environments and the
+read-only deployment account.
 Run `mise run netbird:credentials seed` once to persist the keys in 1Password.
 The dashboard's owner signs in with the `NetBird` login in their Personal vault;
 the `pulumi` item holds only the password's hash. See
 [NetBird recovery](docs/architecture.md#netbird-recovery) before destroying the gateway.
 
-| Secret | Workflow | Purpose |
-|---|---|---|
-| `OP_SERVICE_ACCOUNT_TOKEN` | `ci-cd` (`preview`, `deploy`) | Reads the `pulumi` item: the state's credentials and every secret |
-| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | `backup-freshness` | In the `backups` environment, which only `main` can use: reads the backup bucket and reports. Made by `mise run backups:setup` |
-| `APP_PRIVATE_KEY` | `update-apps` | GitHub App key for version-bump commits (pairs with the `APP_ID` repo variable, passed as the action's `client-id`) |
+| Secret | Environment | Workflow | Purpose |
+|---|---|---|---|
+| `OP_SERVICE_ACCOUNT_TOKEN` | `production` | `ci-cd` (`deploy`) | Reads the `pulumi` item: the state's credentials and every secret |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | `backups` | `backup-freshness` | Reads the backup bucket and reports. Made by `mise run backups:setup` |
+| `APP_PRIVATE_KEY` | `update-apps` | `update-apps` | GitHub App key for version-bump commits (pairs with the `APP_ID` repo variable, passed as the action's `client-id`) |
 
-A pull request's plan is in the `preview` job's log. Pulumi redacts only what
-the program marks secret, and the logs of a public repository are public, so
-in Actions `mise run pulumi` also registers every value it read with the
-runner's masking.
+A pull request gets no plan; `mise run pulumi -- preview` gives one from a
+laptop, and `packages/infra/src/protect.ts` covers what a deploy must not
+replace. Pulumi redacts only what the program marks secret, and the logs of a
+public repository are public, so in Actions `mise run pulumi` also registers
+every value it read with the runner's masking.
 
 ### The `pulumi` item
 

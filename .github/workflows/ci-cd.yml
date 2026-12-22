@@ -331,67 +331,6 @@ jobs:
             exit 1
           fi
 
-  # `pulumi preview --refresh` against the live stack, so a resource that
-  # *replaces* (the gateway VPS) rather than updates is seen before merge. The
-  # plan is in this job's log, where `mise run pulumi` has masked every value
-  # it read from 1Password.
-  # --refresh is load-bearing: without it a preview never calls the cloud
-  # APIs, so a credential revoked since the last deploy reads as fine and only
-  # fails once it is too late to be a preview. Read-only.
-  preview:
-    name: Pulumi Preview
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.deploy == 'true'
-    permissions:
-      contents: read
-      packages: read
-    steps:
-      # A pull request from a fork is given no secrets. The token is on the
-      # steps that read it only, not the install, whose lifecycle scripts come
-      # from the lockfile the pull request controls.
-      - id: token
-        env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-        run: |
-          if [ -n "$OP_SERVICE_ACCOUNT_TOKEN" ]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::OP_SERVICE_ACCOUNT_TOKEN is not available to this run; skipping the preview."
-          fi
-
-      - name: Checkout
-        if: steps.token.outputs.ready == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Environment
-        if: steps.token.outputs.ready == 'true'
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
-        with:
-          install_args: node aube pulumi op jq
-
-      - name: Authenticate to GitHub Packages
-        if: steps.token.outputs.ready == 'true'
-        run: mise run auth
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Install Dependencies
-        if: steps.token.outputs.ready == 'true'
-        uses: endevco/aube-action@c0d7e61d732be4362538a371e6d9a910d2cb5be8 # v1.1.2
-        with:
-          version: 2.11.0
-          node-version: auto
-          run-install: true
-          install-args: --frozen-lockfile
-
-      - name: Preview
-        if: steps.token.outputs.ready == 'true'
-        run: mise run pulumi -- preview --non-interactive --refresh -s main
-        env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-
   # fmt, clippy and the tests for each Rust app the change touches. On the
   # floating `rust = "stable"` from mise.toml, where a compiler bump breaking is the
   # point; `binary` pins the toolchain that ships.
@@ -594,7 +533,7 @@ jobs:
     name: Checks
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    needs: [changes, actionlint, ts, styles, preview, rust, binary, image]
+    needs: [changes, actionlint, ts, styles, rust, binary, image]
     if: always()
     permissions: {}
     steps:
@@ -618,10 +557,15 @@ jobs:
   # while running, so a manual run's deploy and a push's never overlap and
   # neither is interrupted part-way. GitHub keeps one deploy waiting per group:
   # a third arriving replaces the waiting one, which shows as cancelled.
+  #
+  # Its 1Password token belongs to the `production` environment, which only
+  # main can use. `pulumi up` previews before it changes anything, so a plan
+  # that would replace what `packages/infra/src/protect.ts` lists stops there.
   deploy:
     name: Deploy
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    environment: production
     needs: [changes, checks]
     if: ${{ !cancelled() && needs.checks.result == 'success' && needs.changes.outputs.deploy == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     concurrency:
