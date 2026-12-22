@@ -26,11 +26,12 @@ mise run netbird:account up --refresh -s main
 ```
 
 The dashboard is for emergencies: the next run reverts a declared object to its
-declaration. Account settings, setup keys and the members of the device groups
-are managed only there. Do not declare the settings: provider 0.0.11 resets those it
-does not know. `env.NB_PAT`, the token of a service user with the
-Network Admin role, expires; make another under Team → Service Users and store
-it with `mise run secret env.NB_PAT`.
+declaration. Setup keys, the members of the device groups and any account setting
+that is not in `packages/netbird/src/settings.ts` are managed only there. The
+settings are written through the API, since provider 0.0.11 resets those it does not
+know. `env.NB_PAT` is the token of a service user with the Admin role, which is the
+least that can write settings. It expires; make another under Team → Service Users
+and store it with `mise run secret env.NB_PAT`.
 
 - To retire an object, delete it in the dashboard and then from `account.ts`,
   before the next run. Everything is protected, so removing the declaration alone
