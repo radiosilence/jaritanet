@@ -589,7 +589,9 @@ export function createServices(ctx: EstateContext) {
     // The worker reads uploads from R2 and puts what it makes there itself, at
     // URLs dither signs. It runs ffmpeg on what people upload, so Cloudflare's
     // addresses, which R2 answers on, are all it may reach beyond the cluster.
-    // The chart's `externalBucket` would open every one. Naming the host instead
+    // Every Cloudflare customer shares them, so what keeps an upload from
+    // calling out is dither's sandbox, which gives ffmpeg no sockets.
+    // The chart's `externalBucket` would open every address. Naming the host instead
     // (`toFQDNs`) sends the pod's lookups through Cilium's DNS proxy, which gets
     // no answers on the media node, and the worker then cannot find its queue.
     new k8s.apiextensions.CustomResource(
