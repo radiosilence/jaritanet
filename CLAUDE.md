@@ -38,7 +38,7 @@ A task that runs one command is an entry in `mise.toml`'s `[tasks]`. Anything lo
 - `mise run pulumi -- <args>` - The Pulumi CLI with the stack's secrets from 1Password, and the only way to reach the stack, since the state's credentials are among them: `mise run pulumi -- preview`, `mise run pulumi -- up`. CI runs it too. On a laptop it needs `op` signed in through the 1Password app, and nothing else
 - `mise run secret [<item>/]<section>.<name>` - Set a field of the `pulumi` item, or of `<item>`, (`secrets.<name>` or `env.<VARIABLE>`) from stdin, in place of `pulumi config set --secret`
 - `mise run backups:setup` - Make or repair what the backups of NetBird and koan need: the R2 bucket with its lock and expiry, the encryption key in the Personal vault, the upload credential, and the GitHub environment `backup-freshness` reads. Safe to run again
-- `mise run pulumi:bootstrap` - Make or repair everything Pulumi needs before it can run: the R2 state bucket and its token, the 1Password vault and passphrase, and CI's service account. Each step looks before it makes anything, so it is safe to run again
+- `mise run pulumi:bootstrap` - Make or repair everything Pulumi needs before it can run: the R2 state bucket and its token, the 1Password vault and passphrase, CI's service account, and the GitHub environments that hold CI's secrets. Each step looks before it makes anything, so it is safe to run again
 - `mise run check` - Lint, actionlint, format, typecheck and test. They are independent, so mise runs them in parallel and a failure stops only its dependents.
 - `mise run deps:audit` - Report npm and RustSec advisories and outdated dependencies, without changing anything
 - `mise run deps:bump` - Bump the npm packages `aube outdated` reports (which respects `minimumReleaseAge`), refresh the lockfile for transitive advisories, and `cargo update` each Rust app. `@radiosilence/*` is left to `update-apps`, and `@types/node` stays on its node major. Cargo has no age gate, so read the lockfile diff
@@ -296,7 +296,7 @@ each relying party knowing how identity works is the thing being removed.
 - **Metrics** — Grafana opens on a triage page rather than on its own onboarding: the worst disk, the worst container, anything unmeasured, and the nearest certificate expiry, each coloured and named. Anything summed per pod excludes `container=""` — cAdvisor reports the pod-level cgroup alongside its containers under the same `pod` label, so a naive `sum by (pod)` reads double. Cilium exports its own counters and Hubble's flow metrics alongside, including `hubble_drop_total{reason="POLICY_DENIED"}` — the NetworkPolicies in this repo were decorative under flannel and are enforced under Cilium, and that counter is how the difference stops being a belief. Both metrics servers sit on the same hostNetwork agent pod, so they are scraped as static targets on the node rather than discovered from a `prometheus.io/port` annotation that can only name one of them.
 - **Cloudflare** — DNS. A records pointing at VPS or server IP, plus Fastmail MX/DKIM and Bluesky ATProto records. Two names are proxied: the opt-in `xray.xhttp` hostname, and dïther's, which Cloudflare caches (docs/architecture.md, "dïther behind Cloudflare's cache").
 - **Gateway** — Hetzner, authenticated by `HCLOUD_TOKEN` from the `pulumi` item in 1Password. `gateway.k3s` is required: the box provides the cluster.
-- **Transports in the cluster** — the cluster runs on the gateway, so xray, hysteria and unbound are DaemonSets there rather than systemd units installed over SSH. All three are `hostNetwork` (they must own the host's real ports, see real client addresses, and treat `127.0.0.1` as the host's loopback), which is also why a DaemonSet: two replicas can never share a node, so "one per matching node" is the shape rather than something an update strategy has to work around. They select on the `jaritanet.radiosilence.dev/vpn-entry` node label (`VPN_ENTRY_LABEL`, read once and passed to both the gateway's `NodePatch` and every nodeSelector as a required argument, so they cannot drift apart), so which machine serves an entry is a property of that machine — `lady` joining the cluster does not make it a VPN entry. Their keys and passwords are Pulumi-held rather than minted on the box: an on-box secret cannot follow a rescheduled pod, and reading one back over SSH is the coupling the move exists to remove. The `-systemd` variants stay for the edges. The NetBird client is the exception, a systemd unit on every node: an agent's k3s takes its NetBird address as `node-ip`, so the client must be running before the cluster it would otherwise run in. The gateway's `node-ip` is on `jnet0` instead, so the control plane starts with no mesh at all. Tailscale runs only on `lady`, for emergency SSH (`recovery-access.ts`).
+- **Transports in the cluster** — the cluster runs on the gateway, so xray, hysteria and unbound are DaemonSets there rather than systemd units installed over SSH. All three are `hostNetwork` (they must own the host's real ports, see real client addresses, and treat `127.0.0.1` as the host's loopback), which is also why a DaemonSet: two replicas can never share a node, so "one per matching node" is the shape rather than something an update strategy has to work around. They select on the `jaritanet.radiosilence.dev/vpn-entry` node label (`VPN_ENTRY_LABEL`, read once and passed to both the gateway's `NodePatch` and every nodeSelector as a required argument, so they cannot drift apart), so `lady` joining the cluster does not make it a VPN entry. Xray and Hysteria2 are also one DaemonSet and one Secret per entry, pinned to the node by name, because an agent can change its own labels and the pod brings that entry's credentials with it. Their keys and passwords are Pulumi-held rather than minted on the box: an on-box secret cannot follow a rescheduled pod, and reading one back over SSH is the coupling the move exists to remove. The `-systemd` variants stay for the edges. The NetBird client is the exception, a systemd unit on every node: an agent's k3s takes its NetBird address as `node-ip`, so the client must be running before the cluster it would otherwise run in. The gateway's `node-ip` is on `jnet0` instead, so the control plane starts with no mesh at all. Tailscale runs only on `lady`, for emergency SSH (`recovery-access.ts`).
 - **k3s upgrades** — Rancher's system-upgrade-controller, deployed from its pinned release manifests, plus a server Plan and an agent Plan both reading `k3s.version`. Reach comes from cluster membership rather than a route to the box, which is the only thing that works for a node joined from a cloud-init seed: Pulumi never created it, holds no key for it and has no address for it, so break-glass SSH does not help either. The server Plan cordons rather than drains — the gateway is the only server, so a drain would evict the cluster to nowhere — and agents drain, which leaves the DaemonSet transports running. `k3s.version` and `k3s.ciliumVersion` reach the fleet by separate paths (Plan vs Helm) and must pair, so `CILIUM_K8S_SUPPORT` in `@jaritanet/hetzner` encodes Cilium's tested Kubernetes ranges and `K3sConfSchema` fails to parse a half-bump — a red preview instead of a cluster that comes up healthy and moves no packets. The version updater moves each to the newest patch of its pinned minor; a minor moves by hand, in `infra/src/versions.ts` and the entry's `tagPrefix` together.
 
 ## GitHub Actions
@@ -360,16 +360,18 @@ touching branch protection.
    so they only move forward. Nothing deploys a commit tag.
 3. **Release** — see below.
 
-**Pulumi preview** runs on pull requests that reach the stack: `pulumi preview
---refresh`, with the plan in the job's log. It surfaces resource
-**replacements** (the gateway VPS) before merge, and the refresh is what makes
-it call the cloud APIs, so a credential revoked since the last deploy fails
-here rather than mid-deploy. It is the only CI job holding the 1Password token
-(CD's deploy holds the same one), so a pull request's program runs with every
-credential the stack has, the state bucket's write access included; a fork's
-pull request is given no secrets, and the job skips with a notice. Its GitHub
-token needs no write scope; the only CI job with one is `image`, whose
-`packages: write` pushes to GHCR.
+**Production secrets are for `main` only.** The 1Password token belongs to the
+`production` environment and the updater's App key to `update-apps`, and each
+environment admits only `main`, so no job of a pull request can use either.
+`mise run pulumi:bootstrap` makes both and their branch rules.
+
+So a pull request has no plan. `infra/src/protect.ts` lists what a deploy refuses
+to replace or delete, and says how to do it deliberately. For a change whose plan
+is in doubt, run `mise run pulumi -- preview --refresh -s main` from its branch
+before merging.
+
+The only CI job with a write scope is `image`, whose `packages: write` pushes to
+GHCR.
 
 #### Containers
 

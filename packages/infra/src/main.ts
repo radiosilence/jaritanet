@@ -76,6 +76,7 @@ import {
   UID,
 } from "./netbird.ts";
 import { createGateway } from "./gateway.ts";
+import { protectIrreplaceable } from "./protect.ts";
 import type { Route } from "@jaritanet/k8s";
 import {
   createServices,
@@ -87,6 +88,7 @@ import { createRecoveryAccess } from "./recovery-access.ts";
 
 export default async function () {
   warnUnlessCleanMain();
+  protectIrreplaceable();
   const zones = resolveZones(zoneConfs, cloudflare.accountId);
 
   // sing-box nodes for the edges. The gateway and the entry nodes are prepended
@@ -355,7 +357,7 @@ export default async function () {
     keyPrefix: `${node.name}-`,
   });
 
-  // The transports' parameters, from their pods. One Xray for every entry
+  // The transports' parameters, from their pods. One Xray per entry
   // node, each presenting its own identity.
   const xrayConf = gatewayConf.xray;
   const xray =
@@ -377,8 +379,8 @@ export default async function () {
       [...transportDeps, traefikRelease],
     );
 
-  // A reinstalled entry may still have its label. Waiting for the shared
-  // DaemonSet would block the SSH work that brings that entry back online.
+  // A reinstalled entry may still have its label. Waiting for its
+  // DaemonSets would block the SSH work that brings that entry back online.
   //
   // NetBird's server comes first because the host installs behind this may
   // restart its clients. A restarting client drops its tunnels until it has
