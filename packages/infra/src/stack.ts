@@ -367,6 +367,10 @@ export const telegram =
       })
     : undefined;
 
+/** R2's S3 endpoint, for the account the stack's own state is in. */
+export const R2 =
+  "https://365e5168438376dc99d7ee2aedef4624.r2.cloudflarestorage.com";
+
 /**
  * Where NetBird's state is copied to, and how it is encrypted. Absent until
  * `mise run backups:setup` has made the bucket and its credential.
@@ -376,7 +380,7 @@ export const backups =
   secrets.backupAccessKeyId &&
   secrets.backupSecretAccessKey
     ? {
-        url: "https://365e5168438376dc99d7ee2aedef4624.r2.cloudflarestorage.com/jaritanet-backups",
+        url: `${R2}/jaritanet-backups`,
         recipient: secrets.backupRecipient,
         accessKeyId: secrets.backupAccessKeyId,
         secretAccessKey: secrets.backupSecretAccessKey,

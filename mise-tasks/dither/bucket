@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+#MISE description="Make or repair dïther's R2 bucket and the credential it uses it with"
+#
+# Looks before it makes anything, so it is safe to run again. Run it signed in as
+# yourself to 1Password and Cloudflare (`cf auth login`, with
+# `account_api_tokens:create`). The credential reaches this bucket and no other.
+set -euo pipefail
+bucket=jaritanet-dither
+secret="$MISE_TASK_DIR/../secret"
+# shellcheck source=tools/r2.sh
+. tools/r2.sh
+
+make_bucket "$bucket"
+held=$(field ditherAccessKeyId)
+if [ -z "$held" ] || [ "$held" != "$(id_of jaritanet-dither)" ] || [ -z "$(field ditherSecretAccessKey)" ]; then
+  pair=$(token jaritanet-dither "Workers R2 Storage Bucket Item Write" "$bucket")
+  # The id last: one that matches the live token marks the pair as complete.
+  printf '%s' "${pair#* }" | "$secret" secrets.ditherSecretAccessKey
+  printf '%s' "${pair% *}" | "$secret" secrets.ditherAccessKeyId
+fi
+say "done"

@@ -650,6 +650,10 @@ exit 1`,
     discogsToken: secrets.discogsToken,
     acoustidClient: secrets.acoustidClient,
     koanApnsKey: secrets.koanApnsKey,
+    ditherBucket: {
+      accessKeyId: secrets.ditherAccessKeyId,
+      secretAccessKey: secrets.ditherSecretAccessKey,
+    },
     transmet:
       secrets.transmetPassword && secrets.transmetPullToken
         ? {

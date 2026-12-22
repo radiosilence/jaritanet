@@ -163,6 +163,7 @@ field joins the code before the item, and an old one leaves the item before the 
 | `env.NB_PAT` | yes | [The NetBird account](docs/netbird.md#changing-a-rule) |
 | `env.NETBIRD_*` | yes | The NetBird server's keys and the hash of its owner's password |
 | `secrets.githubClientSecret` | yes | The OAuth app people sign in with |
+| `secrets.ditherAccessKeyId`, `ditherSecretAccessKey` | yes | dïther's bucket in R2, made by `mise run dither:bucket` |
 | `secrets.vpnUsers` | no | VPN users, comma-separated, `+` marking an administrator: `jc+,guest1`. Without it there is one administrator |
 | `secrets.tailnetOauthClientSecret` | no | The Tailscale policy that allows emergency SSH to lady |
 | `secrets.backupRecipient`, `backupAccessKeyId`, `backupSecretAccessKey` | no | [Backups](docs/recovery.md#backups), made by `mise run backups:setup`. All or none, and they need the Telegram bot |

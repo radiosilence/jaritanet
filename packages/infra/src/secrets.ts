@@ -63,6 +63,9 @@ const SecretsSchema = z.strictObject({
   backupRecipient: z.string().startsWith("age1").optional(),
   backupAccessKeyId: z.string().optional(),
   backupSecretAccessKey: z.string().optional(),
+  /** dïther's R2 bucket, made by `mise run dither:bucket`. */
+  ditherAccessKeyId: z.string().min(1),
+  ditherSecretAccessKey: z.string().min(1),
   /** Ubuntu Pro, for livepatch. Absent → patches still land on reboot. */
   ubuntuProToken: z.string().optional(),
   /** Comma-separated; a trailing `+` marks an admin. See `parseVpnUsers`. */
