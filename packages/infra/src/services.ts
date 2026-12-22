@@ -613,7 +613,14 @@ export function createServices(ctx: EstateContext) {
     add(
       createMetamuse(provider, ns, {
         node: CLOUD_NODE,
-        callers: [{ "app.kubernetes.io/name": "koan" }, { app: "mcp-gateway" }],
+        callers: [
+          // The public demo has the same name, and only its instance differs.
+          {
+            "app.kubernetes.io/name": "koan",
+            "app.kubernetes.io/instance": "koan",
+          },
+          { app: "mcp-gateway" },
+        ],
         published: { hostname: hostnames.metamuse, key: metamuseKey },
         limits: { cpu: CLOUD_CORES, memory: "256Mi" },
         requests: { cpu: "10m", memory: "64Mi" },
