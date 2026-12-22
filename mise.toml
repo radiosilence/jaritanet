@@ -24,8 +24,11 @@ rust = { version = "stable", components = "rustfmt,clippy" }
 # Compiles auth's stylesheet (`mise run css`). Exact, because CI checks the
 # committed stylesheet against a rebuild.
 "github:tailwindlabs/tailwindcss" = "4.3.5"
-# Makes the state bucket and its token (`mise run pulumi:bootstrap`).
+# Makes the R2 buckets and their tokens (`mise run pulumi:bootstrap` and
+# `backups:setup`), and downloads a NetBird backup.
 "npm:cf" = "latest"
+# Decrypts a NetBird backup (`mise run netbird:state`).
+age = "1.4.0"
 
 [env]
 # oxlint, oxfmt, tsc and vitest are workspace binaries. On PATH, a task can name

@@ -54,6 +54,7 @@ import {
   MANAGED_BY,
   NAMESPACE,
   pagesSites,
+  backups,
   telegram,
   traefik,
   VPN_ENTRY_LABEL,
@@ -63,7 +64,13 @@ import {
 import { createEdge } from "./edge.ts";
 import { createEntryNode } from "./entry-node.ts";
 import { stageNetbird } from "./netbird-host.ts";
-import { createNetbird, NetbirdCredentials, STUN_PORT } from "./netbird.ts";
+import { createNetbirdBackup } from "./netbird-backup.ts";
+import {
+  createNetbird,
+  NetbirdCredentials,
+  STUN_PORT,
+  storeId,
+} from "./netbird.ts";
 import { createGateway } from "./gateway.ts";
 import type { Route } from "@jaritanet/k8s";
 import {
@@ -292,14 +299,27 @@ export default async function () {
   if (!bird || !birdZone)
     throw new Error("NetBird needs a hostname in a managed DNS zone");
   createServiceRecord(gw.vpsIp, birdZone, bird);
+  const netbirdCredentials = NetbirdCredentials.parse(process.env);
   const netbird = createNetbird(
     provider,
     nsName,
     gatewayConf.name,
     bird,
     traefikRelease,
-    NetbirdCredentials.parse(process.env),
+    netbirdCredentials,
   );
+  if (backups) {
+    if (!telegram)
+      throw new Error("Backups report their failures by Telegram: set it up");
+    createNetbirdBackup(
+      provider,
+      nsName,
+      gatewayConf.name,
+      storeId(netbirdCredentials),
+      backups,
+      telegram,
+    );
+  }
 
   // --- The gateway's own transports, in the cluster on the box they front ---
   //
