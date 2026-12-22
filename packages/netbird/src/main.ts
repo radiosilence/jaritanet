@@ -1,10 +1,11 @@
+import { isDeepStrictEqual } from "node:util";
 import { execFileSync } from "node:child_process";
 import * as pulumi from "@pulumi/pulumi";
 import * as z from "zod";
 import { groups, policies, routes } from "./account.ts";
 import { podRoutes } from "./nodes.ts";
 import { Provider, Resource } from "./provider.ts";
-import { Accounts, settingsUpdate } from "./settings.ts";
+import { Accounts } from "./settings.ts";
 
 const Live = z.array(
   z.object({
@@ -141,18 +142,18 @@ export default async function () {
     new Resource("Route", route.networkId, args, adopt(live));
   }
 
-  const [account] = Accounts.parse(await request("accounts"));
-  const update = settingsUpdate(account.settings);
-  if (update) {
-    const names = update.names.join(", ");
+  const live = await request("accounts");
+  const accounts = Accounts.parse(live);
+  if (!isDeepStrictEqual(live, accounts)) {
     if (pulumi.runtime.isDryRun()) {
-      pulumi.log.warn(`would change the account settings: ${names}`);
+      pulumi.log.warn("would change the account settings");
     } else {
-      await request(`accounts/${account.id}`, {
+      const [{ id, settings }] = accounts;
+      await request(`accounts/${id}`, {
         method: "PUT",
-        body: JSON.stringify({ settings: update.settings }),
+        body: JSON.stringify({ settings }),
       });
-      pulumi.log.info(`changed the account settings: ${names}`);
+      pulumi.log.info("changed the account settings");
     }
   }
 
