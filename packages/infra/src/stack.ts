@@ -368,6 +368,22 @@ export const telegram =
     : undefined;
 
 /**
+ * Where NetBird's state is copied to, and how it is encrypted. Absent until
+ * `mise run backups:setup` has made the bucket and its credential.
+ */
+export const backups =
+  secrets.backupRecipient &&
+  secrets.backupAccessKeyId &&
+  secrets.backupSecretAccessKey
+    ? {
+        url: "https://365e5168438376dc99d7ee2aedef4624.r2.cloudflarestorage.com/jaritanet-backups",
+        recipient: secrets.backupRecipient,
+        accessKeyId: secrets.backupAccessKeyId,
+        secretAccessKey: secrets.backupSecretAccessKey,
+      }
+    : undefined;
+
+/**
  * The login screen, at the hostname Hydra already stands at and split from it
  * by path. Beside `traefik` rather than among the services for the same reason:
  * traefik cannot be a service because it is what publishes them, and this

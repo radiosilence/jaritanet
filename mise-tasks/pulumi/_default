@@ -64,6 +64,28 @@ unset AWS_SESSION_TOKEN
 # 1Password.
 unset OP_SERVICE_ACCOUNT_TOKEN
 
+# Pulumi redacts a secret property but never a resource's id, and for several
+# random types the id is the generated value. Only the detailed displays print
+# ids, so in Actions the arguments are limited to those known not to. The ids in
+# the state are masked too, in case a later Pulumi prints one elsewhere; a value
+# made by this run is in no state yet, which is why the mask alone is not enough.
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+  for argument in "$@"; do
+    case "$argument" in
+      up | preview | --yes | --non-interactive | --refresh | -s | main) ;;
+      *)
+        echo "refusing \"$argument\" in Actions, where the log is public: allow it in mise-tasks/pulumi/_default only if it cannot print a resource's id" >&2
+        exit 1
+        ;;
+    esac
+  done
+  ids=$(pulumi stack export -s main |
+    jq -r '.deployment.resources[]? | select(.type | startswith("random:")) | .id // empty | select(length >= 8)')
+  while IFS= read -r id; do
+    [ -z "$id" ] || printf '::add-mask::%s\n' "${id//'%'/'%25'}" >&2
+  done <<<"$ids"
+fi
+
 # A checkpoint is written in full after every step of an update and copied into
 # the stack's history once per update; compressed, each is a sixth the size.
 export PULUMI_DIY_BACKEND_GZIP=true

@@ -243,27 +243,80 @@ sources. See [checks and access](netbird-access.md).
 
 ### NetBird recovery
 
-The gateway stores NetBird data in `/var/lib/jaritanet/netbird`. A snapshot
-includes the database key fingerprint. Restore checks it against the deployed
-Secret before stopping NetBird. Keep the matching 1Password fields.
+The gateway stores NetBird's state in `/var/lib/jaritanet/netbird`. A daily
+CronJob, `netbird-backup`, copies it to the `jaritanet-backups` bucket in R2
+while the server runs. Each database is copied with SQLite's online backup, so
+it is consistent, but two of them can be moments apart. The job checks the copy,
+encrypts it with [age](https://age-encryption.org) and uploads it.
 
-Use a personal 1Password session and the public SSH address. Both commands
-briefly stop NetBird. Run them outside a Pulumi deployment while public SSH
-to the gateway works. Back up before destroying sympathy and after changes
-to access or enrolment. Backups are manual.
+`mise run backups:setup` makes the bucket, the encryption key and the
+credentials, and the next deploy starts the job. The bucket refuses to delete or
+overwrite an object for 30 days and expires it at 35. R2 has no write-only
+permission, so the credential in the cluster can also list and read; what it
+reads is encrypted, and it cannot change the lock.
+
+The job reports a failure by Telegram and is silent otherwise. A copy without an
+account and a peer is a failure, since a server that lost its state starts an empty
+one. The `backup-freshness` workflow runs outside the cluster each morning and
+reports when the newest object is more than 24 hours old.
+
+A restore needs two keys, and neither can be made again:
+
+| Key | Where | Without it |
+|---|---|---|
+| The age private key | `jaritanet backup key` in the Personal vault | No object in the bucket can be read |
+| `NETBIRD_STORE_KEY` | the `pulumi` item in `JARITANET` | The archive opens, but the server cannot read the encrypted fields of its store, and every peer is enrolled again |
 
 ```sh
-mise run netbird:state backup <gateway-ip> --vault Personal
-mise run netbird:state restore <gateway-ip> <document-id> --vault Personal
+mise run netbird:state backup <gateway-ip>            # run the job now
+mise run netbird:state check <object>                 # download, decrypt and check
+mise run netbird:state restore <gateway-ip> <object>
 ```
 
-Backup reads the document back to verify it. Restore on a rebuilt gateway
-after the Deployment exists and before adding peers. It stages the snapshot,
-checks the database files and keeps the previous directory alongside it.
-Check the rollout, sign in with the managed credentials and verify the peer
-and policy lists. If the restored mesh fails, stop the Deployment and move the
-saved directory back before restarting. Without a backup a fresh stack starts
-an empty mesh. Test recovery before moving cluster routes.
+An object is named `netbird/<time>.tar.gz.age`; `cf r2 objects list
+--bucket-name jaritanet-backups` lists them. The id of a document in the
+Personal vault, which is where backups used to go, works in its place. `check`
+touches no host, so run it from time to time.
+
+Back up before destroying sympathy and after changes to access or enrolment.
+Restore on a rebuilt gateway after the Deployment exists and before adding
+peers, outside a Pulumi deployment and while public SSH works. It compares the
+archive's store key fingerprint with the deployed Secret before it stops
+NetBird, and keeps the previous directory alongside. Nothing records which NetBird
+version made a copy, so restore onto that version or a newer one. Check the rollout, sign in
+and verify the peer and policy lists. If the restored mesh fails, stop the
+Deployment and move the saved directory back before restarting. Without a backup
+a fresh stack starts an empty mesh.
+
+### koan recovery
+
+koan's accounts, API keys, playlists, and play history exist only in
+`/var/lib/koan` on `lady`. The CronJob `koan-backup` copies `koan.db`, `auth/`,
+and the settings files to the same bucket under `koan/`, in the same way and
+with the same age key. Covers are left out, since koan fetches them again, and
+so is the music library, which this does not back up.
+
+`kubectl create job -n jaritanet --from=cronjob/koan-backup <name>` runs it now.
+To unpack a copy, with `CLOUDFLARE_ACCOUNT_ID` set to the account in
+`packages/infra/Pulumi.yaml`'s `backend.url`:
+
+```sh
+umask 077 && mkdir restore
+cf r2 objects get koan/<time>.tar.gz.age --bucket-name jaritanet-backups > koan.age
+op read "op://Personal/jaritanet backup key/password" | age -d -i - koan.age | tar -xz -C restore
+```
+
+It holds password hashes and koan's private key, so delete it afterwards. For a
+trial restore anywhere else, leave out `auth/`: its key signs tokens the real
+server accepts.
+
+Restore onto the koan version that made the copy or a newer one, since an older
+one refuses the database. Stop koan, outside a Pulumi deployment, with
+`kubectl scale -n jaritanet deployment/koan --replicas=0`, and wait for its pod
+to go. In `/var/lib/koan`, move aside `koan.db`, `koan.db-wal`, `koan.db-shm`,
+`auth`, `config.toml`, and `config.local.toml`, whichever exist: an old `-wal`
+beside a restored database corrupts it. Move the restored files in, make them
+owned by uid 1000, and scale back to 1.
 
 ## Where the gateway's daemons run
 

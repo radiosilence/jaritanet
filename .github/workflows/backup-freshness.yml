@@ -1,0 +1,48 @@
+name: Backup freshness
+
+# Notices when backups stop, from outside the cluster that makes them. The job
+# in the cluster reports only its own failures. It holds a credential that can
+# read the bucket's ciphertext, and none of the stack's.
+on:
+  schedule:
+    - cron: "15 9 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  freshness:
+    name: Check the newest backup
+    # Set by `mise run backups:setup`, after everything the check reads and before
+    # the stack can start making backups.
+    if: vars.BACKUP_ENDPOINT != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: backups
+    steps:
+      - name: Check its age
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          ENDPOINT: ${{ vars.BACKUP_ENDPOINT }}
+        run: |
+          stale=0
+          for service in netbird koan; do
+            aws s3api list-objects-v2 --endpoint-url "$ENDPOINT" --bucket jaritanet-backups --prefix "$service/" --output json |
+              jq -er --arg s "$service" '[(.Contents // [])[] | {Key, Size, age: (now - (.LastModified | sub("\\..*|\\+.*|Z"; "") + "Z" | fromdate))}] | sort_by(.age)
+                | if length == 0 then error("there is no backup of \($s)")
+                  elif .[0].age > 24 * 3600 then error("the newest backup of \($s) is \(.[0].age / 3600 | floor) hours old")
+                  else "\(.[0].Key), \(.[0].Size) bytes" end' || stale=1
+          done
+          exit "$stale"
+
+      - name: Report by Telegram
+        if: failure()
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TOKEN" |
+            curl -fsS -o /dev/null -K - --data-urlencode "chat_id=$CHAT" --data-urlencode "text=Backups are stale or could not be checked: $RUN"

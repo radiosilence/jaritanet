@@ -211,6 +211,7 @@ Published from other repositories and consumed as dependencies: `@radiosilence/m
 
 - **`apps/auth`** — the login and consent provider Hydra delegates to
 - **`apps/files`** — static nginx over a read-only mount
+- **`apps/backup`** — copies the state of NetBird and koan while they run, encrypts it and uploads it to R2
 - **`apps/hysteria`** — upstream Hysteria2 with a file capability, so it binds :443 as nobody
 - **`apps/ip`** — ip.blit.cc: the caller's address and where it is, as JSON, from DB-IP's free databases
 - **`apps/koan-demo`** — koan's public demo, and the image of freely licensed music it plays
@@ -293,6 +294,7 @@ the `pulumi` item holds only the password's hash. See
 | Secret | Workflow | Purpose |
 |---|---|---|
 | `OP_SERVICE_ACCOUNT_TOKEN` | `ci-cd` (`preview`, `deploy`) | Reads the `pulumi` item: the state's credentials and every secret |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | `backup-freshness` | In the `backups` environment, which only `main` can use: reads the backup bucket and reports. Made by `mise run backups:setup` |
 | `APP_PRIVATE_KEY` | `update-apps` | GitHub App key for version-bump commits (pairs with the `APP_ID` repo variable, passed as the action's `client-id`) |
 
 A pull request's plan is in the `preview` job's log. Pulumi redacts only what
@@ -320,6 +322,7 @@ TypeScript, and `secrets.ts` is the only thing that reads secrets.
 | `secrets.acoustidClient` | No | AcoustID key for slsk's importer, which identifies folders by fingerprint when their tags are poor |
 | `secrets.transmetPassword` / `transmetPullToken` | No | transmet's password and the `read:packages` token its private image is pulled with. Both absent → not deployed |
 | `secrets.koanApnsKey` | No | koan's APNs key, to reach its iOS app while suspended |
+| `secrets.backupRecipient` / `backupAccessKeyId` / `backupSecretAccessKey` | No | The key the [backups](docs/architecture.md#netbird-recovery) of NetBird and koan are encrypted to and the R2 credential that uploads them. Made by `mise run backups:setup`, and need the Telegram bot. All or none |
 | `secrets.telegramBotToken` / `telegramChatId` | No | Shared bot + chat: the profile server notifies on a URL rotation, mariastew on a download finishing, the btrfs scrub with its monthly result. Absent → none of them sends anything |
 
 Everything else — the gateway's shape, the zones, the exits, NetBird's

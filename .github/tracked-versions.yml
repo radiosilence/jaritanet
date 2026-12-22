@@ -277,6 +277,21 @@
   release: apps/hysteria/VERSION
   value: "docker.io/tobyxdd/hysteria:v{version}"
 
+# What copies NetBird's state to R2, released from this repo.
+- app: backup
+  repo: radiosilence/jaritanet
+  tagPrefix: backup-v
+  file: packages/infra/src/versions.ts
+  key: backup
+  value: "ghcr.io/radiosilence/jaritanet-backup:{version}"
+
+- app: Node (backup base)
+  repo: nodejs/node
+  tagPrefix: "v24."
+  dockerfile: apps/backup/Dockerfile
+  release: apps/backup/VERSION
+  value: "docker.io/library/node:{version}-alpine"
+
 # The egress side: ss-rust on an exit node. Tracked by nothing until the pin
 # moved into the package — it had no config entry to name, so this file could
 # not see it and it sat on whatever the schema default happened to say.

@@ -95,7 +95,7 @@ jobs:
         # command rather than an answer, so every question is asked in a
         # condition.
         run: |
-          ts=true deploy=true styles=true auth=true serve_from_env=true ip=true files=true koan_demo=true hysteria=true
+          ts=true deploy=true styles=true auth=true serve_from_env=true ip=true files=true koan_demo=true hysteria=true backup=true
 
           base=HEAD^1
           if [ "$EVENT" = "push" ]; then
@@ -123,7 +123,7 @@ jobs:
           # while it waited, is released by the next run instead of dropped.
           version_of() {
             case $1 in
-              files | koan-demo | hysteria) git show "$2:apps/$1/VERSION" 2>/dev/null | tr -d '[:space:]' || : ;;
+              files | koan-demo | hysteria | backup) git show "$2:apps/$1/VERSION" 2>/dev/null | tr -d '[:space:]' || : ;;
               *) git show "$2:apps/$1/Cargo.toml" 2>/dev/null | sed -n 's/^version = "\(.*\)"/\1/p' | head -1 || : ;;
             esac
           }
@@ -133,7 +133,8 @@ jobs:
             {"app": "ip", "image": "jaritanet-ip", "rust": true},
             {"app": "files", "image": "jaritanet-files", "rust": false},
             {"app": "koan-demo", "image": "koan-demo", "rust": false},
-            {"app": "hysteria", "image": "jaritanet-hysteria", "rust": false}
+            {"app": "hysteria", "image": "jaritanet-hysteria", "rust": false},
+            {"app": "backup", "image": "jaritanet-backup", "rust": false}
           ]'
           for app in $(jq -r '.[].app' <<< "$apps"); do
             version=$(version_of "$app" HEAD)
@@ -211,11 +212,12 @@ jobs:
             touches '^apps/files/'"$github" '^apps/files/deploy/|/README\.md$' || files=false
             touches '^apps/koan-demo/'"$github" '^apps/koan-demo/deploy/|/README\.md$' || koan_demo=false
             touches '^apps/hysteria/'"$github" '^apps/hysteria/deploy/|/README\.md$' || hysteria=false
+            touches '^apps/backup/'"$github" '/README\.md$' || backup=false
           fi
 
           # A release builds what it ships, whatever the diff says.
-          on=$(jq -c --argjson auth "$auth" --argjson sfe "$serve_from_env" --argjson ip "$ip" --argjson files "$files" --argjson demo "$koan_demo" --argjson hy "$hysteria" \
-            'map(.app as $app | select(.release or ({"auth": $auth, "serve-from-env": $sfe, "ip": $ip, "files": $files, "koan-demo": $demo, "hysteria": $hy} | .[$app])))' <<< "$apps")
+          on=$(jq -c --argjson auth "$auth" --argjson sfe "$serve_from_env" --argjson ip "$ip" --argjson files "$files" --argjson demo "$koan_demo" --argjson hy "$hysteria" --argjson bk "$backup" \
+            'map(.app as $app | select(.release or ({"auth": $auth, "serve-from-env": $sfe, "ip": $ip, "files": $files, "koan-demo": $demo, "hysteria": $hy, "backup": $bk} | .[$app])))' <<< "$apps")
           for app in $(jq -r '.[].app' <<< "$on"); do
             case $app in
               auth) auth=true ;;
@@ -224,6 +226,7 @@ jobs:
               files) files=true ;;
               koan-demo) koan_demo=true ;;
               hysteria) hysteria=true ;;
+              backup) backup=true ;;
             esac
           done
           {
@@ -270,7 +273,7 @@ jobs:
           # What these jobs run on. Naming them is also what lets
           # shared_inputs.py tell a Rust or Pulumi bump in mise.toml from one
           # that reaches these jobs.
-          install_args: node aube
+          install_args: node aube age
 
       # `.npmrc` names a token file rather than an ${ENV}, because aube refuses
       # to expand environment variables in auth settings a project controls.
@@ -385,7 +388,7 @@ jobs:
 
       - name: Preview
         if: steps.token.outputs.ready == 'true'
-        run: mise run pulumi -- preview --non-interactive --diff --refresh -s main
+        run: mise run pulumi -- preview --non-interactive --refresh -s main
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
 
