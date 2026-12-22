@@ -66,7 +66,7 @@ import { createEdge } from "./edge.ts";
 import { CLOUD_NODE, KOAN_STATE, MEDIA_NODE } from "./nodes.ts";
 import { createEntryNode } from "./entry-node.ts";
 import { stageNetbird } from "./netbird-host.ts";
-import { createBackup } from "./backup.ts";
+import { createBackup, fromSecret } from "./backup.ts";
 import {
   createNetbird,
   NetbirdCredentials,
@@ -323,39 +323,57 @@ export default async function () {
     backUp({
       name: "netbird",
       node: gatewayConf.name,
-      uid: UID,
-      statePath: STATE_PATH,
+      state: { uid: UID, path: STATE_PATH },
       env: { STORE_ID: storeId(netbirdCredentials) },
     });
     if (hostnames.koan)
       backUp({
         name: "koan",
         node: MEDIA_NODE,
-        uid: 1000,
-        statePath: KOAN_STATE,
+        state: { uid: 1000, path: KOAN_STATE },
       });
     if (hostnames.dither)
       backUp({
         name: "dither",
         node: CLOUD_NODE,
-        uid: 65532,
-        statePath: "/var/lib/dither/state",
+        state: { uid: 65532, path: "/var/lib/dither/state" },
+        source: {
+          app: "garage",
+          port: 3900,
+          env: (host) => [
+            { name: "IMAGES_URL", value: `http://${host}:3900/dither` },
+            {
+              name: "IMAGES_KEY_ID",
+              ...fromSecret("garage-secrets", "access-key-id"),
+            },
+            {
+              name: "IMAGES_SECRET",
+              ...fromSecret("garage-secrets", "secret-access-key"),
+            },
+          ],
+        },
       });
     if (hostnames.slsk && hostnames.auth)
       backUp({
         name: "seanced",
         node: MEDIA_NODE,
-        uid: 1000,
-        statePath: "/var/lib/slsk/data",
+        state: { uid: 1000, path: "/var/lib/slsk/data" },
       });
     if (hostnames["mcp-gateway"] && hostnames.auth)
       backUp({
         name: "mcp-gateway",
         node: CLOUD_NODE,
-        postgres: {
-          service: "mcp-gateway-postgres",
-          user: "mcpgw",
-          secret: "mcp-gateway-secrets",
+        source: {
+          app: "mcp-gateway-postgres",
+          port: 5432,
+          env: (host) => [
+            { name: "PGHOST", value: host },
+            { name: "PGUSER", value: "mcpgw" },
+            {
+              name: "PGPASSWORD",
+              ...fromSecret("mcp-gateway-secrets", "postgres-password"),
+            },
+          ],
         },
       });
   }

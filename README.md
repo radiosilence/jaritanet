@@ -14,6 +14,9 @@ installs k3s on it and deploys everything into the cluster it made.
 
 NetBird connects the three. Each of them is also a VPN exit.
 
+This is one person's infrastructure, public to be read. Contributions are not
+accepted.
+
 - [docs/architecture.md](docs/architecture.md): how it fits together and why
 - [docs/netbird.md](docs/netbird.md): changing a mesh rule, adding a server, checking the mesh
 - [docs/recovery.md](docs/recovery.md): getting in when it is down, dead deploys, restoring backups

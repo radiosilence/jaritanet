@@ -440,7 +440,6 @@ for an empty library.
 
 A monthly scrub repairs bad copies and reports by Telegram, and a nightly snapshot
 of `music` covers deletion. Neither is a backup, since every copy is in one house.
-The same goes for dïther's images, in Garage on these drives.
 [Backups](recovery.md#backups) lists what is copied elsewhere.
 The Storage dashboard lists folders the scrub could not repair. Those have to be
 fetched again, because a snapshot shares the damaged blocks.

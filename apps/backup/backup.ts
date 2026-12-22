@@ -3,7 +3,7 @@
  * a public key and uploads it. `tools/netbird/state.ts` checks a restored copy
  * with the same `validateSnapshot`.
  *
- * Imports nothing outside Node, since the image holds only this file.
+ * Imports only Node and the files beside it, since the image holds no packages.
  */
 import { execFileSync } from "node:child_process";
 import { createPrivateKey } from "node:crypto";
@@ -23,6 +23,8 @@ import { basename, join } from "node:path";
 import { DatabaseSync, backup } from "node:sqlite";
 import { setTimeout } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { copyImages } from "./images.ts";
+import { put } from "./s3.ts";
 
 export const options = { maxBuffer: 256 * 1024 * 1024 };
 
@@ -156,7 +158,7 @@ function copyChoices(from: URL, to: string) {
 export const copySeanced = (from: string, to: string) =>
   copyLive(join(from, "slsk.db"), join(to, "slsk.db"), copyChoices);
 
-/** Copies the database alone: the images are in the bucket, and the rest is cache. */
+/** Copies the database alone: `images.ts` copies the images, and the rest is cache. */
 export const copyDither = (from: string, to: string) =>
   copyLive(join(from, "dither.db"), join(to, "dither.db"));
 
@@ -319,20 +321,27 @@ async function run() {
   const file = join(work, "snapshot.age");
   encrypt(snapshot, env("BACKUP_RECIPIENT"), file);
   const object = `${name}/${new Date().toISOString().replace(/[-:]|\.\d+/g, "")}.tar.gz.age`;
-  // As configuration on stdin, since other processes can read arguments. The
-  // last attempt ends within the Job's deadline, so a failure is still reported.
-  execFileSync("curl", ["-fsS", "--config", "-"], {
-    input: `url = "${env("BACKUP_URL")}/${object}"
-upload-file = "${file}"
-user = "${env("AWS_ACCESS_KEY_ID")}:${env("AWS_SECRET_ACCESS_KEY")}"
-aws-sigv4 = "aws:amz:auto:s3"
-header = "If-None-Match: *"
-retry = 3
-retry-max-time = 480
-max-time = 240
-`,
-  });
+  const store = {
+    url: env("BACKUP_URL"),
+    region: "auto",
+    keyId: env("AWS_ACCESS_KEY_ID"),
+    secret: env("AWS_SECRET_ACCESS_KEY"),
+  };
+  put(store, object, file);
   console.log(`Uploaded ${object}, ${statSync(file).size} bytes`);
+  if (name === "dither")
+    copyImages(
+      join(state, "dither.db"),
+      {
+        url: env("IMAGES_URL"),
+        region: "garage",
+        keyId: env("IMAGES_KEY_ID"),
+        secret: env("IMAGES_SECRET"),
+      },
+      store,
+      env("BACKUP_RECIPIENT"),
+      work,
+    );
 }
 
 /** Success is silent: `backup-freshness.yml` notices when uploads stop. */

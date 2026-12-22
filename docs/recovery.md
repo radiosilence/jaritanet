@@ -58,11 +58,15 @@ newest copy is too old, or when the bucket nears the 10 GB that R2 gives away. T
 bucket refuses to delete or overwrite an object for 30 days and expires it at 35.
 `mise run backups:setup` makes or repairs the bucket, the key and the credentials.
 
+dïther's images are copied one by one under `dither-images/<date>/`: new ones each
+night, and each again after 30 days, before its last copy expires. One deleted from
+dïther is gone from the backups within 35 days.
+
 | CronJob | Holds | Leaves out |
 | --- | --- | --- |
 | `netbird-backup` | Peers, policies and accounts | |
 | `koan-backup` | Accounts, keys, playlists and play history | Covers, which koan fetches again, and the music |
-| `dither-backup` | Accounts, albums and the record of each image | The images, which are only in Garage on lady |
+| `dither-backup` | Accounts, albums and images | Uploads in progress |
 | `seanced-backup` | Bans, buddies, messages, open wishes, interests, rooms and the profile | History, statistics and logs, the library index, and the Soulseek login, which comes from the stack |
 | `mcp-gateway-backup` | Saved MCP logins | Sessions, and Hydra's database |
 
@@ -137,10 +141,43 @@ exist, moving the old ones aside first. For a trial restore anywhere else, leave
 
 dïther keeps a copy of its database in its bucket, and at start replaces its own with
 that one if that one is newer. If only sympathy was lost, start it with no database
-and it restores itself. Use the backup when the bucket is gone too. The accounts and
-albums return without their images. To go back to an older database while the bucket
+and it restores itself. Use the backup when the bucket is gone too. To go back to an older database while the bucket
 survives, first raise the number in the restored file's `generation` table above that
 of the bucket's `state/dither.db.gz`.
+
+To put the images back, unpack the database's copy into `restore` as above, then
+fetch the newest copy of each image it names. In bash:
+
+```sh
+key=$(op read "op://Personal/jaritanet backup key/password")
+sqlite3 restore/dither.db "SELECT id FROM images" > ids
+after=dither-images/
+while page=$(cf r2 objects list --bucket-name jaritanet-backups --prefix dither-images/ --per-page 1000 --start-after "$after" | jq -r '.[].key')
+  [ -n "$page" ]; do
+  echo "$page"
+  after=$(tail -n 1 <<< "$page")
+done > copies
+grep -F -f ids copies | sort | while read -r object; do
+  file=${object#dither-images/*/} file=images/${file%.age}
+  mkdir -p "$(dirname "$file")"
+  cf r2 objects get "$object" --bucket-name jaritanet-backups < /dev/null > image.age
+  age -d -i <(echo "$key") -o "$file" image.age
+done
+```
+
+Load them into Garage's bucket with dïther's own command, which skips what is
+already there:
+
+```sh
+kubectl port-forward -n jaritanet deployment/garage 3900 &
+export AWS_ENDPOINT=http://host.docker.internal:3900 AWS_REGION=garage AWS_ALLOW_HTTP=true
+export AWS_ACCESS_KEY_ID=$(kubectl get secret -n jaritanet garage-secrets -o jsonpath='{.data.access-key-id}' | base64 -d)
+export AWS_SECRET_ACCESS_KEY=$(kubectl get secret -n jaritanet garage-secrets -o jsonpath='{.data.secret-access-key}' | base64 -d)
+docker run --rm -v "$PWD/images:/images:ro" -e AWS_ENDPOINT -e AWS_REGION -e AWS_ALLOW_HTTP \
+  -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
+  "$(kubectl get deployment -n jaritanet dither -o jsonpath='{.spec.template.spec.containers[0].image}')" \
+  copy-store file:///images s3://dither
+```
 
 ## The MCP gateway
 

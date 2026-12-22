@@ -11,6 +11,7 @@ import {
   validateGateway,
   validateSeanced,
 } from "../../../apps/backup/backup.ts";
+import { due, missing } from "../../../apps/backup/images.ts";
 
 let root: string;
 let from: string;
@@ -93,4 +94,30 @@ it("refuses a dump of the gateway that is empty or cut short", () => {
   expect(validate("someone\tsealed\n")).not.toThrow();
   expect(validate("")).toThrow("no saved logins");
   expect(validate("someone\tsealed\n", -60)).toThrow("cut short");
+});
+
+it("copies an image again while its last copy still exists", () => {
+  const now = Date.parse("2026-12-22T03:30:00Z");
+  const copy = (day: string, image: string) =>
+    `dither-images/${day}/${image}.age`;
+  const copies = [
+    copy("20261122", "o/ab/abc"),
+    copy("20261123", "o/cd/cde"),
+    copy("20261120", "o/ef/efg"),
+    copy("20261220", "o/ef/efg"),
+    copy("20261221", "o/zz/deleted"),
+  ];
+  expect(
+    due(["o/ab/abc", "t/ab/abc", "o/cd/cde", "o/ef/efg"], copies, now),
+  ).toEqual(["o/ab/abc", "t/ab/abc"]);
+});
+
+it("notices images whose originals are gone from the bucket", () => {
+  const path = join(from, "dither.db");
+  const db = new DatabaseSync(path);
+  db.exec(`CREATE TABLE images (id TEXT, state TEXT);
+    INSERT INTO images VALUES
+      ('abc', 'ready'), ('cde', 'ready'), ('efg', 'processing')`);
+  db.close();
+  expect(missing(path, ["o/ab/abc", "t/cd/cde"])).toEqual(["cde"]);
 });
