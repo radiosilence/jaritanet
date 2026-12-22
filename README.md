@@ -166,6 +166,7 @@ field joins the code before the item, and an old one leaves the item before the 
 | `secrets.vpnUsers` | no | VPN users, comma-separated, `+` marking an administrator: `jc+,guest1`. Without it there is one administrator |
 | `secrets.tailnetOauthClientSecret` | no | The Tailscale policy that allows emergency SSH to lady |
 | `secrets.backupRecipient`, `backupAccessKeyId`, `backupSecretAccessKey` | no | [Backups](docs/recovery.md#backups), made by `mise run backups:setup`. All or none, and they need the Telegram bot |
+| `secrets.koanPicturesKeyId`, `koanPicturesSecret` | no | The R2 credential for the bucket kōan keeps artists' pictures in, made by `mise run pictures:setup`. Both or neither; without them kōan keeps the pictures in a folder |
 | `secrets.telegramBotToken`, `telegramChatId` | no | Notices of new profile links, finished downloads, scrub results and failed backups |
 | `secrets.ubuntuProToken` | no | Livepatch |
 | `secrets.slskUsername`, `slskPassword` | no | séanced's Soulseek account. Both or neither |
