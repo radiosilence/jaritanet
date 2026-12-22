@@ -21,6 +21,7 @@ import {
   settledTags,
   targetFile,
   TrackedListSchema,
+  TrackedSchema,
   verifyRef,
   writeBase,
   writeConst,
@@ -71,6 +72,32 @@ describe("finding the commit behind a tag that moves", () => {
     expect(builtFrom(labelled("main"))).toBeUndefined();
     expect(builtFrom({ config: {} })).toBeUndefined();
     expect(builtFrom(undefined)).toBeUndefined();
+  });
+});
+
+describe("an entry", () => {
+  const entry = {
+    app: "koan (main)",
+    repo: "radiosilence/koan",
+    file: "packages/infra/src/versions.ts",
+    key: "koan",
+    value: "{version}",
+  };
+  const accepts = (more: object) =>
+    TrackedSchema.safeParse({ ...entry, ...more }).success;
+
+  it("says what image its moving tag is of", () => {
+    expect(accepts({ imageTag: "main" })).toBe(false);
+    expect(accepts({ imageTag: "main", image: "ghcr.io/o/r:{version}" })).toBe(
+      true,
+    );
+  });
+
+  it("is held for a reason", () => {
+    expect(accepts({ hold: "" })).toBe(false);
+    expect(accepts({ hold: "the build after this one loses covers" })).toBe(
+      true,
+    );
   });
 });
 

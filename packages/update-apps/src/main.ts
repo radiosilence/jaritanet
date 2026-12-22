@@ -341,17 +341,24 @@ const titles: string[] = [];
 const details: string[] = [];
 
 for (const entry of entries) {
+  if (entry.hold) {
+    log(`${entry.app} — held: ${entry.hold}`);
+    continue;
+  }
   const pinned = await current(entry);
-  const moving = entry.imageTag && verifyRef(entry, entry.imageTag);
+  const moving =
+    entry.imageTag && entry.image
+      ? applyTemplate(entry.image, entry.imageTag)
+      : undefined;
   const tag = moving
-    ? await taggedCommit(moving)
+    ? await taggedCommit(moving).catch(() => undefined)
     : entry.branch
       ? await headSha(entry.repo, entry.branch)
       : await latestTag(entry, pinned);
   if (!tag) {
     warn(
       moving
-        ? `${entry.app} — ${moving} does not say which commit it is`
+        ? `${entry.app} — could not read which commit ${moving} is`
         : `${entry.app} — no readable release on ${entry.repo}`,
     );
     failed.push(entry.app);

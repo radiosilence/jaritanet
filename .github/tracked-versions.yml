@@ -39,6 +39,7 @@
 #          `arch=`, which is what GitHub reports for the release's `asset`.
 #   branch follow this branch's head instead of a release, for images tagged
 #          by commit. {version} is then the short SHA, used verbatim.
+#   hold   leave the pin where it is, for the reason given, until this is removed.
 #   imageTag
 #          follow a moving tag of `image` instead of a release: `main`, for an
 #          app on its main track (docs/architecture.md, "Running a build of

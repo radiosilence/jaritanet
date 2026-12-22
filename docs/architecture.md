@@ -119,12 +119,20 @@ To put an app on it, taking kōan's as the example:
    revision label of its `main` image says which:
    `docker buildx imagetools inspect ghcr.io/radiosilence/koan:main --format '{{json .Image}}'`.
 3. Pass it to the app in `packages/infra/src/services.ts`.
-4. Add an entry with `imageTag: main` to `.github/tracked-versions.yml`, beside the
-   one for the package.
+4. Add an entry with `imageTag: main`, and the `image` it is a tag of, to
+   `.github/tracked-versions.yml`, beside the one for the package.
+
+To stay on one build, or go back to an earlier one, set the pin by hand and give the
+entry a `hold` with the reason. Without it the next run of the updater moves the pin
+to the newest build again. Any entry can be held.
 
 To go back to releases, remove what steps 2 to 4 added. A build of main may have
-migrated the app's database past what the last release can open, so go back only once
-a release contains the build that was running, or restore a backup from before it.
+migrated the app's database past what the last release can open, which holds for an
+earlier build too. Wait for a release that contains the build that was running, or
+restore a backup from before it. In that case stop the app, put the files back, and
+deploy the older version with the app still stopped: the build that was running would
+migrate the restored database again. For kōan, follow
+[recovery](recovery.md#koan) with the deploy in place of scaling back to 1.
 
 A main build may need a setting that the released package does not have yet. That
 setting waits for the release.
