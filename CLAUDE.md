@@ -187,8 +187,10 @@ the `apps` table, its flag, its `touches` line, the `jq` arguments and map, the 
 that sets the flags, and `version_of` if it has a `VERSION` file. A new top-level directory is
 invisible to CI until it is added.
 
-Production secrets are in environments that only `main` can use. Do not add a job that
-needs one to pull requests; the README lists them.
+Secrets are in environments that only `main` can use, except `preview`, whose one job
+shows a pull request's plan. Do not add another job that needs one to pull requests; the
+README lists them. Only collaborators may open a pull request, and that setting is what
+makes the preview safe.
 
 ### Containers
 

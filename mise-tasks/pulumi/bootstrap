@@ -13,9 +13,10 @@
 #   id, and the SHA-256 of its value.
 # - Two GitHub environments that only `main` can use: `production`, for the
 #   deploy, and `update-apps`, for the key the version updater pushes with. That
-#   key is generated in the GitHub App's settings and set by hand.
+#   key is generated in the GitHub App's settings and set by hand. A third,
+#   `preview`, is for pull requests alone, which only collaborators may open.
 # - A service account that can only read the vault. Its token is the
-#   `production` environment's secret `OP_SERVICE_ACCOUNT_TOKEN`, and is kept in
+#   secret `OP_SERVICE_ACCOUNT_TOKEN` of `production` and `preview`, and is kept in
 #   the `github-actions` item so a later run can set the secret again.
 #
 # Run it signed in as yourself: to 1Password through its app, to Cloudflare
@@ -149,19 +150,23 @@ fi
 
 # The branch rule comes before any secret. An environment that has rules is not
 # written again, since the API does not say what it does to settings left out.
-for environment in production update-apps; do
+[ "$(gh api "repos/$repository" --jq .pull_request_creation_policy)" = collaborators_only ] ||
+  die "anyone can open a pull request, and its preview reads the stack's secrets: limit pull requests to collaborators in the repository's settings, then run this again"
+for environment in production update-apps preview; do
+  ref=main
+  [ "$environment" != preview ] || ref='refs/pull/*/merge'
   path="repos/$repository/environments/$environment"
   if [ "$(gh api "$path" --jq .deployment_branch_policy.custom_branch_policies 2>"$errors")" != true ]; then
     grep -q 'HTTP 404' "$errors" || [ ! -s "$errors" ] || die "gh api $path: $(cat "$errors")"
-    say "limiting the $environment environment to main"
+    say "limiting the $environment environment to $ref"
     gh api -X PUT "$path" --input - >/dev/null \
       <<<'{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}'
   fi
   allowed=$(gh api "$path/deployment-branch-policies" --jq '[.branch_policies[] | "\(.type) \(.name)"] | join(", ")')
   if [ -z "$allowed" ]; then
-    gh api -X POST "$path/deployment-branch-policies" -f name=main -f type=branch >/dev/null
-  elif [ "$allowed" != "branch main" ]; then
-    die "the $environment environment admits $allowed: leave only the branch main in the repository's settings, then run this again"
+    gh api -X POST "$path/deployment-branch-policies" -f name="$ref" -f type=branch >/dev/null
+  elif [ "$allowed" != "branch $ref" ]; then
+    die "the $environment environment admits $allowed: leave only $ref in the repository's settings, then run this again"
   fi
 done
 gh secret list --env update-apps --repo "$repository" --json name --jq '.[].name' | grep -qx APP_PRIVATE_KEY ||
@@ -172,12 +177,14 @@ if [ -z "$service_token" ]; then
   say "creating the $service_account service account, which can only read the $vault vault"
   service_token=$(op service-account create "$service_account" --vault "$vault:read_items" --raw)
   printf '%s' "$service_token" |
-    ITEM_NOTE="The token of the service account CI reads the vault with. mise run pulumi:bootstrap sets it as the production environment's OP_SERVICE_ACCOUNT_TOKEN." \
+    ITEM_NOTE="The token of the service account CI reads the vault with. mise run pulumi:bootstrap sets it as OP_SERVICE_ACCOUNT_TOKEN in the production and preview environments." \
       "$secret" github-actions/env.OP_SERVICE_ACCOUNT_TOKEN ||
     die "the $service_account service account exists but its token could not be stored: delete it under Developer → Service Accounts in 1Password, then run this again"
 fi
-say "setting the production environment's OP_SERVICE_ACCOUNT_TOKEN"
-printf '%s' "$service_token" | gh secret set OP_SERVICE_ACCOUNT_TOKEN --env production --repo "$repository"
+for environment in production preview; do
+  say "setting the $environment environment's OP_SERVICE_ACCOUNT_TOKEN"
+  printf '%s' "$service_token" | gh secret set OP_SERVICE_ACCOUNT_TOKEN --env "$environment" --repo "$repository"
+done
 
 # The backend, reached the way every run reaches it. A new token can take a few
 # seconds to be accepted.
