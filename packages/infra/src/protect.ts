@@ -13,7 +13,7 @@ import * as pulumi from "@pulumi/pulumi";
  * forced by something the resource depends on, against the flag in the state.
  * For the gateway that means the lines of the namespace and the claim too.
  * Bumping `credentialRotation` needs those of `singbox-slug` and
- * `xray-reality-seed`.
+ * both REALITY seeds.
  *
  * One list rather than an option at each call, because some of these are made
  * inside published packages.
@@ -46,8 +46,10 @@ const PROTECTED = new Set([
   "random:index/randomBytes:RandomBytes::koan-push-relay-token-key",
   "random:index/randomBytes:RandomBytes::koan-push-relay-handle-key-1",
   "random:index/randomBytes:RandomBytes::xray-reality-seed",
+  "random:index/randomBytes:RandomBytes::kratt-xray-reality-seed",
   "random:index/randomString:RandomString::singbox-slug",
   "tls:index/privateKey:PrivateKey::hysteria-key",
+  "tls:index/privateKey:PrivateKey::kratt-hysteria-key",
 ]);
 
 /** Call before the first resource: it applies only to those made after it. */

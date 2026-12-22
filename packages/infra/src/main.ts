@@ -357,7 +357,7 @@ export default async function () {
     keyPrefix: `${node.name}-`,
   });
 
-  // The transports' parameters, from their pods. One Xray for every entry
+  // The transports' parameters, from their pods. One Xray per entry
   // node, each presenting its own identity.
   const xrayConf = gatewayConf.xray;
   const xray =
@@ -379,8 +379,8 @@ export default async function () {
       [...transportDeps, traefikRelease],
     );
 
-  // A reinstalled entry may still have its label. Waiting for the shared
-  // DaemonSet would block the SSH work that brings that entry back online.
+  // A reinstalled entry may still have its label. Waiting for its
+  // DaemonSets would block the SSH work that brings that entry back online.
   //
   // NetBird's server comes first because the host installs behind this may
   // restart its clients. A restarting client drops its tunnels until it has
@@ -529,8 +529,7 @@ exit 1`,
       traefikRelease,
       {
         paths: [xhttpPath.apply((p) => `PathPrefix(\`${p}\`)`)],
-        // Only the gateway's Xray listens on the XHTTP port; see the Service
-        // in createXray.
+        // So that the Service's `Local` policy applies; see createXray.
         nativeLB: true,
       },
     );

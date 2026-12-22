@@ -65,8 +65,9 @@ export const TelegramConfSchema = z.object({
 
 export const GatewayConfSchema = z.object({
   /**
-   * Bump to reissue every VPN credential: REALITY keypair, shortId and per-user
-   * UUIDs, and hysteria's obfs and per-admin passwords.
+   * Bump to reissue the VPN's credentials: REALITY keypairs, shortIds and
+   * per-user UUIDs, and hysteria's obfs and per-admin passwords, but not its TLS
+   * keys.
    *
    * Revocation needed a mechanism. Removing a user from `vpnUsers` drops *their*
    * credential, but nothing reissued the shared ones, so a profile leaking —
@@ -79,7 +80,7 @@ export const GatewayConfSchema = z.object({
    * moved URL only hides the new profile. The leaked credentials keep working
    * until the secrets behind them are reissued, which is what this does.
    *
-   * Two of those secrets are listed in `protect.ts`, which says how to replace
+   * Three of those secrets are listed in `protect.ts`, which says how to replace
    * what it lists.
    */
   credentialRotation: z.string().default("1"),

@@ -13,7 +13,29 @@ export type EntryPlacement = { label: string; taint: string };
  */
 export type EntryKeys = { node: string; keyPrefix: string };
 
-/** The scheduling fields of an entry transport's pod spec. */
+/**
+ * The scheduling fields of an entry transport's pod spec: the one node it is
+ * for, once that node carries the label. By node name, which an agent cannot
+ * change, where it can relabel itself: a pod brings its credentials with it.
+ */
+export const entryNodeScheduling = (entry: EntryPlacement, node: string) => ({
+  ...entryScheduling(entry),
+  affinity: {
+    nodeAffinity: {
+      requiredDuringSchedulingIgnoredDuringExecution: {
+        nodeSelectorTerms: [
+          {
+            matchFields: [
+              { key: "metadata.name", operator: "In", values: [node] },
+            ],
+          },
+        ],
+      },
+    },
+  },
+});
+
+/** The scheduling fields of a pod that runs on every entry node. */
 export const entryScheduling = ({ label, taint }: EntryPlacement) => ({
   nodeSelector: { [label]: "true" },
   tolerations: [{ key: taint, operator: "Exists", effect: "NoSchedule" }],

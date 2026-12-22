@@ -1,7 +1,7 @@
 import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
 import { execFile, execFileSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -40,9 +40,9 @@ const HOST = "192.0.2.1";
 const HOST6 = "2001:db8::1";
 const hosts = { addresses: [HOST, HOST6], tcp: [443], udp: [3479] };
 
-/** The files of each transport's Secret. */
+/** The files of each transport's Secret, by its resource name. */
 async function render() {
-  const files: Record<string, string>[] = [];
+  const secrets: Record<string, Record<string, string>> = {};
   await pulumi.runtime.setMocks({
     call: (args) => args.inputs,
     newResource: (args) => {
@@ -53,7 +53,7 @@ async function render() {
             stringData: z.object({ value: z.record(z.string(), z.string()) }),
           })
           .parse(args.inputs);
-        files.push(stringData.value);
+        secrets[args.name] = stringData.value;
       }
       return {
         id: args.name,
@@ -115,17 +115,18 @@ async function render() {
       "reserved",
     );
   });
-  await vi.waitFor(() => expect(files).toHaveLength(3));
-  return files;
+  await vi.waitFor(() => expect(Object.keys(secrets)).toHaveLength(3));
+  return secrets;
 }
 
 describe.skipIf(!runnable)("rendered configs", { timeout: 120_000 }, () => {
   let dir = "";
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "jaritanet-transports-"));
-    for (const files of await render()) {
+    for (const [secret, files] of Object.entries(await render())) {
+      await mkdir(join(dir, secret));
       for (const [name, body] of Object.entries(files)) {
-        await writeFile(join(dir, name), body);
+        await writeFile(join(dir, secret, name), body);
       }
     }
   });
@@ -178,7 +179,7 @@ describe.skipIf(!runnable)("rendered configs", { timeout: 120_000 }, () => {
       .join(" && ");
     const output = await run(
       VERSIONS.hysteria,
-      ["-c", script, "/config/node-443.yaml"],
+      ["-c", script, "/config/hysteria-config/config-443.yaml"],
       "sh",
     );
     const outbounds = [...output.matchAll(/^Outbound: +(\w+)/gm)];
@@ -187,8 +188,8 @@ describe.skipIf(!runnable)("rendered configs", { timeout: 120_000 }, () => {
 
   it("Hysteria starts", async () => {
     const script = `mkdir -p /etc/hysteria && cd /etc/hysteria &&
-hysteria cert --host www.bing.com --cert node-cert.pem --key node-key.pem &&
-timeout 3 hysteria server -c /config/node-443.yaml || true`;
+hysteria cert --host www.bing.com --cert cert.pem --key key.pem &&
+timeout 3 hysteria server -c /config/hysteria-config/config-443.yaml || true`;
     expect(await run(VERSIONS.hysteria, ["-c", script], "sh")).toContain(
       "server up and running",
     );
@@ -200,13 +201,13 @@ timeout 3 hysteria server -c /config/node-443.yaml || true`;
         "run",
         "-test",
         "-config",
-        "/config/node.json",
+        "/config/xray-config/config.json",
       ]),
     ).toContain("Configuration OK");
   });
 
   it("ss-rust loads the exit's ACL", async () => {
-    const script = `ln -s /config /etc/shadowsocks &&
+    const script = `ln -s /config/exit-home-config /etc/shadowsocks &&
 timeout 2 ssserver -vvv -c /etc/shadowsocks/config.json || true`;
     const output = await run(VERSIONS.ssRust, ["-c", script], "sh");
     expect(output).toContain("listening on 0.0.0.0:23456");
