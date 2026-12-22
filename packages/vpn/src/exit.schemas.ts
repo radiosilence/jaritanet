@@ -11,7 +11,7 @@ export const CountryCode = z
  * from. The whole point is the address it presents, so an exit is pinned to a
  * machine and dialled at that machine's own address.
  *
- * The built-in hostname label selects the exit when the machine joins.
+ * The node's name places the exit there when the machine joins.
  * This keeps the profile deployable while the node is absent.
  *
  * The entry dials the exit at its NetBird IPv4 address.

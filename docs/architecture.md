@@ -595,13 +595,9 @@ What that deploys: a second VLESS inbound in the Xray pod, with XHTTP in
 `packet-up` mode on a random path held in Pulumi state, listening on the node
 (the Hetzner firewall keeps the port off the internet); a Service and an
 IngressRoute sending that hostname and path to it; and a **proxied** Cloudflare
-record for the hostname. Every entry node's Xray pod matches the Service, and
-only the gateway's listens on the port, so the Service is
-`internalTrafficPolicy: Local` and the route sets Traefik's `nativeLB`. Without
-`nativeLB`, Traefik balances over the endpoints itself, ignoring that policy:
-once kratt joined the cluster, every other request went to kratt and failed
-with a 502, which broke this entry. Users and guest
-rules are those of the REALITY inbound, since it is the same Xray.
+record for the hostname. The Service selects only the gateway's Xray pod, and
+`internalTrafficPolicy: Local` with Traefik's `nativeLB` on the route keeps the
+hop on that node. Users and guest rules are those of the REALITY inbound, since it is the same Xray.
 
 The client side is not sing-box. `xhttp` is an sbr transport that sing-box
 lacks, and a sing-box core rejects a profile containing it, so the profile
@@ -970,10 +966,15 @@ DaemonSets, Cilium, node-exporter, vmagent and the k3s
 agent upgrade Plan. An untainted node with nothing requested on it is where the
 scheduler puts the next unconstrained pod.
 
-**One Xray, a config per node.** The Xray DaemonSet renders `<node>.json` for
-each entry node into one Secret, and each pod reads the file named after the
-node it runs on. The credentials (keypair, shortId, user UUIDs) are shared by
-every entry, as Hysteria2's are; what differs is the identity. The gateway's
+**Credentials and workloads per node.** Each entry has its own REALITY keypair,
+shortId and user UUIDs, and its own Hysteria2 passwords, obfs password and
+certificate. Xray and Hysteria2 each run as one DaemonSet and one Secret per
+entry, because a node can read every Secret its pods mount. The gateway's are
+named `xray` and `hysteria`, an entry node's `<node>-xray` and
+`<node>-hysteria`. Pods are pinned by node name, since an agent can change its
+own node's labels but not its name. A deploy finishes the gateway's before it
+starts an entry node's, so the entries do not restart together. The identity
+differs too. The gateway's
 `dest` is its own Traefik and its first name koan.rocks; an entry node's `dest`
 is an external site, `www.microsoft.com:443` by default, looked up through
 1.1.1.1 on every handshake. Only names `dest` serves with its own certificate
@@ -1053,7 +1054,8 @@ never join, so they cannot host one; and a NATed home node can never be an
 entry, which is fundamental rather than a gap. On a node reserved by the
 `vpn-only` taint the exit tolerates it.
 
-Each exit DaemonSet selects the kubelet's `kubernetes.io/hostname` label.
+Each exit DaemonSet is pinned by node name, as the entry transports are, since
+an agent can change its own node's labels and the pod brings the exit's password.
 An absent host leaves the DaemonSet with no matching node. Kubernetes starts
 the exit when the host joins, without an API patch or another deployment.
 The client probes configured entries independently. A manually selected
@@ -1148,7 +1150,7 @@ their profile JSON; the restrictions still hold because they live at the gateway
   ACL matches addresses, ports and protocols and never sees who authenticated,
   so giving guests hy2 would open an unpoliced door — hence they get none (no
   hy2 credential exists for them).
-- **Identity + revocation** — one REALITY UUID per user in Xray's `clients`;
+- **Identity + revocation** — one REALITY UUID per user and entry in Xray's `clients`;
   admins additionally in hy2's `userpass` map. Drop the user → the credential
   vanishes → locked out. Since exits and the mesh are only reachable *through* an
   entry, killing the entry kills everything downstream.

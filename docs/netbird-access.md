@@ -70,9 +70,16 @@ masquerading off. The range is the node's `podCIDR`:
 kubectl --context jaritanet get nodes -o custom-columns=NAME:.metadata.name,CIDR:.spec.podCIDR
 ```
 
-A node that is deleted and joins again can get another range, and its peer
-changes if it enrols again. Either way its route has to be corrected, or its
-pods are cut off from the other nodes while it still shows as Ready. Run the
-[checks](#checks) afterwards. `k3s-api` is separate: its range is always
-10.99.0.1/32, but it also points at a peer. If sympathy enrols again, move it to
-the new peer as well, or the other nodes lose the Kubernetes API.
+The routes are declared in [`packages/netbird`](netbird-account.md#pod-routes),
+which reads those ranges from the cluster on every run of `main`. A node that is
+deleted and joins again can get another range, and its peer changes if it enrols
+again. Its pods are then cut off from the other nodes while it still shows as
+Ready, so apply the routes by hand and run the [checks](#checks):
+
+```sh
+mise run netbird:account up --refresh -s main
+```
+
+`k3s-api` is declared there too. Its range is always 10.99.0.1/32, but it also
+points at a peer. If sympathy enrols again the same command moves it to the new
+peer; until then the other nodes cannot reach the Kubernetes API.

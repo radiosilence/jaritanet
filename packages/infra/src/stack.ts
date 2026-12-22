@@ -272,7 +272,7 @@ export const entryNodes = z.array(EntryNodeConfSchema).parse([
  * by one and leaving by another is a choice in the picker.
  *
  * The entry dials the exit over NetBird. Update the IP after re-enrolment.
- * `node` matches the hostname label the kubelet publishes at registration.
+ * `node` is the name the machine registers in the cluster.
  */
 export const exits = z.array(ExitConfSchema).parse([
   {

@@ -38,7 +38,25 @@ it("registers an exit with no Node lookup or patch while its host is absent", as
     ).toMatchObject({
       spec: {
         template: {
-          spec: { nodeSelector: { "kubernetes.io/hostname": "lady" } },
+          spec: {
+            affinity: {
+              nodeAffinity: {
+                requiredDuringSchedulingIgnoredDuringExecution: {
+                  nodeSelectorTerms: [
+                    {
+                      matchFields: [
+                        {
+                          key: "metadata.name",
+                          operator: "In",
+                          values: ["lady"],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          },
         },
       },
     });

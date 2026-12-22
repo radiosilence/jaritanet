@@ -23,6 +23,6 @@ export { UPSTREAM_ROOTS, createUnbound } from "./unbound.ts";
 export { VERSIONS as VPN_VERSIONS } from "./versions.ts";
 export { parseVpnUsers, type VpnUser } from "./users.ts";
 export { createXray, type XrayEntry } from "./xray.ts";
-export type { EntryPlacement } from "./placement.ts";
+export type { EntryKeys, EntryPlacement } from "./placement.ts";
 export { XrayConfSchema } from "./xray.schemas.ts";
 export { createXraySystemd } from "./xray-systemd.ts";

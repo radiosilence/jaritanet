@@ -265,8 +265,8 @@ importers:
         specifier: 0.20.9
         version: 0.20.9(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))(@pulumi/random@4.21.6(typescript@7.0.2))(zod@4.6.7)
       '@radiosilence/metamuse-pulumi':
-        specifier: 0.3.0
-        version: 0.3.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))
+        specifier: 0.4.0
+        version: 0.4.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))
       '@radiosilence/seanced-pulumi':
         specifier: 0.44.0
         version: 0.44.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))(zod@4.6.7)
@@ -336,6 +336,15 @@ importers:
       yaml:
         specifier: 2.9.1
         version: 2.9.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
+  packages/netbird:
+    dependencies:
+      '@pulumi/pulumi':
+        specifier: 3.280.0
+        version: 3.280.0(typescript@7.0.2)
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -930,8 +939,8 @@ packages:
       '@pulumi/random': ^4
       zod: ^4
 
-  '@radiosilence/metamuse-pulumi@0.3.0':
-    resolution: {integrity: sha512-yXojQeyfSyRp7OUto4LG67X+iJmx6z+azBJL0porkimOWncJL+AaonatNSybC8BpHp496QKXioRoPznyjQRysg==, tarball: https://npm.pkg.github.com/download/@radiosilence/metamuse-pulumi/0.3.0/9327e3e40b5c0fb9a34d5745cf9eddce725dd905}
+  '@radiosilence/metamuse-pulumi@0.4.0':
+    resolution: {integrity: sha512-wppuLVGmMebpIorb9gsNXYOuBfym4dXJEkOa02ZE1rBWxaKhL2j4XozNfF2ll8hFU1aeUgDP9eSA8qxbxLiLLA==, tarball: https://npm.pkg.github.com/download/@radiosilence/metamuse-pulumi/0.4.0/7b149c56b1a8f187fdde6b5393d7f37995ce65e9}
     peerDependencies:
       '@pulumi/kubernetes': ^4
       '@pulumi/pulumi': ^3
@@ -2351,7 +2360,7 @@ snapshots:
       yaml: 2.9.1
       zod: 4.6.7
 
-  '@radiosilence/metamuse-pulumi@0.3.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))':
+  '@radiosilence/metamuse-pulumi@0.4.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))':
     dependencies:
       '@pulumi/kubernetes': 4.35.1(typescript@7.0.2)
       '@pulumi/pulumi': 3.280.0(typescript@7.0.2)
