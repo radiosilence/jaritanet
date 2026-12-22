@@ -19,7 +19,7 @@ import { execFile } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { promisify } from "node:util";
+import { parseArgs, promisify } from "node:util";
 import { parse } from "yaml";
 import * as z from "zod";
 import {
@@ -40,6 +40,16 @@ import {
   writeInstaller,
   writeTarget,
 } from "./versions.ts";
+
+/**
+ * `--dry-run` reports what would move without touching the working tree, so the
+ * release and registry checks can be exercised from a laptop. Any other argument
+ * throws: a run without `--dry-run` pushes to main, so a mistyped flag must not
+ * become one.
+ */
+const { "dry-run": dryRun } = parseArgs({
+  options: { "dry-run": { type: "boolean", default: false } },
+}).values;
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const TRACKED = join(ROOT, ".github", "tracked-versions.yml");
@@ -80,7 +90,22 @@ const REGISTRIES: Record<
 };
 
 const run = promisify(execFile);
-const git = (...args: string[]) => run("git", args, { cwd: ROOT });
+/**
+ * Commits are made as the bot, through the environment rather than `git
+ * config`: that writes to the repository's shared config, and on a laptop every
+ * worktree would commit as the bot from then on.
+ */
+const git = (...args: string[]) =>
+  run("git", args, {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: "GitHub Action",
+      GIT_AUTHOR_EMAIL: "action@github.com",
+      GIT_COMMITTER_NAME: "GitHub Action",
+      GIT_COMMITTER_EMAIL: "action@github.com",
+    },
+  });
 const log = (message: string) => process.stdout.write(`${message}\n`);
 const warn = (message: string) =>
   process.stdout.write(`::warning::${message}\n`);
@@ -255,10 +280,6 @@ async function record(titles: string[], details: string[]) {
   log(`recorded at ${url}`);
 }
 
-/** Reports what would move without touching the working tree, so the release
- *  and registry checks can be exercised from a laptop. */
-const dryRun = process.argv.includes("--dry-run");
-
 const entries = TrackedListSchema.parse(parse(await readFile(TRACKED, "utf8")));
 /**
  * The files entries rewrite, read once and kept in memory.
@@ -283,8 +304,6 @@ const source = async (file: string) => {
 };
 
 if (!dryRun) {
-  await git("config", "user.email", "action@github.com");
-  await git("config", "user.name", "GitHub Action");
   await git("pull", "--rebase", "--autostash");
 }
 

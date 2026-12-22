@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-#MISE description="Back up or restore NetBird on sympathy using a private 1Password Document"
+#MISE description="Back up NetBird now, check a backup, or restore one to sympathy"
 #MISE depends=["setup"]
 set -euo pipefail
+# `cf` takes the account from here; the state bucket is in the same one.
+CLOUDFLARE_ACCOUNT_ID=$(sed -n 's#.*https://\([0-9a-f]\{32\}\)\.r2\..*#\1#p' packages/infra/Pulumi.yaml)
+export CLOUDFLARE_ACCOUNT_ID
 exec node tools/netbird/state.ts "$@"

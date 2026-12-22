@@ -37,6 +37,7 @@ A task that runs one command is an entry in `mise.toml`'s `[tasks]`. Anything lo
 - `mise run fmt:check` - Check formatting with oxfmt
 - `mise run pulumi -- <args>` - The Pulumi CLI with the stack's secrets from 1Password, and the only way to reach the stack, since the state's credentials are among them: `mise run pulumi -- preview`, `mise run pulumi -- up`. CI runs it too. On a laptop it needs `op` signed in through the 1Password app, and nothing else
 - `mise run secret [<item>/]<section>.<name>` - Set a field of the `pulumi` item, or of `<item>`, (`secrets.<name>` or `env.<VARIABLE>`) from stdin, in place of `pulumi config set --secret`
+- `mise run backups:setup` - Make or repair what NetBird's backups need: the R2 bucket with its lock and expiry, the encryption key in the Personal vault, the upload credential, and the GitHub environment `backup-freshness` reads. Safe to run again
 - `mise run pulumi:bootstrap` - Make or repair everything Pulumi needs before it can run: the R2 state bucket and its token, the 1Password vault and passphrase, CI's service account, and the GitHub environments that hold CI's secrets. Each step looks before it makes anything, so it is safe to run again
 - `mise run check` - Lint, actionlint, format, typecheck and test. They are independent, so mise runs them in parallel and a failure stops only its dependents.
 - `mise run deps:audit` - Report npm and RustSec advisories and outdated dependencies, without changing anything
@@ -309,7 +310,7 @@ touches: `ts` (lint, format, typecheck, tests and the sing-box profile check),
 `deploy` (the Pulumi program and everything it imports), `styles` (auth's
 compiled stylesheet: `mise run css` checks the templates with kit-check,
 rebuilds it from the kit crate's source, and compares the result with the committed `apps/auth/assets`), and one per container (`auth`, `serve_from_env`, `ip`, `files`,
-`koan_demo`, `hysteria`). `deploy`, `ts` and `styles` are outputs
+`koan_demo`, `hysteria`, `backup`). `deploy`, `ts` and `styles` are outputs
 of `changes`, and each job they gate runs under an `if:` on its output. The
 container domains are not outputs: they select which apps enter the `rust`,
 `binaries` and `images` matrices, and those jobs run when their matrix is not
@@ -399,7 +400,7 @@ Actions cache.
 
 The containers are versioned and released from here, so the updater can track
 them like any upstream. The version lives in each app's `Cargo.toml`, or
-`apps/<app>/VERSION` for files, koan-demo and hysteria; changing it is the release. `changes` decides once whether
+`apps/<app>/VERSION` for files, koan-demo, hysteria and backup; changing it is the release. `changes` decides once whether
 each container releases: a push whose version differs from the last passed
 commit's, when that version is not out yet (runs on `main` never overlap, so a
 release whose run failed or was superseded is picked up by the next); or a
@@ -423,7 +424,7 @@ A missing image fails the run only when it is the *pinned* one — that is a liv
 
 Rewrites replace one quoted literal, the pin in a `versions.ts` or the dependency in a `package.json`, and refuse when the key is absent or appears twice, so a bump changes exactly one line and leaves the docblocks around it alone.
 
-A base image this repository builds on (nginx under `apps/files`, upstream hysteria under `apps/hysteria`) is a third kind of target: the `FROM` line in the Dockerfile, rewritten together with a patch bump of the container's `VERSION`. A Dockerfile change alone rebuilds the image under a version that is already released, so nothing would ship; with the bump, CI releases the new image and the container's own entry moves its pin on a later run, once that image exists.
+A base image this repository builds on (nginx under `apps/files`, upstream hysteria under `apps/hysteria`, Node under `apps/backup`) is a third kind of target: the `FROM` line in the Dockerfile, rewritten together with a patch bump of the container's `VERSION`. A Dockerfile change alone rebuilds the image under a version that is already released, so nothing would ship; with the bump, CI releases the new image and the container's own entry moves its pin on a later run, once that image exists.
 
 ## Container Services
 
@@ -438,6 +439,7 @@ A base image this repository builds on (nginx under `apps/files`, upstream hyste
   in memory, so the image never ages a database; answers without a place until
   they arrive
 - `apps/koan-demo/` - The music image koan's public demo mounts; built by `build.py` from `library.json`
+- `apps/backup/` - Copies NetBird's state with SQLite's online backup, checks it, encrypts it with age and uploads it to R2. One TypeScript file that Node runs as it is, importing nothing outside Node; `tools/netbird/state.ts` checks a restored copy with the same function
 - `apps/hysteria/` - Upstream's Hysteria2 image with `cap_net_bind_service` set on the binary as a file capability and `USER 65534`, so it can bind :443 on the host network without root. Its base is tracked by the version updater as a Dockerfile target
 - `apps/auth/` - Hydra's login and consent provider; see `apps/auth/README.md`.
   Its pages are drawn with the `koan-kit-web` crate's components, with
