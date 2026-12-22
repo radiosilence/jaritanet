@@ -52,6 +52,8 @@ export function createProfileServer(
   nodes: SingboxNode[],
   opts: {
     slug: pulumi.Input<string>;
+    /** The node that serves them, by name: the table is every credential. */
+    node: string;
     exits?: Exit[];
     hostname: string;
     telegram?: { botToken: pulumi.Output<string>; chatId: string };
@@ -110,6 +112,7 @@ export function createProfileServer(
     namespace,
     app,
     routes,
+    { node: opts.node },
   );
 
   // Telegram carries one link per user: the sbr profile where there is one,

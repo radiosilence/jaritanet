@@ -10,9 +10,9 @@
  * The machine holding the media drive.
  *
  * A hostname rather than a label because it pins a `local` PersistentVolume's
- * node affinity, which names a node. The daemonset-shaped file services select
- * `FILE_NODE_LABEL` instead — which machine holds the disks is a property of
- * that machine, applied by the seed drive when it joins.
+ * node affinity, and the file services that use the drive by node name.
+ * mariastew selects `FILE_NODE_LABEL` instead, the pin its chart takes, which
+ * the seed drive applies when the machine joins.
  */
 export const MEDIA_NODE = "lady";
 

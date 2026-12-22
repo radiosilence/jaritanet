@@ -562,7 +562,7 @@ export function createServices(ctx: EstateContext) {
       },
       metricsDir: TEXTFILE_DIR,
     },
-    FILE_NODE_LABEL,
+    MEDIA_NODE,
     ctx.telegram && {
       botToken: pulumi.secret(ctx.telegram.botToken),
       chatId: ctx.telegram.chatId,
@@ -596,7 +596,7 @@ export function createServices(ctx: EstateContext) {
         { name: "dl", hostPath: "/mnt/kontent/dl" },
       ],
     },
-    FILE_NODE_LABEL,
+    MEDIA_NODE,
   );
 
   // --- metamuse -------------------------------------------------------------
@@ -891,6 +891,7 @@ export function createServices(ctx: EstateContext) {
     );
     createProfileServer(provider, ns, ctx.users, ctx.singboxNodes, {
       slug: slug.result,
+      node: CLOUD_NODE,
       exits: ctx.exits,
       hostname: profileHost,
       telegram: ctx.telegram
