@@ -63,7 +63,7 @@ import {
   zones as zoneConfs,
 } from "./stack.ts";
 import { createEdge } from "./edge.ts";
-import { KOAN_STATE, MEDIA_NODE } from "./nodes.ts";
+import { CLOUD_NODE, KOAN_STATE, MEDIA_NODE } from "./nodes.ts";
 import { createEntryNode } from "./entry-node.ts";
 import { stageNetbird } from "./netbird-host.ts";
 import { createBackup } from "./backup.ts";
@@ -317,27 +317,47 @@ export default async function () {
   if (backups) {
     if (!telegram)
       throw new Error("Backups report their failures by Telegram: set it up");
-    createBackup(
-      provider,
-      nsName,
-      {
-        name: "netbird",
-        node: gatewayConf.name,
-        uid: UID,
-        statePath: STATE_PATH,
-        env: { STORE_ID: storeId(netbirdCredentials) },
-      },
-      backups,
-      telegram,
-    );
+    const to = { backups, telegram };
+    const backUp = (service: Parameters<typeof createBackup>[2]) =>
+      createBackup(provider, nsName, service, to.backups, to.telegram);
+    backUp({
+      name: "netbird",
+      node: gatewayConf.name,
+      uid: UID,
+      statePath: STATE_PATH,
+      env: { STORE_ID: storeId(netbirdCredentials) },
+    });
     if (hostnames.koan)
-      createBackup(
-        provider,
-        nsName,
-        { name: "koan", node: MEDIA_NODE, uid: 1000, statePath: KOAN_STATE },
-        backups,
-        telegram,
-      );
+      backUp({
+        name: "koan",
+        node: MEDIA_NODE,
+        uid: 1000,
+        statePath: KOAN_STATE,
+      });
+    if (hostnames.dither)
+      backUp({
+        name: "dither",
+        node: CLOUD_NODE,
+        uid: 65532,
+        statePath: "/var/lib/dither/state",
+      });
+    if (hostnames.slsk && hostnames.auth)
+      backUp({
+        name: "seanced",
+        node: MEDIA_NODE,
+        uid: 1000,
+        statePath: "/var/lib/slsk/data",
+      });
+    if (hostnames["mcp-gateway"] && hostnames.auth)
+      backUp({
+        name: "mcp-gateway",
+        node: CLOUD_NODE,
+        postgres: {
+          service: "mcp-gateway-postgres",
+          user: "mcpgw",
+          secret: "mcp-gateway-secrets",
+        },
+      });
   }
 
   // --- The gateway's own transports, in the cluster on the box they front ---

@@ -50,13 +50,21 @@ Every update's checkpoint is kept under `.pulumi/history/` in the state bucket.
 
 ## Backups
 
-Two CronJobs, `netbird-backup` and `koan-backup`, copy each service's state to the
+A CronJob for each service below copies what could not be made again to the
 `jaritanet-backups` bucket in R2 every day, checked and encrypted with
-[age](https://age-encryption.org). They report a failure by Telegram and are
-silent otherwise. The `backup-freshness` workflow reports each morning when the
-newest copy of either is too old. The bucket refuses to delete or overwrite an
-object for 30 days and expires it at 35. `mise run backups:setup` makes or repairs
-the bucket, the key and the credentials.
+[age](https://age-encryption.org). They report a failure by Telegram and are silent
+otherwise. The `backup-freshness` workflow reports each morning when a service's
+newest copy is too old, or when the bucket nears the 10 GB that R2 gives away. The
+bucket refuses to delete or overwrite an object for 30 days and expires it at 35.
+`mise run backups:setup` makes or repairs the bucket, the key and the credentials.
+
+| CronJob | Holds | Leaves out |
+| --- | --- | --- |
+| `netbird-backup` | Peers, policies and accounts | |
+| `koan-backup` | Accounts, keys, playlists and play history | Covers, which koan fetches again, and the music |
+| `dither-backup` | Accounts, albums and the record of each image | The images, which are only in Garage on lady |
+| `seanced-backup` | Bans, buddies, messages, open wishes, interests, rooms and the profile | History, statistics and logs, the library index, and the Soulseek login, which comes from the stack |
+| `mcp-gateway-backup` | Saved MCP logins | Sessions, and Hydra's database |
 
 Two keys cannot be made again:
 
@@ -70,6 +78,33 @@ commands on this page need `CLOUDFLARE_ACCOUNT_ID` set to the account in
 `packages/infra/Pulumi.yaml`'s `backend.url`. Nothing
 records which version of a service made one, so restore onto that version or a
 newer one.
+
+`kubectl create job -n jaritanet --from=cronjob/<service>-backup <name>` makes a
+copy now. For every service except NetBird, which has its own task, this unpacks one:
+
+```sh
+umask 077 && mkdir restore
+cf r2 objects get <service>/<time>.tar.gz.age --bucket-name jaritanet-backups > copy.age
+op read "op://Personal/jaritanet backup key/password" | age -d -i - copy.age | tar -xz -C restore
+```
+
+The copies hold password hashes and keys, so delete them afterwards. What each
+service seals in its database opens only with its key in the stack's state, which is
+in the other bucket.
+
+To put a SQLite database back, outside a deploy:
+
+1. Stop the service with `kubectl scale -n jaritanet deployment/<service> --replicas=0`
+   and wait for its pod to go.
+2. In its directory, move aside the database and its `-wal` and `-shm`. An old `-wal`
+   beside a restored database corrupts it.
+3. Move the restored file in, give it the directory's owner, and scale back to 1.
+
+| Service | Database |
+| --- | --- |
+| koan | `/var/lib/koan/koan.db` on lady |
+| dïther | `/var/lib/dither/state/dither.db` on sympathy |
+| séanced | `/var/lib/slsk/data/slsk.db` on lady |
 
 ## NetBird
 
@@ -94,28 +129,51 @@ item's history before deploying over an existing mesh.
 
 ## koan
 
-The backup holds koan's accounts, keys, playlists and play history. It leaves out
-the covers, which koan fetches again, and the music library, which is not backed
-up. `kubectl create job -n jaritanet --from=cronjob/koan-backup <name>` makes one
-now. To unpack one:
+Put `auth`, `config.toml` and `config.local.toml` back with the database, whichever
+exist, moving the old ones aside first. For a trial restore anywhere else, leave out
+`auth/`: its key signs tokens the real server accepts.
+
+## dïther
+
+dïther keeps a copy of its database in its bucket, and at start replaces its own with
+that one if that one is newer. If only sympathy was lost, start it with no database
+and it restores itself. Use the backup when the bucket is gone too. The accounts and
+albums return without their images. To go back to an older database while the bucket
+survives, first raise the number in the restored file's `generation` table above that
+of the bucket's `state/dither.db.gz`.
+
+## The MCP gateway
+
+With Postgres running, stop the gateway, load the dump and start it again:
 
 ```sh
-umask 077 && mkdir restore
-cf r2 objects get koan/<time>.tar.gz.age --bucket-name jaritanet-backups > koan.age
-op read "op://Personal/jaritanet backup key/password" | age -d -i - koan.age | tar -xz -C restore
+kubectl scale -n jaritanet deployment/mcp-gateway --replicas=0
+sed '/^SET transaction_timeout/d' restore/mcp_gateway.sql |
+  kubectl exec -i -n jaritanet deployment/mcp-gateway-postgres -- psql -q -U mcpgw -d mcp_gateway -v ON_ERROR_STOP=1 --single-transaction
+kubectl scale -n jaritanet deployment/mcp-gateway --replicas=2
 ```
 
-It holds password hashes and koan's private key, so delete it afterwards. For a
-trial restore anywhere else, leave out `auth/`: its key signs tokens the real
-server accepts.
+The `sed` removes a setting that Postgres 16 does not know, written by the newer
+pg_dump.
 
-1. Outside a deploy, stop koan with
-   `kubectl scale -n jaritanet deployment/koan --replicas=0` and wait for its pod
-   to go.
-2. In `/var/lib/koan` on lady, move aside `koan.db`, `koan.db-wal`, `koan.db-shm`,
-   `auth`, `config.toml` and `config.local.toml`, whichever exist. An old `-wal`
-   beside a restored database corrupts it.
-3. Move the restored files in, make them owned by uid 1000, and scale back to 1.
+Hydra's database is not backed up. If Postgres lost its volume, sign-in stays down
+everywhere until Hydra's tables and clients are made again. The Job that makes the
+tables runs once, so run a copy of it, then restart Hydra, and then `auth`, which
+registers the clients as it starts:
+
+```sh
+kubectl get jobs -n jaritanet -o json |
+  jq '.items | map(select(.metadata.name | startswith("mcp-gateway-hydra-migrate"))) | first
+    | {apiVersion: "batch/v1", kind: "Job", metadata: {name: "hydra-migrate-again"}, spec}
+    | del(.spec.selector) | .spec.template.metadata = {labels: {app: "mcp-gateway-hydra"}}' |
+  kubectl create -n jaritanet -f -
+kubectl wait -n jaritanet --for=condition=complete job/hydra-migrate-again --timeout=2m
+kubectl rollout restart -n jaritanet deployment/mcp-gateway-hydra
+kubectl rollout status -n jaritanet deployment/mcp-gateway-hydra
+kubectl rollout restart -n jaritanet deployment/auth
+```
+
+Everyone then signs in again, and Claude's connectors have to be added again.
 
 ## The cluster's two tokens
 
