@@ -6,9 +6,11 @@
  * Imports nothing outside Node, since the image holds only this file.
  */
 import { execFileSync } from "node:child_process";
+import { createPrivateKey } from "node:crypto";
 import {
   copyFileSync,
   cpSync,
+  existsSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -52,13 +54,23 @@ export async function copyState(from: string, to: string) {
 
 /**
  * Copies the part of koan's directory that it cannot make again: its database,
- * its keys and this deployment's settings. The covers beside them are fetched
- * again, and are most of its size.
+ * its keys and its settings, of which `config.toml` exists only once one has
+ * been changed. The covers beside them are fetched again, and are most of its
+ * size.
  */
 export async function copyKoan(from: string, to: string) {
-  await copyDatabase(join(from, "koan.db"), join(to, "koan.db"));
+  const db = join(from, "koan.db");
+  const wal = `${db}-wal`;
+  // Stopped cleanly, koan leaves no log, and SQLite cannot open the database
+  // from a read-only mount without one. The file is then the whole of it, unless
+  // koan started during the copy.
+  const stopped = !existsSync(wal);
+  if (stopped) copyFileSync(db, join(to, "koan.db"));
+  if (!stopped || existsSync(wal)) await copyDatabase(db, join(to, "koan.db"));
   cpSync(join(from, "auth"), join(to, "auth"), { recursive: true });
   copyFileSync(join(from, "config.local.toml"), join(to, "config.local.toml"));
+  if (existsSync(join(from, "config.toml")))
+    copyFileSync(join(from, "config.toml"), join(to, "config.toml"));
 }
 
 export const pack = (dir: string) =>
@@ -115,13 +127,13 @@ export const validateSnapshot = (input: Buffer) =>
     return id;
   });
 
-/** Throws unless the archive holds an intact database with a user, and keys. */
+/** Throws unless the archive holds an intact database with a user, and koan's key. */
 export const validateKoan = (input: Buffer) =>
   inspect(input, (dir) => {
     if (!checkDatabase(join(dir, "koan.db"), "SELECT 1 FROM users"))
       throw new Error("koan's database has no users");
-    if (!readdirSync(join(dir, "auth")).length)
-      throw new Error("koan's keys are missing");
+    // Without it koan makes a new one, which can open nothing sealed before.
+    createPrivateKey(readFileSync(join(dir, "auth", "ed25519.pem")));
     if (!statSync(join(dir, "config.local.toml")).size)
       throw new Error("koan's settings are empty");
   });
@@ -161,7 +173,8 @@ async function run() {
   const file = join(work, "snapshot.age");
   encrypt(snapshot, env("BACKUP_RECIPIENT"), file);
   const name = `${service}/${new Date().toISOString().replace(/[-:]|\.\d+/g, "")}.tar.gz.age`;
-  // As configuration on stdin, since other processes can read arguments.
+  // As configuration on stdin, since other processes can read arguments. The
+  // last attempt ends within the Job's deadline, so a failure is still reported.
   execFileSync("curl", ["-fsS", "--config", "-"], {
     input: `url = "${env("BACKUP_URL")}/${name}"
 upload-file = "${file}"
@@ -169,7 +182,8 @@ user = "${env("AWS_ACCESS_KEY_ID")}:${env("AWS_SECRET_ACCESS_KEY")}"
 aws-sigv4 = "aws:amz:auto:s3"
 header = "If-None-Match: *"
 retry = 3
-max-time = 600
+retry-max-time = 480
+max-time = 240
 `,
   });
   console.log(`Uploaded ${name}, ${statSync(file).size} bytes`);

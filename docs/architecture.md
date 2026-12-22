@@ -292,21 +292,31 @@ a fresh stack starts an empty mesh.
 
 koan's accounts, API keys, playlists, and play history exist only in
 `/var/lib/koan` on `lady`. The CronJob `koan-backup` copies `koan.db`, `auth/`,
-and `config.local.toml` to the same bucket under `koan/`, in the same way and
+and the settings files to the same bucket under `koan/`, in the same way and
 with the same age key. Covers are left out, since koan fetches them again, and
 so is the music library, which this does not back up.
 
 `kubectl create job -n jaritanet --from=cronjob/koan-backup <name>` runs it now.
-To restore, download an object, then:
+To unpack a copy, with `CLOUDFLARE_ACCOUNT_ID` set to the account in
+`packages/infra/Pulumi.yaml`'s `backend.url`:
 
 ```sh
-mkdir restore && age -d -i key.txt <object> | tar -xzp -C restore
+umask 077 && mkdir restore
+cf r2 objects get koan/<time>.tar.gz.age --bucket-name jaritanet-backups > koan.age
+op read "op://Personal/jaritanet backup key/password" | age -d -i - koan.age | tar -xz -C restore
 ```
 
-With koan stopped, move aside `koan.db`, `koan.db-wal`, and `koan.db-shm`, put the
-restored files in `/var/lib/koan` owned by uid 1000, and start koan. An old
-`-wal` left beside a restored database corrupts it. For a trial restore anywhere
-else, leave out `auth/`: its keys sign tokens the real server accepts.
+It holds password hashes and koan's private key, so delete it afterwards. For a
+trial restore anywhere else, leave out `auth/`: its key signs tokens the real
+server accepts.
+
+Restore onto the koan version that made the copy or a newer one, since an older
+one refuses the database. Stop koan, outside a Pulumi deployment, with
+`kubectl scale -n jaritanet deployment/koan --replicas=0`, and wait for its pod
+to go. In `/var/lib/koan`, move aside `koan.db`, `koan.db-wal`, `koan.db-shm`,
+`auth`, `config.toml`, and `config.local.toml`, whichever exist: an old `-wal`
+beside a restored database corrupts it. Move the restored files in, make them
+owned by uid 1000, and scale back to 1.
 
 ## Where the gateway's daemons run
 

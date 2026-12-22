@@ -18,6 +18,7 @@ import {
 } from "../../../apps/backup/backup.ts";
 import { NetbirdCredentials, serverConfig, ownerGuard } from "./netbird.ts";
 import { execFileSync } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
 import { expect, it } from "vitest";
 
 const denied = (path: string) =>
@@ -136,7 +137,14 @@ it("copies koan's database in use, its keys and settings, and nothing else", asy
   const db = new DatabaseSync(join(from, "koan.db"));
   try {
     db.exec("PRAGMA journal_mode = WAL; CREATE TABLE users(id)");
-    writeFileSync(join(from, "auth", "ed25519.pem"), "key");
+    writeFileSync(join(from, "auth", ".gitignore"), "*");
+    writeFileSync(
+      join(from, "auth", "ed25519.pem"),
+      generateKeyPairSync("ed25519").privateKey.export({
+        type: "pkcs8",
+        format: "pem",
+      }),
+    );
     writeFileSync(join(from, "config.local.toml"), "settings");
     writeFileSync(join(from, "covers", "1.jpg"), "cover");
     await copyKoan(from, to);
@@ -151,9 +159,18 @@ it("copies koan's database in use, its keys and settings, and nothing else", asy
       "koan.db",
     ]);
     rmSync(join(to, "auth", "ed25519.pem"));
-    expect(() => validateKoan(pack(to))).toThrow("keys");
-  } finally {
+    expect(() => validateKoan(pack(to))).toThrow("ed25519.pem");
+
+    // Stopped, with its log gone, and a setting changed since.
     db.close();
+    writeFileSync(join(from, "config.toml"), "setting");
+    rmSync(to, { recursive: true });
+    mkdirSync(to);
+    await copyKoan(from, to);
+    validateKoan(pack(to));
+    expect(readdirSync(to)).toContain("config.toml");
+  } finally {
+    if (db.isOpen) db.close();
     rmSync(root, { recursive: true, force: true });
   }
 });
