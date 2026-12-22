@@ -195,8 +195,9 @@ jobs:
             # and what decides how they install. Tests are not part of it. The
             # root package.json holds tooling; its runtime dependencies reach
             # the program through the lockfile, which shared_inputs.py follows.
-            # The version updater is a package the program never imports.
-            touches '^packages/|^apps/[^/]+/deploy/|^(\.npmrc|aube-workspace\.yaml)$'"$github" '\.test\.ts$|\.md$|^packages/update-apps/' \
+            # The version updater is a package the program never imports, and
+            # packages/netbird is a program of its own, with a job of its own.
+            touches '^packages/|^apps/[^/]+/deploy/|^(\.npmrc|aube-workspace\.yaml)$'"$github" '\.test\.ts$|\.md$|^packages/(update-apps|netbird)/' \
               || [ "$inputs_deploy" = true ] || deploy=false
             # auth's compiled stylesheet: its source, the templates it scans,
             # the code kit-check reads, the committed output, and the lockfile
@@ -647,6 +648,67 @@ jobs:
           # An input rather than a default: left on, it would do the same to a
           # cluster that was only briefly unreachable.
           PULUMI_K8S_DELETE_UNREACHABLE: ${{ inputs.deleteUnreachable && 'true' || '' }}
+
+  # The NetBird account (docs/netbird-account.md), on every run rather than when
+  # its package changes: a node's pod range can change without a commit. After
+  # Deploy whatever its result, since pods cut off by a stale route are one
+  # reason for a deploy to fail. No job needs it, but the next run waits for it,
+  # and until it passes `changes` diffs each push against the last run that did,
+  # repeating the work since, the deploy included.
+  netbird:
+    name: NetBird Account
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: [checks, deploy]
+    if: ${{ !cancelled() && needs.checks.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    environment: production
+    concurrency:
+      group: netbird
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Environment
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: node aube pulumi op jq kubectl
+
+      - name: Authenticate to GitHub Packages
+        run: mise run auth
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install Dependencies
+        uses: endevco/aube-action@c0d7e61d732be4362538a371e6d9a910d2cb5be8 # v1.1.2
+        with:
+          version: 2.11.0
+          node-version: auto
+          run-install: true
+          install-args: --frozen-lockfile
+
+      # An older commit would undo a newer one's rules, and the newer one's own
+      # run applies them. SIGINT lets Pulumi write the state and drop its lock.
+      - name: Apply
+        shell: bash
+        working-directory: packages/netbird
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::notice::main is at $head, past this commit; leaving the account to its run"
+            exit 0
+          fi
+          timeout --signal=INT --kill-after=2m 10m ../../mise-tasks/pulumi/_default \
+            up --yes --non-interactive --refresh -s main | tee "$RUNNER_TEMP/up.log"
+          if grep -q 'not in account.ts' "$RUNNER_TEMP/up.log"; then
+            echo "::warning::NetBird has an enabled policy or route that account.ts does not declare"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
 
   # Each image CI pushed, retagged: `main` and `latest` on every passing push,
   # and on a release its version, and for a stable one `<major>.<minor>` and

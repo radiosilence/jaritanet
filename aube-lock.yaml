@@ -340,6 +340,15 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
+  packages/netbird:
+    dependencies:
+      '@pulumi/pulumi':
+        specifier: 3.280.0
+        version: 3.280.0(typescript@7.0.2)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
   packages/radiosilence-site:
     dependencies:
       '@jaritanet/k8s':

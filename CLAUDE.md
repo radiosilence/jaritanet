@@ -111,6 +111,7 @@ the deploy. Nothing imports
 - **`apps/ip/deploy/pulumi`** (`@jaritanet/ip`) — ip.blit.cc on the VPS: the caller's address and its DB-IP geolocation as JSON. Only Traefik may reach it, because the address is the `X-Real-Ip` Traefik writes; its one egress is HTTPS to the public internet, for the monthly databases the process fetches itself
 - **`apps/serve-from-env/deploy/pulumi`** (`@jaritanet/serve-from-env`) — a Secret of path → body, a Deployment serving exactly those paths, and the annotation that restarts it when the table changes. The caller keeps what the table *means*; this knows only that it is JSON
 - **Extracted, and consumed as published packages** — `@radiosilence/mcp-gateway-pulumi`, `@radiosilence/mariastew-pulumi` and `@radiosilence/seanced-pulumi` (séanced, the Soulseek client and music library manager: shares and files into the music library on the file node). Each is published by the repository that builds the app, at that app's own version, so pinning the package says exactly which build runs and what image that is stops being this repository's business
+- **`packages/netbird`** — the NetBird account's groups, policies and routes, as a Pulumi project of its own, applied by a job of its own: see [docs/netbird-account.md](docs/netbird-account.md)
 - **`packages/infra`** — this stack. `main.ts` orchestrates, `stack.ts` says what jaritanet is, `services.ts` builds everything in the cluster and publishes it, `secrets.ts` is the only reader of the secrets, `gateway.ts` and `edge.ts` compose a Hetzner box with transports on it, and `schemas.ts` holds the shapes that exist only because they are composed. `checkout.ts` warns when the deploy is not running from a clean, current `main`: the plan is whatever the tree contains, so a branch that is behind reverts what main has and it lacks, which twice nearly downgraded mariastew as an incidental line in an unrelated diff
 
 Packages are `private` and imported as TypeScript source — Node resolves a
@@ -119,9 +120,13 @@ stripping applies and the deploy needs no build step. Publishing them is what
 the version and `exports` fields are for; it needs a `tsc` emit and
 `@pulumi/pulumi` moved to a peer dependency first.
 
-### Single Pulumi Stack
+### One Pulumi stack, and the NetBird account
 
-Everything deploys in one `pulumi up` from `packages/infra/`.
+Everything deploys in one `pulumi up` from `packages/infra/`, except the NetBird
+account in `packages/netbird`. Its provider needs the management API that
+`packages/infra` deploys, and a deploy refreshes every resource, so in one stack
+an outage of NetBird would block its own repair. CI applies it after the deploy;
+`mise run netbird:account <pulumi arguments>` runs it by hand.
 
 ### State in R2, secrets in 1Password
 
@@ -147,9 +152,10 @@ nothing more.
   wrapper also registers every value with the runner's masking. A
   resource's id is never redacted, and some are generated values, so in Actions
   it accepts only arguments whose output has no ids: no `--diff` there.
-- **A DIY backend has no `pulumi cancel`.** An update that dies leaves an
-  object under `.pulumi/locks/` in the bucket, deleted by hand once nothing is
-  running. Every update's checkpoint stays under `.pulumi/history/`.
+- **An update that dies leaves the stack locked**, as an object under
+  `.pulumi/locks/` in the bucket. Once nothing is running,
+  `mise run pulumi -- cancel --yes -s main` clears it. Every update's checkpoint
+  stays under `.pulumi/history/`.
 - **CI's deploy writes the state once, at the end** (`PULUMI_SKIP_CHECKPOINTS`).
   A bucket backend rewrites the whole state on every save, four requests each,
   which made a deploy that changed nothing take four minutes. A deploy that
@@ -157,7 +163,7 @@ nothing more.
   40-minute `timeout`, which sends Pulumi SIGINT. A deploy cancelled by hand or
   killed with its runner writes nothing, so do not cancel one: the state stays
   as the previous deploy left it, and nothing in it says what the dead run did.
-  Recovery is: delete the lock; then go through the dead job's log, whose
+  Recovery is: clear the lock; then go through the dead job's log, whose
   `created` and `replaced` lines are what the state now lacks, and `pulumi
   import` or delete each, before deploying again. The next deploy's `--refresh`
   corrects what the run updated or deleted, but it cannot find what was created:
@@ -358,7 +364,11 @@ touching branch protection.
    `sha-<commit>`, in parallel with the checks; CD moves `main` and `latest` onto
    it when this commit descends from the one `main` holds (its revision label),
    so they only move forward. Nothing deploys a commit tag.
-3. **Release** — see below.
+3. **NetBird Account** — `pulumi up` of `packages/netbird`, after Deploy on
+   every run whatever Deploy's result, since a node's pod range changes without a
+   commit. Nothing depends on it. It leaves the account alone when `main` has
+   moved past its commit.
+4. **Release** — see below.
 
 **Production secrets are for `main` only.** The 1Password token belongs to the
 `production` environment and the updater's App key to `update-apps`, and each
