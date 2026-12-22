@@ -65,6 +65,7 @@ import { createEntryNode } from "./entry-node.ts";
 import { stageNetbird } from "./netbird-host.ts";
 import { createNetbird, NetbirdCredentials, STUN_PORT } from "./netbird.ts";
 import { createGateway } from "./gateway.ts";
+import { protectIrreplaceable } from "./protect.ts";
 import type { Route } from "@jaritanet/k8s";
 import {
   createServices,
@@ -76,6 +77,7 @@ import { createRecoveryAccess } from "./recovery-access.ts";
 
 export default async function () {
   warnUnlessCleanMain();
+  protectIrreplaceable();
   const zones = resolveZones(zoneConfs, cloudflare.accountId);
 
   // sing-box nodes for the edges. The gateway and the entry nodes are prepended
