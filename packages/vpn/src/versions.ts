@@ -20,7 +20,7 @@ export const VERSIONS = {
   ssRust: "ghcr.io/shadowsocks/ssserver-rust:v1.25.0",
   traefik: "docker.io/library/traefik:v3.8.3",
   unbound: "docker.io/klutchell/unbound:v1.26.3",
-  xray: "ghcr.io/xtls/xray-core:26.11.9",
+  xray: "ghcr.io/xtls/xray-core:26.12.22",
 } as const;
 
 /**
