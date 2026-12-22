@@ -1,6 +1,8 @@
+import { nodeByName } from "@jaritanet/k8s";
 import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
 import type { createGarage } from "./garage.ts";
+import { MEDIA_NODE } from "./nodes.ts";
 import type { R2Bucket } from "./r2.ts";
 
 const IMAGE = "docker.io/rclone/rclone:1.76.1";
@@ -50,7 +52,12 @@ export function copyToR2(
   const job = new k8s.batch.v1.Job(
     COPY,
     {
-      metadata: { name: COPY, namespace },
+      metadata: {
+        name: COPY,
+        namespace,
+        // The next deploy runs a failed copy again, rather than wait on it.
+        annotations: { "pulumi.com/replaceUnready": "true" },
+      },
       spec: {
         // A new Cloudflare key can take a few seconds to be accepted.
         backoffLimit: 4,
@@ -58,6 +65,7 @@ export function copyToR2(
         template: {
           metadata: { labels: { app: COPY } },
           spec: {
+            affinity: nodeByName(MEDIA_NODE),
             restartPolicy: "Never",
             automountServiceAccountToken: false,
             enableServiceLinks: false,

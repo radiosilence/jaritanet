@@ -459,6 +459,33 @@ export function createServices(ctx: EstateContext) {
       bucket: "dither",
       clients: [{ app: "dither" }, { app: "dither-worker" }, { app: COPY }],
     });
+    // The charts' own policies stop admitting Garage as soon as the deploy
+    // starts, and dither needs it until the copy has succeeded.
+    new k8s.networking.v1.NetworkPolicy(
+      "dither-garage",
+      {
+        metadata: { name: "dither-garage", namespace: ns },
+        spec: {
+          podSelector: {
+            matchExpressions: [
+              {
+                key: "app",
+                operator: "In",
+                values: ["dither", "dither-worker"],
+              },
+            ],
+          },
+          policyTypes: ["Egress"],
+          egress: [
+            {
+              to: [{ podSelector: { matchLabels: garage.peer.podLabels } }],
+              ports: [{ protocol: "TCP", port: garage.peer.port }],
+            },
+          ],
+        },
+      },
+      { provider },
+    );
     const bucket = copyToR2(provider, ns, garage, ctx.ditherBucket);
     // What its invites are signed with: kept in its Secret, never with the
     // copies of its database in the bucket, so the bucket alone forges none.
