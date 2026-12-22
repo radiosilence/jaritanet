@@ -385,7 +385,7 @@ jobs:
 
       - name: Preview
         if: steps.token.outputs.ready == 'true'
-        run: mise run pulumi -- preview --non-interactive --diff --refresh -s main
+        run: mise run pulumi -- preview --non-interactive --refresh -s main
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
 

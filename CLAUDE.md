@@ -142,7 +142,9 @@ nothing more.
 - **Pulumi encrypts in the state, and redacts in its output, only what the
   program marks secret**, so a use site wraps each value in `pulumi.secret`.
   The Actions logs of a public repository are public, so in Actions the
-  wrapper also registers every value with the runner's masking.
+  wrapper also registers every value with the runner's masking. A
+  resource's id is never redacted, and some are generated values, so in Actions
+  it accepts only arguments whose output has no ids: no `--diff` there.
 - **A DIY backend has no `pulumi cancel`.** An update that dies leaves an
   object under `.pulumi/locks/` in the bucket, deleted by hand once nothing is
   running. Every update's checkpoint stays under `.pulumi/history/`.
