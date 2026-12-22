@@ -71,6 +71,12 @@ export function createK3s(
   // thresholds are the guarantee. An image removed
   // and wanted again is pulled again. Agents carry the same file
   // (mise-tasks/seed).
+  //
+  // Agents join with a secret of their own, since the server token also admits
+  // servers and opens the datastore's bootstrap data. It is minted before k3s
+  // first starts and only then: k3s refuses every start after the one that
+  // meets a different agent token (docs/architecture.md, "The cluster's two
+  // tokens"). It has a drop-in to itself so that nothing else rewrites it.
   const nodeConfig = new command.remote.Command(
     "k3s-node-config",
     {
@@ -84,6 +90,16 @@ tls-san:
   - "${apiHost}"
   - "${server.ipv4Address}"
 EOF
+agent_token=/etc/rancher/k3s/agent-token.secret
+if [ ! -s "$agent_token" ]; then
+  if [ -e /var/lib/rancher/k3s/server/cred/passwd ]; then
+    echo "$agent_token is missing from a cluster that has started: a new one would stop k3s from starting. Put back the secret the agents hold" >&2
+    exit 1
+  fi
+  (umask 077 && openssl rand -hex 32 > "$agent_token")
+fi
+mkdir -p /etc/rancher/k3s/config.yaml.d
+echo "agent-token-file: $agent_token" > /etc/rancher/k3s/config.yaml.d/50-agent-token.yaml
 # k3s keeps its agent directory owner-only, so whatever is created under it
 # ahead of the installer is too.
 mkdir -p /var/lib/rancher/k3s
@@ -234,10 +250,8 @@ k3s kubectl get --raw /readyz >/dev/null`,
 /**
  * The token an agent joins the cluster with, read off the server.
  *
- * k3s mints it on the box and nothing else holds it. `agent-token` rather than
- * `token`: today one is a link to the other, but an agent token set separately
- * later is the one an agent should present, since it cannot join a server.
- * Secret, so it is encrypted in state.
+ * createK3s mints it on the box, apart from the server token, which can also
+ * join a server and is never read. Secret, so it is encrypted in state.
  */
 export function readK3sAgentToken(
   connection: SshConnection,
