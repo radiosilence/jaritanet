@@ -49,9 +49,10 @@ export const CloudflareConfSchema = z.object({
    */
   apiToken: z.string().min(1),
   /**
-   * Makes R2 buckets and the tokens for them. Absent → none are made.
+   * Makes R2 buckets and the tokens for them; see `createR2`. From
+   * `CLOUDFLARE_STORAGE_TOKEN`. Required, since dïther's images are in one.
    */
-  storageToken: z.string().min(1).optional(),
+  storageToken: z.string().min(1),
 });
 
 /**

@@ -55,7 +55,6 @@ import {
   MANAGED_BY,
   NAMESPACE,
   pagesSites,
-  R2,
   backups,
   telegram,
   traefik,
@@ -77,8 +76,8 @@ import {
   UID,
 } from "./netbird.ts";
 import { createGateway } from "./gateway.ts";
-import { createPictureStore } from "./pictures.ts";
 import { protectIrreplaceable } from "./protect.ts";
+import { createR2 } from "./r2.ts";
 import type { Route } from "@jaritanet/k8s";
 import {
   createServices,
@@ -92,8 +91,13 @@ export default async function () {
   warnUnlessCleanMain();
   protectIrreplaceable();
   const zones = resolveZones(zoneConfs, cloudflare.accountId);
-  if (cloudflare.storageToken)
-    createPictureStore(cloudflare.accountId, cloudflare.storageToken);
+  const createBucket = createR2(cloudflare.accountId, cloudflare.storageToken);
+  // The artists' pictures koan serves. It has no backup, since each can be
+  // fetched again. The bucket was made by hand, so the stack adopts it.
+  createBucket("koan-pictures", {
+    import: `${cloudflare.accountId}/koan-pictures/default`,
+  });
+  const ditherBucket = createBucket("jaritanet-dither");
 
   // sing-box nodes for the edges. The gateway and the entry nodes are prepended
   // once their transports are known, so the gateway leads the picker.
@@ -654,11 +658,7 @@ exit 1`,
     discogsToken: secrets.discogsToken,
     acoustidClient: secrets.acoustidClient,
     koanApnsKey: secrets.koanApnsKey,
-    ditherBucket: {
-      endpoint: R2,
-      accessKeyId: secrets.ditherAccessKeyId,
-      secretAccessKey: secrets.ditherSecretAccessKey,
-    },
+    ditherBucket,
     transmet:
       secrets.transmetPassword && secrets.transmetPullToken
         ? {

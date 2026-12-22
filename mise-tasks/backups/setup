@@ -17,11 +17,23 @@ repository=radiosilence/jaritanet
 key="jaritanet backup key"
 secret="$MISE_TASK_DIR/../secret"
 
-# shellcheck source=tools/r2.sh
-. tools/r2.sh
+say() { echo "→ $*" >&2; }
+die() { echo "$*" >&2; exit 1; }
+[ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ] || die "OP_SERVICE_ACCOUNT_TOKEN is set: run this signed in to 1Password as yourself"
+endpoint=$(sed -n 's#.*endpoint=\(https://[0-9a-f]\{32\}\.r2\.cloudflarestorage\.com\).*#\1#p' packages/infra/Pulumi.yaml)
+CLOUDFLARE_ACCOUNT_ID=${endpoint:8:32}
+export CLOUDFLARE_ACCOUNT_ID
+pulumi=$(op item get pulumi --vault JARITANET --format json)
+field() { jq -r --arg l "$1" 'first(.fields[] | select(.label == $l)).value // ""' <<<"$pulumi"; }
 [ -n "$(field telegramBotToken)" ] && [ -n "$(field telegramChatId)" ] || die "the pulumi item has no Telegram bot, which reports a failed backup"
 
-make_bucket "$bucket"
+# Each listing is assigned before it is tested, so that `set -e` sees it fail.
+# Read as "nothing there", a failure would make a second key or token.
+buckets=$(cf r2 buckets list)
+if ! jq -e --arg b "$bucket" '(.buckets? // .) | any(.[]; .name == $b)' <<<"$buckets" >/dev/null; then
+  say "creating the $bucket bucket"
+  cf r2 buckets create --name "$bucket" --location-hint weur >/dev/null
+fi
 say "setting its lock and expiry"
 cf r2 buckets locks replace "$bucket" --force --rules '[{"id": "keep-30-days", "enabled": true, "condition": {"type": "Age", "maxAgeSeconds": 2592000}}]' >/dev/null
 cf r2 buckets lifecycle replace "$bucket" --force --rules '[{"id": "expire-at-35-days", "enabled": true, "conditions": {"prefix": ""}, "deleteObjectsTransition": {"condition": {"type": "Age", "maxAge": 3024000}}}]' >/dev/null
@@ -38,6 +50,32 @@ if [ "$count" = 0 ]; then
 fi
 recipient=$(op read "op://Personal/$key/password" | age-keygen -y)
 
+# token NAME PERMISSION makes or rolls a token for the bucket's objects and
+# prints its S3 credentials, which R2 derives from it: its id, and the SHA-256
+# of its value.
+tokens=$(cf accounts tokens list --per-page 50)
+[ "$(jq length <<<"$tokens")" -lt 50 ] || die "the account has 50 tokens or more, which this does not page through"
+id_of() { jq -r --arg n "$1" 'first(.[] | select(.name == $n)).id // ""' <<<"$tokens"; }
+token() {
+  local id value created group policies
+  id=$(id_of "$1")
+  if [ -n "$id" ]; then
+    say "rolling the $1 token"
+    value=$(cf accounts tokens roll "$id" --force)
+    value=$(jq -r 'if type == "object" then .value else . end | strings' <<<"$value" 2>/dev/null || printf '%s' "$value")
+  else
+    say "creating the $1 token"
+    group=$(cf accounts tokens permission-groups list --name "$2" | jq -er --arg p "$2" 'first(.[] | select(.name == $p)).id')
+    policies=$(jq -cn --arg g "$group" --arg r "com.cloudflare.edge.r2.bucket.${CLOUDFLARE_ACCOUNT_ID}_default_$bucket" \
+      '[{effect: "allow", permission_groups: [{id: $g}], resources: {($r): "*"}}]')
+    created=$(cf accounts tokens create --name "$1" --policies "$policies")
+    id=$(jq -er .id <<<"$created")
+    value=$(jq -er .value <<<"$created")
+  fi
+  [ -n "$value" ] && [[ "$value" != *[[:space:]]* ]] || die "the $1 token's value could not be read: run this again, which rolls it"
+  echo "$id $(printf '%s' "$value" | openssl dgst -sha256 -r | cut -d' ' -f1)"
+}
+
 # In GitHub first: the stack starts making backups once the pulumi item is
 # complete, and by then something has to be watching.
 gh api -X PUT "repos/$repository/environments/backups" --input - >/dev/null <<<'{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}'
@@ -46,17 +84,17 @@ policies="repos/$repository/environments/backups/deployment-branch-policies"
 put() { gh secret set "$1" --env backups --repo "$repository"; }
 held=$(gh secret list --env backups --repo "$repository")
 if [ -z "$(id_of jaritanet-backups-read)" ] || ! grep -q '^R2_SECRET_ACCESS_KEY' <<<"$held"; then
-  pair=$(token jaritanet-backups-read "Workers R2 Storage Bucket Item Read" "$bucket")
+  pair=$(token jaritanet-backups-read "Workers R2 Storage Bucket Item Read")
   printf '%s' "${pair% *}" | put R2_ACCESS_KEY_ID
   printf '%s' "${pair#* }" | put R2_SECRET_ACCESS_KEY
 fi
 field telegramBotToken | tr -d '\n' | put TELEGRAM_BOT_TOKEN
 field telegramChatId | tr -d '\n' | put TELEGRAM_CHAT_ID
-gh variable set BACKUP_ENDPOINT --repo "$repository" --body "https://$CLOUDFLARE_ACCOUNT_ID.r2.cloudflarestorage.com"
+gh variable set BACKUP_ENDPOINT --repo "$repository" --body "$endpoint"
 
 held=$(field backupAccessKeyId)
 if [ -z "$held" ] || [ "$held" != "$(id_of jaritanet-backups-write)" ] || [ -z "$(field backupSecretAccessKey)" ]; then
-  pair=$(token jaritanet-backups-write "Workers R2 Storage Bucket Item Write" "$bucket")
+  pair=$(token jaritanet-backups-write "Workers R2 Storage Bucket Item Write")
   printf '%s' "${pair#* }" | "$secret" secrets.backupSecretAccessKey
   printf '%s' "${pair% *}" | "$secret" secrets.backupAccessKeyId
 fi
