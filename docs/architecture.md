@@ -1394,7 +1394,10 @@ Live tradeoffs worth knowing, not necessarily bugs:
   change. Anything that talks to anything should be assumed broken until shown
   otherwise.
 
-- **Pods that hold a secret or state are pinned by node name.** An agent can
+- **This repository's pods that hold a secret or state are pinned by node
+  name.** `files` is the exception: it follows its volume, whose
+  affinity matches only labels. The published charts still pin by label, or not
+  at all. An agent can
   change its own node's labels, `kubernetes.io/hostname` included, but not its
   name, so a label would let one node claim another's pods and what they mount.
   `nodeByName` in `@jaritanet/k8s` is the pin.
