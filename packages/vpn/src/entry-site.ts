@@ -1,4 +1,4 @@
-import { sha256hex } from "@jaritanet/k8s";
+import { nodeByName, sha256hex } from "@jaritanet/k8s";
 import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
 import type * as z from "zod";
@@ -117,7 +117,7 @@ export function createEntrySite(
             hostNetwork: true,
             dnsPolicy: "Default",
             automountServiceAccountToken: false,
-            nodeSelector: { "kubernetes.io/hostname": node },
+            affinity: nodeByName(node),
             tolerations: [
               {
                 key: opts.reservedTaint,

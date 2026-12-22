@@ -1,3 +1,4 @@
+import { nodeByName } from "@jaritanet/k8s";
 import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
 import { publicEgress } from "./netbird.ts";
@@ -72,7 +73,7 @@ export function createBackup(
               metadata: { labels },
               spec: {
                 restartPolicy: "Never",
-                nodeSelector: { "kubernetes.io/hostname": service.node },
+                affinity: nodeByName(service.node),
                 // Named, since a node's own resolver can be on its LAN, which the
                 // policy blocks.
                 dnsPolicy: "None",

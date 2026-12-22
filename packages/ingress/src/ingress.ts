@@ -2,7 +2,7 @@ import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
 import type * as z from "zod";
 import type { TraefikConfSchema } from "./ingress.schemas.ts";
-import { sha256hex } from "@jaritanet/k8s";
+import { nodeByName, sha256hex } from "@jaritanet/k8s";
 import { VERSIONS } from "./versions.ts";
 
 /**
@@ -44,7 +44,7 @@ export function createIngress(
         repo: "https://traefik.github.io/charts",
       },
       values: {
-        nodeSelector: { "kubernetes.io/hostname": gateway },
+        affinity: nodeByName(gateway),
         ports: {
           web: {
             expose: { default: true },

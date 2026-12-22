@@ -1,3 +1,4 @@
+import { nodeByName } from "@jaritanet/k8s";
 import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
 import * as random from "@pulumi/random";
@@ -117,7 +118,7 @@ export function createGarage(
         template: {
           metadata: { labels },
           spec: {
-            nodeSelector: { "kubernetes.io/hostname": args.node },
+            affinity: nodeByName(args.node),
             automountServiceAccountToken: false,
             enableServiceLinks: false,
             securityContext: {

@@ -1,4 +1,4 @@
-import { sha256hex } from "@jaritanet/k8s";
+import { nodeByName, sha256hex } from "@jaritanet/k8s";
 import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
 import * as random from "@pulumi/random";
@@ -113,7 +113,7 @@ export function createMetrics(
             // The data is a directory on one machine, so the pod goes to that
             // machine. Anywhere else it would come up with an empty store and
             // report itself healthy.
-            nodeSelector: { "kubernetes.io/hostname": conf.storageNode },
+            affinity: nodeByName(conf.storageNode),
             // The store runs as its own uid, against a directory root created
             // and wrote to before it did. kubelet does not apply fsGroup to a
             // hostPath volume, so the handover is a chown. Not nobody: the
@@ -549,7 +549,7 @@ export function createMetrics(
           },
           spec: {
             automountServiceAccountToken: false,
-            nodeSelector: { "kubernetes.io/hostname": conf.storageNode },
+            affinity: nodeByName(conf.storageNode),
             // The image runs as uid 472 against a directory `DirectoryOrCreate`
             // has just made for root. fsGroup is not the answer: kubelet does
             // not apply it to a hostPath volume.

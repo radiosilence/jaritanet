@@ -1,9 +1,8 @@
 import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
 import * as random from "@pulumi/random";
-import { sha256hex } from "@jaritanet/k8s";
+import { nodeByName, sha256hex } from "@jaritanet/k8s";
 import { EXIT_ACL } from "./destinations.ts";
-import { nodeByName } from "./placement.ts";
 import { VERSIONS } from "./versions.ts";
 
 /** An exit with its host port resolved (see deriveExitPort). */

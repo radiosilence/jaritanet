@@ -1,4 +1,4 @@
-import { sha256hex } from "@jaritanet/k8s";
+import { nodeByName, sha256hex } from "@jaritanet/k8s";
 import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
 import type * as z from "zod";
@@ -197,9 +197,7 @@ export function createAuth(
           metadata: { labels: { app: REDIS } },
           spec: {
             automountServiceAccountToken: false,
-            ...(conf.node && {
-              nodeSelector: { "kubernetes.io/hostname": conf.node },
-            }),
+            ...(conf.node && { affinity: nodeByName(conf.node) }),
             containers: [
               {
                 name: "redis",
@@ -272,9 +270,7 @@ export function createAuth(
           },
           spec: {
             automountServiceAccountToken: false,
-            ...(conf.node && {
-              nodeSelector: { "kubernetes.io/hostname": conf.node },
-            }),
+            ...(conf.node && { affinity: nodeByName(conf.node) }),
             containers: [
               {
                 name: APP,
