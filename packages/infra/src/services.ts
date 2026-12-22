@@ -59,7 +59,6 @@ import * as random from "@pulumi/random";
 import type { Zone } from "@jaritanet/dns";
 import { MCPS } from "./mcps.ts";
 import { CLOUD_NODE, KOAN_STATE, MEDIA_NODE } from "./nodes.ts";
-import { R2 } from "./stack.ts";
 import { VERSIONS } from "./versions.ts";
 
 /**
@@ -117,8 +116,12 @@ export type EstateContext = {
   acoustidClient?: string;
   /** koan's APNs key: push to its iOS app. See `secrets.ts`. */
   koanApnsKey?: string;
-  /** The credential for dïther's R2 bucket. See `secrets.ts`. */
-  ditherBucket: { accessKeyId: string; secretAccessKey: string };
+  /** R2's endpoint, and the credential for dïther's bucket. See `secrets.ts`. */
+  ditherBucket: {
+    endpoint: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+  };
   /** The reader's password, and the token its private image is pulled with. */
   transmet?: { password: string; pullToken: string };
 };
@@ -467,7 +470,7 @@ export function createServices(ctx: EstateContext) {
       minFreeBytes: 12 * 1024 ** 3,
       bucket: {
         url: "s3://jaritanet-dither",
-        endpoint: R2,
+        endpoint: ctx.ditherBucket.endpoint,
         accessKeyId: ctx.ditherBucket.accessKeyId,
         secretAccessKey: pulumi.secret(ctx.ditherBucket.secretAccessKey),
       },
@@ -523,7 +526,9 @@ export function createServices(ctx: EstateContext) {
               ],
             },
             {
-              toFQDNs: [{ matchName: new URL(R2).hostname }],
+              toFQDNs: [
+                { matchName: new URL(ctx.ditherBucket.endpoint).hostname },
+              ],
               toPorts: [{ ports: [{ port: "443", protocol: "TCP" }] }],
             },
           ],
