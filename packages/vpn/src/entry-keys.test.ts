@@ -26,7 +26,6 @@ const RealityConfig = z.object({
   ),
 });
 
-const created: string[] = [];
 const files: Record<string, string> = {};
 let clients: {
   publicKeys: Record<string, string>;
@@ -44,7 +43,6 @@ beforeAll(async () => {
   await pulumi.runtime.setMocks({
     call: (args) => args.inputs,
     newResource: (args) => {
-      created.push(args.name);
       if (args.type === "kubernetes:core/v1:Secret") {
         Object.assign(files, Secret.parse(args.inputs).stringData.value);
       }
@@ -67,8 +65,8 @@ beforeAll(async () => {
     const hosts = { addresses: ["192.0.2.1"], tcp: [443], udp: [] };
     const users = [{ name: "jc", role: "admin" as const }];
     const entries = [
-      { node: "first", ownKeys: false },
-      { node: "second", ownKeys: true },
+      { node: "first", keyPrefix: "" },
+      { node: "second", keyPrefix: "second-" },
     ];
     const hysteria = createHysteria(
       provider,
@@ -129,19 +127,5 @@ describe("an entry's keys", () => {
     expect(config).toContain(`password: ${obfsPassword}\n`);
     expect(config).toContain(`    jc: ${passwords.jc}\n`);
     expect(config).toContain(`cert: /etc/hysteria/${node}-cert.pem\n`);
-  });
-
-  // Going back to them has to restore the same values, and a device with an
-  // old profile depends on them until its entry has moved.
-  it("keeps the common keys in state", () => {
-    expect(created).toEqual(
-      expect.arrayContaining([
-        "xray-reality-seed",
-        "hysteria-auth-jc",
-        "hysteria-obfs",
-        "hysteria-key",
-        "hysteria-cert",
-      ]),
-    );
   });
 });

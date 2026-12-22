@@ -25,8 +25,8 @@ import {
  * openssl on the box, so nothing has to be read back over SSH.
  *
  * One DaemonSet serves every entry node, and each pod reads the files named
- * after the node it landed on. A node with `ownKeys` has its own passwords,
- * obfs password and certificate (see EntryKeys).
+ * after the node it landed on. Each node has its own passwords, obfs password
+ * and certificate.
  *
  * One container per port rather than one pod per port. Hysteria takes a single
  * `listen`, so each port needs its own process; sharing a pod means one
@@ -103,12 +103,8 @@ export function createHysteria(
       privateKey: key.privateKeyPem,
     };
   };
-  const sharedKeys = createKeys("");
   const keys = Object.fromEntries(
-    entries.map(({ node, ownKeys }) => [
-      node,
-      ownKeys ? createKeys(`${node}-`) : sharedKeys,
-    ]),
+    entries.map(({ node, keyPrefix }) => [node, createKeys(keyPrefix)]),
   );
 
   const ports = [hysteria.port, ...hysteria.altPorts];

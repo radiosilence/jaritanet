@@ -81,7 +81,7 @@ async function render() {
       provider,
       "test",
       HysteriaConfSchema.parse({}),
-      [{ node: "node", ownKeys: true }],
+      [{ node: "node", keyPrefix: "" }],
       users,
       entry,
       hosts,
@@ -93,7 +93,7 @@ async function render() {
       [
         {
           node: "node",
-          ownKeys: true,
+          keyPrefix: "",
           xray: XrayConfSchema.parse({ serverNames: ["www.example.com"] }),
         },
       ],

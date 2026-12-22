@@ -7,12 +7,11 @@
 export type EntryPlacement = { label: string; taint: string };
 
 /**
- * An entry node, and whether its server keys are its own. Without `ownKeys` it
- * serves the keys that were once common to every entry. The two exist side by
- * side so that entries can move to their own one at a time: a device whose
- * profile predates one entry's move still connects through the others.
+ * An entry node, and what the resource names of its server keys start with.
+ * Every entry has keys of its own. The gateway's prefix is empty: its keys were
+ * the first, and renaming a resource would replace its value.
  */
-export type EntryKeys = { node: string; ownKeys: boolean };
+export type EntryKeys = { node: string; keyPrefix: string };
 
 /** The scheduling fields of an entry transport's pod spec. */
 export const entryScheduling = ({ label, taint }: EntryPlacement) => ({

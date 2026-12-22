@@ -349,12 +349,10 @@ export default async function () {
   // a property of the node — see transportDeps for the ordering they need.
   createUnbound(provider, nsName, entryPlacement, transportDeps);
 
-  // Whose keys each entry serves; see EntryKeys. The gateway moves to its own
-  // once every device holds a profile with the other entries' keys.
-  const gatewayKeys: EntryKeys = { node: gatewayConf.name, ownKeys: false };
+  const gatewayKeys: EntryKeys = { node: gatewayConf.name, keyPrefix: "" };
   const entryNodeKeys = (node: { name: string }): EntryKeys => ({
     node: node.name,
-    ownKeys: true,
+    keyPrefix: `${node.name}-`,
   });
 
   // The transports' parameters, from their pods. One Xray for every entry

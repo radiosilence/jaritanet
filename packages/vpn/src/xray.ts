@@ -81,10 +81,9 @@ export type XrayEntry = EntryKeys & { xray: z.infer<typeof XrayConfSchema> };
  * presents (`dest`, its server names, whether it carries the CDN entry) is a
  * fact about that node, so each `XrayEntry` renders to `<node>.json` in one
  * Secret and the pod reads the file named after the node it landed on. The
- * REALITY keypair is the node's own when it has `ownKeys` (see EntryKeys); the
- * shortId and each user's UUID are one for the whole VPN. A node labelled as an
- * entry with no config fails to start rather than serving another node's
- * identity.
+ * REALITY keypair is the node's own; the shortId and each user's UUID are one
+ * for the whole VPN. A node labelled as an entry with no config fails to start
+ * rather than serving another node's identity.
  *
  * `hostNetwork` is required, not incidental. The inbound has to see real client
  * source addresses, it has to own the host's :443, and on the gateway `dest` is
@@ -130,15 +129,13 @@ export function createXray(
   // 32 bytes of state, from which the x25519 pair is derived on every run.
   // Generating the pair itself would mint a new key each deploy and invalidate
   // every client profile with it.
-  const keypairFrom = (name: string) =>
-    new random.RandomBytes(name, { length: 32, keepers }).hex.apply((hex) =>
-      realityKeypair(Buffer.from(hex, "hex")),
-    );
-  const sharedKeypair = keypairFrom("xray-reality-seed");
   const keypairs = Object.fromEntries(
-    entries.map(({ node, ownKeys }) => [
+    entries.map(({ node, keyPrefix }) => [
       node,
-      ownKeys ? keypairFrom(`${node}-xray-reality-seed`) : sharedKeypair,
+      new random.RandomBytes(`${keyPrefix}xray-reality-seed`, {
+        length: 32,
+        keepers,
+      }).hex.apply((hex) => realityKeypair(Buffer.from(hex, "hex"))),
     ]),
   );
 
