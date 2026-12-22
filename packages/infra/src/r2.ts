@@ -23,7 +23,7 @@ export function createR2(accountId: string) {
       name,
       { accountId, name, location: "weur" },
       // Only a hint when it is made, and read back in another form.
-      {, ignoreChanges: ["location"] },
+      { ignoreChanges: ["location"] },
     );
     const token = new cloudflare.AccountToken(
       name,
