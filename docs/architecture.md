@@ -288,6 +288,36 @@ and verify the peer and policy lists. If the restored mesh fails, stop the
 Deployment and move the saved directory back before restarting. Without a backup
 a fresh stack starts an empty mesh.
 
+### koan recovery
+
+koan's accounts, API keys, playlists, and play history exist only in
+`/var/lib/koan` on `lady`. The CronJob `koan-backup` copies `koan.db`, `auth/`,
+and the settings files to the same bucket under `koan/`, in the same way and
+with the same age key. Covers are left out, since koan fetches them again, and
+so is the music library, which this does not back up.
+
+`kubectl create job -n jaritanet --from=cronjob/koan-backup <name>` runs it now.
+To unpack a copy, with `CLOUDFLARE_ACCOUNT_ID` set to the account in
+`packages/infra/Pulumi.yaml`'s `backend.url`:
+
+```sh
+umask 077 && mkdir restore
+cf r2 objects get koan/<time>.tar.gz.age --bucket-name jaritanet-backups > koan.age
+op read "op://Personal/jaritanet backup key/password" | age -d -i - koan.age | tar -xz -C restore
+```
+
+It holds password hashes and koan's private key, so delete it afterwards. For a
+trial restore anywhere else, leave out `auth/`: its key signs tokens the real
+server accepts.
+
+Restore onto the koan version that made the copy or a newer one, since an older
+one refuses the database. Stop koan, outside a Pulumi deployment, with
+`kubectl scale -n jaritanet deployment/koan --replicas=0`, and wait for its pod
+to go. In `/var/lib/koan`, move aside `koan.db`, `koan.db-wal`, `koan.db-shm`,
+`auth`, `config.toml`, and `config.local.toml`, whichever exist: an old `-wal`
+beside a restored database corrupts it. Move the restored files in, make them
+owned by uid 1000, and scale back to 1.
+
 ## Where the gateway's daemons run
 
 With `gateway.k3s` the cluster runs on the gateway itself, so Xray, Hysteria2

@@ -37,7 +37,7 @@ A task that runs one command is an entry in `mise.toml`'s `[tasks]`. Anything lo
 - `mise run fmt:check` - Check formatting with oxfmt
 - `mise run pulumi -- <args>` - The Pulumi CLI with the stack's secrets from 1Password, and the only way to reach the stack, since the state's credentials are among them: `mise run pulumi -- preview`, `mise run pulumi -- up`. CI runs it too. On a laptop it needs `op` signed in through the 1Password app, and nothing else
 - `mise run secret [<item>/]<section>.<name>` - Set a field of the `pulumi` item, or of `<item>`, (`secrets.<name>` or `env.<VARIABLE>`) from stdin, in place of `pulumi config set --secret`
-- `mise run backups:setup` - Make or repair what NetBird's backups need: the R2 bucket with its lock and expiry, the encryption key in the Personal vault, the upload credential, and the GitHub environment `backup-freshness` reads. Safe to run again
+- `mise run backups:setup` - Make or repair what the backups of NetBird and koan need: the R2 bucket with its lock and expiry, the encryption key in the Personal vault, the upload credential, and the GitHub environment `backup-freshness` reads. Safe to run again
 - `mise run pulumi:bootstrap` - Make or repair everything Pulumi needs before it can run: the R2 state bucket and its token, the 1Password vault and passphrase, CI's service account, and the GitHub environments that hold CI's secrets. Each step looks before it makes anything, so it is safe to run again
 - `mise run check` - Lint, actionlint, format, typecheck and test. They are independent, so mise runs them in parallel and a failure stops only its dependents.
 - `mise run deps:audit` - Report npm and RustSec advisories and outdated dependencies, without changing anything
@@ -439,7 +439,7 @@ A base image this repository builds on (nginx under `apps/files`, upstream hyste
   in memory, so the image never ages a database; answers without a place until
   they arrive
 - `apps/koan-demo/` - The music image koan's public demo mounts; built by `build.py` from `library.json`
-- `apps/backup/` - Copies NetBird's state with SQLite's online backup, checks it, encrypts it with age and uploads it to R2. One TypeScript file that Node runs as it is, importing nothing outside Node; `tools/netbird/state.ts` checks a restored copy with the same function
+- `apps/backup/` - Copies the state of NetBird or koan with SQLite's online backup, checks it, encrypts it with age and uploads it to R2. One TypeScript file that Node runs as it is, importing nothing outside Node; `tools/netbird/state.ts` checks a restored copy with the same function
 - `apps/hysteria/` - Upstream's Hysteria2 image with `cap_net_bind_service` set on the binary as a file capability and `USER 65534`, so it can bind :443 on the host network without root. Its base is tracked by the version updater as a Dockerfile target
 - `apps/auth/` - Hydra's login and consent provider; see `apps/auth/README.md`.
   Its pages are drawn with the `koan-kit-web` crate's components, with
