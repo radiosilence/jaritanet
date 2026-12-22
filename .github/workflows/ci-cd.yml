@@ -332,6 +332,51 @@ jobs:
             exit 1
           fi
 
+  # The plan against the live stack, in this job's log, so a replacement or a
+  # broken credential is seen before merge. `--refresh` is what makes it call the
+  # providers' APIs. It changes nothing.
+  #
+  # The program runs with every credential the stack has, so this relies on only
+  # the owner being able to open a pull request, which is the repository's
+  # setting, and on forks being refused here.
+  preview:
+    name: Pulumi Preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: changes
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.changes.outputs.deploy == 'true'
+    environment: preview
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Environment
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: node aube pulumi op jq
+
+      - name: Authenticate to GitHub Packages
+        run: mise run auth
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install Dependencies
+        uses: endevco/aube-action@c0d7e61d732be4362538a371e6d9a910d2cb5be8 # v1.1.2
+        with:
+          version: 2.11.0
+          node-version: auto
+          run-install: true
+          install-args: --frozen-lockfile
+
+      # On this step alone, so the install's lifecycle scripts do not see it.
+      - name: Preview
+        run: mise run pulumi -- preview --non-interactive --refresh -s main
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+
   # fmt, clippy and the tests for each Rust app the change touches. On the
   # floating `rust = "stable"` from mise.toml, where a compiler bump breaking is the
   # point; `binary` pins the toolchain that ships.
@@ -534,7 +579,7 @@ jobs:
     name: Checks
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    needs: [changes, actionlint, ts, styles, rust, binary, image]
+    needs: [changes, actionlint, ts, styles, preview, rust, binary, image]
     if: always()
     permissions: {}
     steps:
@@ -559,8 +604,9 @@ jobs:
   # neither is interrupted part-way. GitHub keeps one deploy waiting per group:
   # a third arriving replaces the waiting one, which shows as cancelled.
   #
-  # Its 1Password token belongs to the `production` environment, which only
-  # main can use. `pulumi up` previews before it changes anything, so a plan
+  # Its 1Password token is in the `production` environment, which only main can
+  # use. `preview` holds the same token for pull requests, so what keeps them from
+  # deploying is their workflow, and who may open one. `pulumi up` previews before it changes anything, so a plan
   # that would replace what `packages/infra/src/protect.ts` lists stops there.
   deploy:
     name: Deploy
