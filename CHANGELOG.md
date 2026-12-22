@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Let dïther's worker reach R2 by Cloudflare's addresses rather than by name,
+  which had cut it off from DNS and so from its queue.
 - Keep the artists' pictures koan serves in their R2 bucket, up to 5 GB of them.
 - Keep dïther's images in an R2 bucket the stack makes, copied from Garage by a
   Job, so they no longer depend on the machine at home.

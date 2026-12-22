@@ -587,9 +587,11 @@ export function createServices(ctx: EstateContext) {
       videoThreads: 4,
     });
     // The worker reads uploads from R2 and puts what it makes there itself, at
-    // URLs dither signs. It runs ffmpeg on what people upload, so the addresses
-    // R2's name gives are all it may reach beyond the cluster. The chart's
-    // `externalBucket` would open every one.
+    // URLs dither signs. It runs ffmpeg on what people upload, so Cloudflare's
+    // addresses, which R2 answers on, are all it may reach beyond the cluster.
+    // The chart's `externalBucket` would open every one. Naming the host instead
+    // (`toFQDNs`) sends the pod's lookups through Cilium's DNS proxy, which gets
+    // no answers on the media node, and the worker then cannot find its queue.
     new k8s.apiextensions.CustomResource(
       "dither-worker-bucket",
       {
@@ -600,24 +602,7 @@ export function createServices(ctx: EstateContext) {
           endpointSelector: { matchLabels: { app: "dither-worker" } },
           egress: [
             {
-              toEndpoints: [
-                {
-                  matchLabels: {
-                    "k8s:io.kubernetes.pod.namespace": "kube-system",
-                    "k8s-app": "kube-dns",
-                  },
-                },
-              ],
-              toPorts: [
-                {
-                  ports: [{ port: "53", protocol: "ANY" }],
-                  // Cilium learns a name's addresses from the answers it sees.
-                  rules: { dns: [{ matchPattern: "*" }] },
-                },
-              ],
-            },
-            {
-              toFQDNs: [{ matchName: new URL(bucket.endpoint).hostname }],
+              toCIDR: cloudflareRanges(),
               toPorts: [{ ports: [{ port: "443", protocol: "TCP" }] }],
             },
           ],
