@@ -23,5 +23,5 @@ export const VERSIONS = {
   k3s: "v1.36.8+k3s1",
   cilium: "1.20.6",
   koan: "070f337589bdb450245b51a2a4ffa5b1ca110890",
-  seanced: "aefe32c192b39c571ffbbacfa78b115d94038da2",
+  seanced: "62e0987ab1393857eb364abbe3e6f14d0161eac9",
 } as const;
