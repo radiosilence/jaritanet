@@ -50,49 +50,81 @@ const TargetSchema = z.union([
   }),
 ]);
 
-export const TrackedSchema = z.intersection(
-  z.object({
-    app: z.string(),
-    repo: z.string(),
-    value: z.string(),
-    image: z.string().optional(),
-    tagPrefix: z.string().optional(),
-    /**
-     * Minutes a release must have been out before it is taken, the unit and the
-     * name aube uses for the npm packages. Not read for a `branch`.
-     */
-    minimumReleaseAge: z.number().int().positive().optional(),
-    /**
-     * A Helm repository's `index.yaml`, with `chart` the name in it. A chart's
-     * GitHub release can precede its publication to the repository, and a pin
-     * the repository does not serve fails every deploy, so the bump waits for
-     * the index to list the version.
-     */
-    helmIndex: z.string().url().optional(),
-    chart: z.string().optional(),
-    /**
-     * Follow a branch's head rather than a release.
-     *
-     * For something released continuously: blit is a website, and a typo fix
-     * should not need a version bump to reach it. Its images are tagged by
-     * commit, so what there is to follow is where the branch points.
-     *
-     * The resolved value is a short commit SHA and is used verbatim — it never
-     * goes through `normaliseVersion`, which strips everything before the first
-     * digit and would turn `e7ec682` into `7ec682`.
-     */
-    branch: z.string().optional(),
-    /**
-     * A shell script that installs the same release on the hosts, moved in the
-     * same commit so the two cannot part. It downloads `asset`, a template over
-     * `{version}` and `{arch}`, and checks it against a digest it carries.
-     */
-    installer: z
-      .object({ script: z.string().min(1), asset: z.string().min(1) })
-      .optional(),
+export const TrackedSchema = z
+  .intersection(
+    z.object({
+      app: z.string(),
+      repo: z.string(),
+      value: z.string(),
+      image: z.string().optional(),
+      /** Why the pin stays where it is until this is removed. */
+      hold: z.string().min(1).optional(),
+      tagPrefix: z.string().optional(),
+      /**
+       * Minutes a release must have been out before it is taken, the unit and the
+       * name aube uses for the npm packages. Not read for a `branch`.
+       */
+      minimumReleaseAge: z.number().int().positive().optional(),
+      /**
+       * A Helm repository's `index.yaml`, with `chart` the name in it. A chart's
+       * GitHub release can precede its publication to the repository, and a pin
+       * the repository does not serve fails every deploy, so the bump waits for
+       * the index to list the version.
+       */
+      helmIndex: z.string().url().optional(),
+      chart: z.string().optional(),
+      /**
+       * Follow a branch's head rather than a release.
+       *
+       * For something released continuously: blit is a website, and a typo fix
+       * should not need a version bump to reach it. Its images are tagged by
+       * commit, so what there is to follow is where the branch points.
+       *
+       * The resolved value is a short commit SHA and is used verbatim — it never
+       * goes through `normaliseVersion`, which strips everything before the first
+       * digit and would turn `e7ec682` into `7ec682`.
+       */
+      branch: z.string().optional(),
+      /**
+       * Follow a tag of `image` that moves, such as `main`, rather than a release.
+       *
+       * Only to find the commit it was built from, in its revision label. That
+       * commit's SHA is what gets pinned, so each move changes the pod's image
+       * and the node pulls it. Unlike `branch`, it names a commit whose checks
+       * passed, where the repository retags only then.
+       */
+      imageTag: z.string().optional(),
+      /**
+       * A shell script that installs the same release on the hosts, moved in the
+       * same commit so the two cannot part. It downloads `asset`, a template over
+       * `{version}` and `{arch}`, and checks it against a digest it carries.
+       */
+      installer: z
+        .object({ script: z.string().min(1), asset: z.string().min(1) })
+        .optional(),
+    }),
+    TargetSchema,
+  )
+  .refine((entry) => !entry.imageTag || entry.image, {
+    message: "an imageTag is a tag of `image`, which has to be given",
+  });
+
+const REVISION = "org.opencontainers.image.revision";
+
+const IndexSchema = z.object({
+  manifests: z.array(
+    z.object({
+      digest: z.string(),
+      platform: z.object({ os: z.string() }).optional(),
+    }),
+  ),
+});
+const ManifestSchema = z.object({ config: z.object({ digest: z.string() }) });
+const ConfigSchema = z.object({
+  config: z.object({
+    Labels: z.object({ [REVISION]: z.string().regex(/^[0-9a-f]{40}$/) }),
   }),
-  TargetSchema,
-);
+});
 
 export const TrackedListSchema = z.array(TrackedSchema);
 
@@ -218,6 +250,21 @@ export function holdsImage(manifest: unknown) {
   if (!Array.isArray(listed)) return true;
   return listed.some((m) => m.platform?.os && m.platform.os !== "unknown");
 }
+
+/** The digest of the first image an index lists, or none for an image alone. */
+export function firstImage(manifest: unknown) {
+  return IndexSchema.safeParse(manifest).data?.manifests.find(
+    (m) => m.platform && m.platform.os !== "unknown",
+  )?.digest;
+}
+
+/** The digest of an image's configuration, which holds its labels. */
+export const configDigest = (manifest: unknown) =>
+  ManifestSchema.safeParse(manifest).data?.config.digest;
+
+/** The full SHA of the commit an image says it was built from. */
+export const builtFrom = (config: unknown) =>
+  ConfigSchema.safeParse(config).data?.config.Labels[REVISION];
 
 /** Whether a parsed Helm `index.yaml` lists this version of the chart. */
 export function chartServes(index: unknown, chart: string, version: string) {

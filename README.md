@@ -121,6 +121,9 @@ to `main`, which deploys it. `mise run update:apps --dry-run` reports what would
 move. The containers built here are released by changing the version in the app's
 `Cargo.toml` or `VERSION`.
 
+An app can follow the builds of its `main` instead of its releases, as the kōan server
+does: see [Running a build of main](docs/architecture.md#running-a-build-of-main).
+
 k3s, Cilium, NetBird and NetBird's Terraform provider need a hand for more than a
 patch: see [Upgrades](docs/architecture.md#upgrades),
 [the mesh](docs/architecture.md#the-mesh) and `packages/netbird/src/versions.ts`.

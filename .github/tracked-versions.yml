@@ -39,6 +39,12 @@
 #          `arch=`, which is what GitHub reports for the release's `asset`.
 #   branch follow this branch's head instead of a release, for images tagged
 #          by commit. {version} is then the short SHA, used verbatim.
+#   hold   leave the pin where it is, for the reason given, until this is removed.
+#   imageTag
+#          follow a moving tag of `image` instead of a release: `main`, for an
+#          app on its main track (docs/architecture.md, "Running a build of
+#          main"). {version} is then the full SHA of the commit it was built
+#          from, used verbatim, and that is what gets pinned.
 #
 # {version} is the release tag with everything before its first digit stripped,
 # which covers both a leading `v` and a chart-name prefix. An entry puts back
@@ -362,6 +368,15 @@
   manifest: packages/infra/package.json
   package: "@radiosilence/koan-pulumi"
   value: "{version}"
+
+# The kōan server is on its main track: the package above deploys this build.
+- app: koan (main)
+  repo: radiosilence/koan
+  imageTag: main
+  file: packages/infra/src/versions.ts
+  key: koan
+  value: "{version}"
+  image: "ghcr.io/radiosilence/koan:{version}"
 
 # kōan's push relay. Same shape as séanced: the repository publishes the
 # component at the release's version, before the release itself.

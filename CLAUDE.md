@@ -210,4 +210,6 @@ pin is missing; a new release without one is a warning.
 Several components release from this repository, so an entry for one needs a
 `tagPrefix`. `minimumReleaseAge` makes an entry wait. An entry with a `dockerfile`
 moves the base image and bumps the container's `VERSION` in the same commit, without
-which nothing would ship. The key it rewrites has to appear exactly once in its file.
+which nothing would ship. An entry with `imageTag: main` pins the commit
+of the newest main build that passed: to switch an app between that and its releases,
+follow "Running a build of main" in `docs/architecture.md`. The key it rewrites has to appear exactly once in its file.

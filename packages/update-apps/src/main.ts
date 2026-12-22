@@ -24,9 +24,12 @@ import { parse } from "yaml";
 import * as z from "zod";
 import {
   applyTemplate,
+  builtFrom,
   bumpPatch,
   chartServes,
+  configDigest,
   decide,
+  firstImage,
   holdsImage,
   normaliseVersion,
   parseImageRef,
@@ -66,12 +69,14 @@ const REGISTRIES: Record<
   {
     token: (repo: string) => string;
     manifest: (repo: string, tag: string) => string;
+    blob?: (repo: string, digest: string) => string;
   }
 > = {
   "ghcr.io": {
     token: (repo) =>
       `https://ghcr.io/token?scope=repository:${repo}:pull&service=ghcr.io`,
     manifest: (repo, tag) => `https://ghcr.io/v2/${repo}/manifests/${tag}`,
+    blob: (repo, digest) => `https://ghcr.io/v2/${repo}/blobs/${digest}`,
   },
   "docker.io": {
     token: (repo) =>
@@ -132,6 +137,30 @@ async function imageExists(ref: string) {
     headers: { authorization: `Bearer ${token}`, accept: MANIFEST_ACCEPT },
   });
   return manifest.status === 200 && holdsImage(await manifest.json());
+}
+
+/** The commit the image under a tag that moves was built from. */
+async function taggedCommit(ref: string) {
+  const { registry, repository, tag } = parseImageRef(ref);
+  const endpoints = REGISTRIES[registry];
+  if (!endpoints?.blob) return undefined;
+  const auth = await fetch(endpoints.token(repository));
+  if (!auth.ok) return undefined;
+  const { token } = (await auth.json()) as { token?: string };
+  const read = async (url: string): Promise<unknown> => {
+    const response = await fetch(url, {
+      headers: { authorization: `Bearer ${token}`, accept: MANIFEST_ACCEPT },
+    });
+    return response.ok ? response.json() : undefined;
+  };
+  const tagged = await read(endpoints.manifest(repository, tag));
+  const image = firstImage(tagged);
+  const digest = configDigest(
+    image ? await read(endpoints.manifest(repository, image)) : tagged,
+  );
+  return digest
+    ? builtFrom(await read(endpoints.blob(repository, digest)))
+    : undefined;
 }
 
 /** Whether the Helm repository's index lists the chart version. */
@@ -312,18 +341,32 @@ const titles: string[] = [];
 const details: string[] = [];
 
 for (const entry of entries) {
+  if (entry.hold) {
+    log(`${entry.app} — held: ${entry.hold}`);
+    continue;
+  }
   const pinned = await current(entry);
-  const tag = entry.branch
-    ? await headSha(entry.repo, entry.branch)
-    : await latestTag(entry, pinned);
+  const moving =
+    entry.imageTag && entry.image
+      ? applyTemplate(entry.image, entry.imageTag)
+      : undefined;
+  const tag = moving
+    ? await taggedCommit(moving).catch(() => undefined)
+    : entry.branch
+      ? await headSha(entry.repo, entry.branch)
+      : await latestTag(entry, pinned);
   if (!tag) {
-    warn(`${entry.app} — no readable release on ${entry.repo}`);
+    warn(
+      moving
+        ? `${entry.app} — could not read which commit ${moving} is`
+        : `${entry.app} — no readable release on ${entry.repo}`,
+    );
     failed.push(entry.app);
     continue;
   }
 
-  // A branch head is already the version; only a release tag needs unpicking.
-  const version = entry.branch ? tag : normaliseVersion(tag);
+  // A commit is already the version; only a release tag needs unpicking.
+  const version = moving || entry.branch ? tag : normaliseVersion(tag);
   const next = applyTemplate(entry.value, version);
   const chartRef =
     entry.helmIndex && entry.chart ? `${entry.chart} ${version}` : undefined;
