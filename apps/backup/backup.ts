@@ -21,6 +21,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { DatabaseSync, backup } from "node:sqlite";
+import { setTimeout } from "node:timers/promises";
 
 export const options = { maxBuffer: 256 * 1024 * 1024 };
 
@@ -56,7 +57,9 @@ export async function copyState(from: string, to: string) {
  * Copies koan's database. While koan runs, that is SQLite's online backup.
  * Stopped cleanly, koan leaves no log, SQLite cannot open the database from a
  * read-only mount without one, and the file is the whole of it. koan can start or
- * stop during either, so a copy counts only if nothing changed under it.
+ * stop during either, so a copy counts only if nothing changed under it, and an
+ * error is tried again: for a moment at each end the log is there without the
+ * index SQLite needs to read it.
  */
 async function copyKoanDatabase(from: string, to: string) {
   const running = () => existsSync(`${from}-wal`);
@@ -64,22 +67,22 @@ async function copyKoanDatabase(from: string, to: string) {
     const { ino, mtimeNs, size } = statSync(from, { bigint: true });
     return `${ino} ${mtimeNs} ${size}`;
   };
+  let failure: unknown;
   for (let attempt = 0; attempt < 5; attempt++) {
+    if (attempt) await setTimeout(1000);
     for (const suffix of ["", "-wal", "-shm", "-journal"])
       rmSync(to + suffix, { force: true });
-    if (running()) {
-      try {
-        return await copyDatabase(from, to);
-      } catch (error) {
-        if (running()) throw error;
-      }
-    } else {
+    try {
+      if (running()) return await copyDatabase(from, to);
       const before = version();
       copyFileSync(from, to);
       if (!running() && version() === before) return;
+      failure = new Error("koan kept starting and stopping during the copy");
+    } catch (error) {
+      failure = error;
     }
   }
-  throw new Error("koan kept starting and stopping during the copy");
+  throw failure;
 }
 
 /**
