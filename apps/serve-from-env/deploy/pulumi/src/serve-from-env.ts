@@ -1,4 +1,4 @@
-import { sha256hex } from "@jaritanet/k8s";
+import { nodeByName, sha256hex } from "@jaritanet/k8s";
 import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
 import { VERSIONS } from "./versions.ts";
@@ -28,6 +28,8 @@ export function createServeFromEnv(
   name: string,
   /** A JSON object of path → body. */
   routes: pulumi.Input<string>,
+  /** `node` pins the pod by name, for a table only that node may hold. */
+  opts: { node?: string } = {},
 ) {
   // Hashed through `pulumi.secret` so the annotation carries the same
   // secretness the table does: a caller whose paths are the credential should
@@ -59,6 +61,7 @@ export function createServeFromEnv(
           },
           spec: {
             automountServiceAccountToken: false,
+            ...(opts.node && { affinity: nodeByName(opts.node) }),
             containers: [
               {
                 name,

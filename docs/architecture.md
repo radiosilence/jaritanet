@@ -1109,7 +1109,7 @@ it through an exit's IP would make it foreign traffic entering someone else's
 swarm from a datacentre range, and those get tracker-blocked far more readily
 than a residential one; and an exit's whole point is *selectable* egress
 location, which buys nothing here since the pod already runs on the node
-holding the disks it writes to — the same file-node label samba uses. Peers reach it on a fixed port the `mariastew-portmap` pod forwards from
+holding the disks it writes to, which it selects by the file-node label. Peers reach it on a fixed port the `mariastew-portmap` pod forwards from
 the house router over UPnP, renewing on half the lease because IGD mappings
 expire and do not survive a reboot. That pod is separate and host-network
 because UPnP discovery is an SSDP multicast the pod network does not carry, so
@@ -1423,6 +1423,13 @@ Live tradeoffs worth knowing, not necessarily bugs:
   change. Anything that talks to anything should be assumed broken until shown
   otherwise.
 
+- **This repository's pods that hold a secret or state are pinned by node
+  name.** `files` is the exception: it follows its volume, whose
+  affinity matches only labels. The published charts still pin by label, or not
+  at all. An agent can
+  change its own node's labels, `kubernetes.io/hostname` included, but not its
+  name, so a label would let one node claim another's pods and what they mount.
+  `nodeByName` in `@jaritanet/k8s` is the pin.
 - **What runs as root is what cannot avoid it.** A container that binds a
   privileged port on the host network (xray on :443, unbound on :53, samba on
   :445) has to be uid 0 unless its binary carries the capability itself:

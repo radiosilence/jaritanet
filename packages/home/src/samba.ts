@@ -1,3 +1,4 @@
+import { nodeByName } from "@jaritanet/k8s";
 import * as k8s from "@pulumi/kubernetes";
 import type * as pulumi from "@pulumi/pulumi";
 import type * as z from "zod";
@@ -60,7 +61,7 @@ export const smbConf = (samba: z.infer<typeof SambaConfSchema>) => `[global]
 ${samba.shares.map(shareBlock).join("")}`;
 
 /**
- * Anonymous read-only SMB, as a DaemonSet on whichever node holds the disks.
+ * Anonymous read-only SMB, as a DaemonSet on `node`, which holds the disks.
  *
  * A DaemonSet rather than a Deployment for the same reason as the VPN
  * transports: :445 is exclusive, so two replicas can never share a node and
@@ -68,11 +69,9 @@ ${samba.shares.map(shareBlock).join("")}`;
  * has to work around. `maxSurge: 0` follows from it — the old pod must be gone
  * before the new one can bind.
  *
- * `nodeLabel` selects the node, so serving files is a property of a machine
- * rather than a hostname written down here. It is required rather than
- * defaulted: whoever labels the node and whoever selects on it must agree
- * exactly, and a selector matching nothing schedules zero pods onto a cluster
- * that reports perfectly healthy.
+ * `node` is a name rather than a label, which an agent can put on itself. One
+ * that matches nothing schedules zero pods onto a cluster that reports
+ * perfectly healthy.
  *
  * Avahi advertises `_smb._tcp` and the node's own `<host>.local`, and it is the
  * only thing that makes the shares reachable by name on the LAN. The node takes
@@ -95,7 +94,7 @@ export function createSamba(
   provider: k8s.Provider,
   namespace: pulumi.Input<string>,
   sambaArgs: z.input<typeof SambaConfSchema>,
-  nodeLabel: string,
+  node: string,
   dependsOn: pulumi.Resource[] = [],
 ) {
   const samba = SambaConfSchema.parse(sambaArgs);
@@ -137,7 +136,7 @@ export function createSamba(
             // and the mesh, neither of which coredns knows about.
             dnsPolicy: "Default",
             automountServiceAccountToken: false,
-            nodeSelector: { [nodeLabel]: "true" },
+            affinity: nodeByName(node),
             containers: [
               {
                 name: app,

@@ -1,3 +1,4 @@
+import { nodeByName } from "@jaritanet/k8s";
 import { POD_CIDR } from "@jaritanet/hetzner";
 import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
@@ -178,7 +179,7 @@ export function createNetbird(
         template: {
           metadata: { labels },
           spec: {
-            nodeSelector: { "kubernetes.io/hostname": gateway },
+            affinity: nodeByName(gateway),
             // Use the gateway kubelet resolvers before remote pods are reachable.
             dnsPolicy: "Default",
             automountServiceAccountToken: false,

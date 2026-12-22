@@ -1,3 +1,4 @@
+import { nodeByName } from "@jaritanet/k8s";
 import * as k8s from "@pulumi/kubernetes";
 import type * as pulumi from "@pulumi/pulumi";
 import type * as z from "zod";
@@ -189,7 +190,7 @@ export function createBtrfsMaintenance(
   provider: k8s.Provider,
   namespace: pulumi.Input<string>,
   btrfsArgs: z.input<typeof BtrfsMaintenanceConfSchema>,
-  nodeLabel: string,
+  node: string,
   telegram?: { botToken: pulumi.Input<string>; chatId: string },
 ) {
   const btrfs = BtrfsMaintenanceConfSchema.parse(btrfsArgs);
@@ -230,7 +231,7 @@ export function createBtrfsMaintenance(
                   restartPolicy: "Never",
                   hostPID: true,
                   automountServiceAccountToken: false,
-                  nodeSelector: { [nodeLabel]: "true" },
+                  affinity: nodeByName(node),
                   containers: [
                     {
                       name,

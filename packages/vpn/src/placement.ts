@@ -1,3 +1,5 @@
+import { nodeByName } from "@jaritanet/k8s";
+
 /**
  * Where the entry transports run: every node carrying `label`. A node can also
  * be reserved for them with `taint`, which keeps every other workload off it,
@@ -12,24 +14,6 @@ export type EntryPlacement = { label: string; taint: string };
  * the first, and renaming a resource would replace its value.
  */
 export type EntryKeys = { node: string; keyPrefix: string };
-
-/**
- * Pins a pod to one node by name, which an agent cannot change, where it can
- * relabel itself: a pod brings its credentials with it.
- */
-export const nodeByName = (node: string) => ({
-  nodeAffinity: {
-    requiredDuringSchedulingIgnoredDuringExecution: {
-      nodeSelectorTerms: [
-        {
-          matchFields: [
-            { key: "metadata.name", operator: "In", values: [node] },
-          ],
-        },
-      ],
-    },
-  },
-});
 
 /**
  * The scheduling fields of an entry transport's pod spec: the one node it is
