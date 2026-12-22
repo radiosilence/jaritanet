@@ -159,6 +159,7 @@ field joins the code before the item, and an old one leaves the item before the 
 | `env.PULUMI_CONFIG_PASSPHRASE` | yes | Encrypts the secrets in the state |
 | `env.AWS_ACCESS_KEY_ID`, `env.AWS_SECRET_ACCESS_KEY` | yes | The state bucket |
 | `env.CLOUDFLARE_API_TOKEN` | yes | DNS, and Traefik's certificate challenges |
+| `env.CLOUDFLARE_STORAGE_TOKEN` | no | Makes R2 buckets and their keys. An account API token with *Workers R2 Storage: Edit* and *Account API Tokens: Edit*, kept apart from the one above because Traefik holds that one in the cluster |
 | `env.HCLOUD_TOKEN` | yes | Hetzner, from Security → API Tokens in its console |
 | `env.NB_PAT` | yes | [The NetBird account](docs/netbird.md#changing-a-rule) |
 | `env.NETBIRD_*` | yes | The NetBird server's keys and the hash of its owner's password |

@@ -77,6 +77,7 @@ import {
   UID,
 } from "./netbird.ts";
 import { createGateway } from "./gateway.ts";
+import { createPictureStore } from "./pictures.ts";
 import { protectIrreplaceable } from "./protect.ts";
 import type { Route } from "@jaritanet/k8s";
 import {
@@ -91,6 +92,8 @@ export default async function () {
   warnUnlessCleanMain();
   protectIrreplaceable();
   const zones = resolveZones(zoneConfs, cloudflare.accountId);
+  if (cloudflare.storageToken)
+    createPictureStore(cloudflare.accountId, cloudflare.storageToken);
 
   // sing-box nodes for the edges. The gateway and the entry nodes are prepended
   // once their transports are known, so the gateway leads the picker.
