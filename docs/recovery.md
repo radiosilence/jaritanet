@@ -50,13 +50,21 @@ Every update's checkpoint is kept under `.pulumi/history/` in the state bucket.
 
 ## Backups
 
-Two CronJobs, `netbird-backup` and `koan-backup`, copy each service's state to the
-`jaritanet-backups` bucket in R2 every day, checked and encrypted with
-[age](https://age-encryption.org). They report a failure by Telegram and are
-silent otherwise. The `backup-freshness` workflow reports each morning when the
-newest copy of either is too old. The bucket refuses to delete or overwrite an
+A CronJob for each service below copies its state to the `jaritanet-backups` bucket
+in R2 every day, checked and encrypted with [age](https://age-encryption.org). They
+report a failure by Telegram and are silent otherwise. The `backup-freshness`
+workflow reports each morning when a service's newest copy is too old, or when the
+bucket nears the 10 GB that R2 gives away. The bucket refuses to delete or overwrite an
 object for 30 days and expires it at 35. `mise run backups:setup` makes or repairs
 the bucket, the key and the credentials.
+
+| CronJob | Holds | Leaves out |
+| --- | --- | --- |
+| `netbird-backup` | Peers, policies and accounts | |
+| `koan-backup` | Accounts, keys, playlists and play history | Covers, which koan fetches again, and the music |
+| `dither-backup` | Accounts, albums and the record of each image | The images, which are only in Garage on lady |
+| `seanced-backup` | Downloads and their history, upload history, messages, bans and wishes | The raw logs of searches and browsing, the library index and caches |
+| `mcp-gateway-backup` | Saved MCP logins, and Hydra's clients and sessions | |
 
 Two keys cannot be made again:
 
@@ -70,6 +78,33 @@ commands on this page need `CLOUDFLARE_ACCOUNT_ID` set to the account in
 `packages/infra/Pulumi.yaml`'s `backend.url`. Nothing
 records which version of a service made one, so restore onto that version or a
 newer one.
+
+`kubectl create job -n jaritanet --from=cronjob/<service>-backup <name>` makes a
+copy now. For every service except NetBird, which has its own task, this unpacks one:
+
+```sh
+umask 077 && mkdir restore
+cf r2 objects get <service>/<time>.tar.gz.age --bucket-name jaritanet-backups > copy.age
+op read "op://Personal/jaritanet backup key/password" | age -d -i - copy.age | tar -xz -C restore
+```
+
+The copies hold password hashes and keys, so delete them afterwards. What each
+service seals in its database opens only with its key in the stack's state, which is
+in the other bucket.
+
+To put a SQLite database back, outside a deploy:
+
+1. Stop the service with `kubectl scale -n jaritanet deployment/<service> --replicas=0`
+   and wait for its pod to go.
+2. In its directory, move aside the database and its `-wal` and `-shm`. An old `-wal`
+   beside a restored database corrupts it.
+3. Move the restored file in, give it the directory's owner, and scale back to 1.
+
+| Service | Database |
+| --- | --- |
+| koan | `/var/lib/koan/koan.db` on lady |
+| dïther | `/var/lib/dither/state/dither.db` on sympathy |
+| séanced | `/var/lib/slsk/data/slsk.db` on lady |
 
 ## NetBird
 
@@ -94,28 +129,35 @@ item's history before deploying over an existing mesh.
 
 ## koan
 
-The backup holds koan's accounts, keys, playlists and play history. It leaves out
-the covers, which koan fetches again, and the music library, which is not backed
-up. `kubectl create job -n jaritanet --from=cronjob/koan-backup <name>` makes one
-now. To unpack one:
+Put `auth`, `config.toml` and `config.local.toml` back with the database, whichever
+exist, moving the old ones aside first. For a trial restore anywhere else, leave out
+`auth/`: its key signs tokens the real server accepts.
+
+## dïther
+
+dïther keeps a copy of its database in its bucket, and at start replaces its own with
+that one if that one is newer. If only sympathy was lost, start it with no database
+and it restores itself. Use the backup when the bucket is gone too. The accounts and
+albums return without their images. To go back to an older database while the bucket
+survives, first raise the number in the restored file's `generation` table above that
+of the bucket's `state/dither.db.gz`.
+
+## The MCP gateway
+
+With Postgres running, stop what uses it, load both dumps and start them again:
 
 ```sh
-umask 077 && mkdir restore
-cf r2 objects get koan/<time>.tar.gz.age --bucket-name jaritanet-backups > koan.age
-op read "op://Personal/jaritanet backup key/password" | age -d -i - koan.age | tar -xz -C restore
+kubectl scale -n jaritanet deployment/mcp-gateway deployment/mcp-gateway-hydra --replicas=0
+for db in mcp_gateway hydra; do
+  sed '/^SET transaction_timeout/d' restore/$db.sql |
+    kubectl exec -i -n jaritanet deployment/mcp-gateway-postgres -- psql -q -U mcpgw -d $db -v ON_ERROR_STOP=1 --single-transaction
+done
+kubectl scale -n jaritanet deployment/mcp-gateway --replicas=2
+kubectl scale -n jaritanet deployment/mcp-gateway-hydra --replicas=1
 ```
 
-It holds password hashes and koan's private key, so delete it afterwards. For a
-trial restore anywhere else, leave out `auth/`: its key signs tokens the real
-server accepts.
-
-1. Outside a deploy, stop koan with
-   `kubectl scale -n jaritanet deployment/koan --replicas=0` and wait for its pod
-   to go.
-2. In `/var/lib/koan` on lady, move aside `koan.db`, `koan.db-wal`, `koan.db-shm`,
-   `auth`, `config.toml` and `config.local.toml`, whichever exist. An old `-wal`
-   beside a restored database corrupts it.
-3. Move the restored files in, make them owned by uid 1000, and scale back to 1.
+The `sed` removes a setting that Postgres 16 does not know, written by the newer
+pg_dump.
 
 ## The cluster's two tokens
 

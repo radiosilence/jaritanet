@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 5
     environment: backups
     steps:
-      - name: Check its age
+      - name: Check their age and size
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -28,13 +28,17 @@ jobs:
           ENDPOINT: ${{ vars.BACKUP_ENDPOINT }}
         run: |
           stale=0
-          for service in netbird koan; do
+          for service in netbird koan dither seanced mcp-gateway; do
             aws s3api list-objects-v2 --endpoint-url "$ENDPOINT" --bucket jaritanet-backups --prefix "$service/" --output json |
               jq -er --arg s "$service" '[(.Contents // [])[] | {Key, Size, age: (now - (.LastModified | sub("\\..*|\\+.*|Z"; "") + "Z" | fromdate))}] | sort_by(.age)
                 | if length == 0 then error("there is no backup of \($s)")
                   elif .[0].age > 24 * 3600 then error("the newest backup of \($s) is \(.[0].age / 3600 | floor) hours old")
                   else "\(.[0].Key), \(.[0].Size) bytes" end' || stale=1
           done
+          # R2 is free up to 10 GB, shared with the stack's state, and what is
+          # locked cannot be deleted to get back under it.
+          aws s3api list-objects-v2 --endpoint-url "$ENDPOINT" --bucket jaritanet-backups --output json |
+            jq -er '[(.Contents // [])[].Size] | add // 0 | . / 1e9 | if . > 7 then error("the backups take \(.) GB") else "\(.) GB in all" end' || stale=1
           exit "$stale"
 
       - name: Report by Telegram
@@ -45,4 +49,4 @@ jobs:
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TOKEN" |
-            curl -fsS -o /dev/null -K - --data-urlencode "chat_id=$CHAT" --data-urlencode "text=Backups are stale or could not be checked: $RUN"
+            curl -fsS -o /dev/null -K - --data-urlencode "chat_id=$CHAT" --data-urlencode "text=Backups are stale, too large or could not be checked: $RUN"

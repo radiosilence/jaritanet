@@ -47,7 +47,7 @@ if it has one:
 | App | Contents |
 | --- | --- |
 | `auth` | The login and consent provider Hydra delegates to |
-| `backup` | Copies NetBird's and koan's state to R2, encrypted |
+| `backup` | Copies the state of NetBird, koan, dïther, séanced and the MCP gateway to R2, encrypted |
 | `files` | nginx over a read-only directory |
 | `hysteria` | Upstream's Hysteria2, able to bind 443 without root |
 | `ip` | ip.blit.cc: the caller's address and location |
