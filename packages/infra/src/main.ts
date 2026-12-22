@@ -637,7 +637,11 @@ exit 1`,
         : undefined,
   };
 
-  const { routes: serviceRoutes, clients } = createServices(estate);
+  const {
+    routes: serviceRoutes,
+    clients,
+    metamuseKey,
+  } = createServices(estate);
 
   // The identity provider, on the hostname Hydra already stands at, claiming
   // the paths it answers. Higher priority than Hydra's bare `Host()` rule, so
@@ -709,6 +713,9 @@ exit 1`,
     //   pulumi stack output kubeconfig --show-secrets > ~/.kube/jaritanet
     // Secret, because it is full cluster admin.
     kubeconfig: gw.k3s.kubeconfig,
+    // What kōan's apps are given with metamuse's address, in their settings:
+    //   pulumi stack output metamuseKey --show-secrets
+    metamuseKey,
     // Per-user credentials and share URLs are delivered as individual sing-box
     // profiles (see createProfileServer), so only the shared, non-secret
     // REALITY params are surfaced as stack outputs.
