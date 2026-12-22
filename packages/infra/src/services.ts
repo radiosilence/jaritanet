@@ -790,6 +790,7 @@ export function createServices(ctx: EstateContext) {
         provider,
         ns,
         {
+          image: { tag: VERSIONS.seanced },
           // One volume, the whole drive, so an import is a rename rather than
           // a copy between mounts. The service will not start while the
           // library is missing, which is what an unmounted drive looks like.
