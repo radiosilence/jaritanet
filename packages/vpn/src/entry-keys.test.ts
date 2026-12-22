@@ -19,8 +19,12 @@ const Secret = z.object({
 const RealityConfig = z.object({
   inbounds: z.array(
     z.object({
+      settings: z.object({ clients: z.array(z.object({ id: z.string() })) }),
       streamSettings: z.object({
-        realitySettings: z.object({ privateKey: z.string() }).optional(),
+        realitySettings: z.object({
+          privateKey: z.string(),
+          shortIds: z.array(z.string()),
+        }),
       }),
     }),
   ),
@@ -28,7 +32,10 @@ const RealityConfig = z.object({
 
 const files: Record<string, string> = {};
 let clients: {
-  publicKeys: Record<string, string>;
+  xray: Record<
+    string,
+    { publicKey: string; shortId: string; uuids: Record<string, string> }
+  >;
   hysteria: Record<
     string,
     {
@@ -78,7 +85,7 @@ beforeAll(async () => {
       hosts,
       "1",
     );
-    const { publicKeys } = createXray(
+    const { clients: xray } = createXray(
       provider,
       "test",
       entries.map((e) => ({
@@ -93,7 +100,7 @@ beforeAll(async () => {
       hosts,
       "1",
     );
-    pulumi.output({ publicKeys, hysteria }).apply((c) => {
+    pulumi.output({ xray, hysteria }).apply((c) => {
       clients = c;
     });
   });
@@ -113,10 +120,20 @@ describe("an entry's keys", () => {
       Buffer.from(generated(`${prefix}xray-reality-seed`), "hex"),
     );
     const { inbounds } = RealityConfig.parse(JSON.parse(files[`${node}.json`]));
-    expect(
-      inbounds.map((i) => i.streamSettings.realitySettings?.privateKey),
-    ).toEqual([pair.privateKey, pair.privateKey]);
-    expect(clients.publicKeys[node]).toBe(pair.publicKey);
+    const client = clients.xray[node];
+    expect(client).toEqual({
+      publicKey: pair.publicKey,
+      shortId: generated(`${prefix}xray-short-id`),
+      uuids: { jc: generated(`${prefix}xray-uuid-jc`) },
+    });
+    expect(inbounds).toHaveLength(2);
+    for (const { settings, streamSettings } of inbounds) {
+      expect(settings.clients).toEqual([{ id: client.uuids.jc }]);
+      expect(streamSettings.realitySettings).toEqual({
+        privateKey: pair.privateKey,
+        shortIds: [client.shortId],
+      });
+    }
 
     const { certificate, obfsPassword, passwords } = clients.hysteria[node];
     expect(obfsPassword).toBe(generated(`${prefix}hysteria-obfs`));

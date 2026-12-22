@@ -944,9 +944,9 @@ scheduler puts the next unconstrained pod.
 **One Xray, a config per node.** The Xray DaemonSet renders `<node>.json` for
 each entry node into one Secret, and each pod reads the file named after the
 node it runs on; Hysteria2's DaemonSet does the same with `<node>-<port>.yaml`.
-Each entry has its own REALITY keypair, and its own Hysteria2 passwords, obfs
-password and certificate. The shortId and each user's UUID are one for the whole
-VPN, and both nodes mount the one Secret. The identity differs too. The gateway's
+Each entry has its own credentials: the REALITY keypair, shortId and user UUIDs,
+and the Hysteria2 passwords, obfs password and certificate. Both nodes mount the
+one Secret. The identity differs too. The gateway's
 `dest` is its own Traefik and its first name koan.rocks; an entry node's `dest`
 is an external site, `www.microsoft.com:443` by default, looked up through
 1.1.1.1 on every handshake. Only names `dest` serves with its own certificate

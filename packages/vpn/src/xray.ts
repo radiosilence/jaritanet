@@ -81,8 +81,7 @@ export type XrayEntry = EntryKeys & { xray: z.infer<typeof XrayConfSchema> };
  * presents (`dest`, its server names, whether it carries the CDN entry) is a
  * fact about that node, so each `XrayEntry` renders to `<node>.json` in one
  * Secret and the pod reads the file named after the node it landed on. The
- * REALITY keypair is the node's own; the shortId and each user's UUID are one
- * for the whole VPN. A node labelled as an entry with no config fails to start
+ * REALITY keypair, shortId and user UUIDs are the node's own. A node labelled as an entry with no config fails to start
  * rather than serving another node's identity.
  *
  * `hostNetwork` is required, not incidental. The inbound has to see real client
@@ -121,32 +120,38 @@ export function createXray(
 ) {
   const keepers = { rotation };
 
-  const shortId = new random.RandomId("xray-short-id", {
-    byteLength: 8,
-    keepers,
-  });
-
-  // 32 bytes of state, from which the x25519 pair is derived on every run.
-  // Generating the pair itself would mint a new key each deploy and invalidate
-  // every client profile with it.
-  const keypairs = Object.fromEntries(
-    entries.map(({ node, keyPrefix }) => [
-      node,
-      new random.RandomBytes(`${keyPrefix}xray-reality-seed`, {
-        length: 32,
-        keepers,
-      }).hex.apply((hex) => realityKeypair(Buffer.from(hex, "hex"))),
-    ]),
-  );
-
-  // One UUID per user, keyed on the (stable) user name so adding or removing a
-  // user only churns that user's resource. `email` tags the client for routing.
-  const uuids: Record<string, pulumi.Output<string>> = {};
-  for (const u of users) {
-    uuids[u.name] = new random.RandomUuid(`xray-uuid-${u.name}`, {
+  const createKeys = (prefix: string) => {
+    const shortId = new random.RandomId(`${prefix}xray-short-id`, {
+      byteLength: 8,
       keepers,
-    }).result;
-  }
+    });
+
+    // 32 bytes of state, from which the x25519 pair is derived on every run.
+    // Generating the pair itself would mint a new key each deploy and invalidate
+    // every client profile with it.
+    const seed = new random.RandomBytes(`${prefix}xray-reality-seed`, {
+      length: 32,
+      keepers,
+    });
+
+    // One UUID per user, keyed on the (stable) user name so adding or removing a
+    // user only churns that user's resource. `email` tags the client for routing.
+    const uuids: Record<string, pulumi.Output<string>> = {};
+    for (const u of users) {
+      uuids[u.name] = new random.RandomUuid(`${prefix}xray-uuid-${u.name}`, {
+        keepers,
+      }).result;
+    }
+
+    return {
+      keypair: seed.hex.apply((hex) => realityKeypair(Buffer.from(hex, "hex"))),
+      shortId: shortId.hex,
+      uuids,
+    };
+  };
+  const keys = Object.fromEntries(
+    entries.map(({ node, keyPrefix }) => [node, createKeys(keyPrefix)]),
+  );
 
   // The CDN reaches the XHTTP inbound through Traefik, which runs only beside
   // the gateway's REALITY, so one node at most can carry it.
@@ -192,14 +197,8 @@ export function createXray(
     : undefined;
 
   const configs = pulumi
-    .all([
-      pulumi.all(keypairs),
-      shortId.hex,
-      pulumi.all(users.map((u) => uuids[u.name])),
-      xhttpPath ?? "",
-      pulumi.all(hosts.addresses),
-    ])
-    .apply(([kps, sid, ids, path, addresses]) =>
+    .all([pulumi.output(keys), xhttpPath ?? "", pulumi.all(hosts.addresses)])
+    .apply(([resolved, path, addresses]) =>
       Object.fromEntries(
         entries.map(({ node, xray }) => [
           `${node}.json`,
@@ -213,8 +212,8 @@ export function createXray(
                   port,
                   protocol: "vless",
                   settings: {
-                    clients: users.map((u, i) => ({
-                      id: ids[i],
+                    clients: users.map((u) => ({
+                      id: resolved[node].uuids[u.name],
                       email: u.name,
                       flow: "xtls-rprx-vision",
                     })),
@@ -234,8 +233,8 @@ export function createXray(
                         ? 1
                         : 0,
                       serverNames: xray.serverNames,
-                      privateKey: kps[node].privateKey,
-                      shortIds: [sid],
+                      privateKey: resolved[node].keypair.privateKey,
+                      shortIds: [resolved[node].shortId],
                     },
                   },
                   // `user`-scoped routing only resolves once the inbound sniffs the
@@ -260,8 +259,8 @@ export function createXray(
                         port: xray.xhttpRealityPort,
                         protocol: "vless",
                         settings: {
-                          clients: users.map((u, i) => ({
-                            id: ids[i],
+                          clients: users.map((u) => ({
+                            id: resolved[node].uuids[u.name],
                             email: u.name,
                           })),
                           decryption: "none",
@@ -277,8 +276,8 @@ export function createXray(
                               ? 1
                               : 0,
                             serverNames: xray.serverNames,
-                            privateKey: kps[node].privateKey,
-                            shortIds: [sid],
+                            privateKey: resolved[node].keypair.privateKey,
+                            shortIds: [resolved[node].shortId],
                           },
                         },
                         sniffing: {
@@ -303,8 +302,8 @@ export function createXray(
                         port: xray.xhttp.port,
                         protocol: "vless",
                         settings: {
-                          clients: users.map((u, i) => ({
-                            id: ids[i],
+                          clients: users.map((u) => ({
+                            id: resolved[node].uuids[u.name],
                             email: u.name,
                           })),
                           decryption: "none",
@@ -474,16 +473,19 @@ export function createXray(
   }
 
   return {
-    // By node. Not secrets: clients need them to dial the inbounds. Without
-    // unsecret they inherit the seed's secretness through the derivation.
-    publicKeys: Object.fromEntries(
-      Object.entries(keypairs).map(([node, keypair]) => [
+    // What clients need to dial each node.
+    clients: Object.fromEntries(
+      Object.entries(keys).map(([node, { keypair, shortId, uuids }]) => [
         node,
-        pulumi.unsecret(keypair.apply((kp) => kp.publicKey)),
+        {
+          // Not a secret, and a stack output. Without unsecret it inherits the
+          // seed's secretness through the derivation.
+          publicKey: pulumi.unsecret(keypair.apply((kp) => kp.publicKey)),
+          shortId,
+          uuids,
+        },
       ]),
     ),
-    shortId: shortId.hex,
-    uuids,
     xhttpPath,
   };
 }

@@ -77,6 +77,11 @@ const edge = {
   reality: {
     ...node.reality,
     publicKey: "hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo",
+    shortId: "fedcba9876543210",
+    uuids: {
+      guest1: "44444444-4444-4444-4444-444444444444",
+      jc: "33333333-3333-3333-3333-333333333333",
+    },
   },
 };
 const xhttpNode = {

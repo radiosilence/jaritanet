@@ -494,10 +494,8 @@ exit 1`,
       altPorts: conf.altPorts,
       autoNames: conf.autoNames,
       xhttpPort: conf.xhttpRealityPort,
-      publicKey: xray.publicKeys[node],
+      ...xray.clients[node],
       serverNames: conf.serverNames,
-      shortId: xray.shortId,
-      uuids: xray.uuids,
     };
   const reality = xrayConf && realityFor(gatewayConf.name, xrayConf);
 
