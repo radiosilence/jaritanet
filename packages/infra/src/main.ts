@@ -62,14 +62,17 @@ import {
   zones as zoneConfs,
 } from "./stack.ts";
 import { createEdge } from "./edge.ts";
+import { KOAN_STATE, MEDIA_NODE } from "./nodes.ts";
 import { createEntryNode } from "./entry-node.ts";
 import { stageNetbird } from "./netbird-host.ts";
-import { createNetbirdBackup } from "./netbird-backup.ts";
+import { createBackup } from "./backup.ts";
 import {
   createNetbird,
   NetbirdCredentials,
+  STATE_PATH,
   STUN_PORT,
   storeId,
+  UID,
 } from "./netbird.ts";
 import { createGateway } from "./gateway.ts";
 import type { Route } from "@jaritanet/k8s";
@@ -311,14 +314,27 @@ export default async function () {
   if (backups) {
     if (!telegram)
       throw new Error("Backups report their failures by Telegram: set it up");
-    createNetbirdBackup(
+    createBackup(
       provider,
       nsName,
-      gatewayConf.name,
-      storeId(netbirdCredentials),
+      {
+        name: "netbird",
+        node: gatewayConf.name,
+        uid: UID,
+        statePath: STATE_PATH,
+        env: { STORE_ID: storeId(netbirdCredentials) },
+      },
       backups,
       telegram,
     );
+    if (hostnames.koan)
+      createBackup(
+        provider,
+        nsName,
+        { name: "koan", node: MEDIA_NODE, uid: 1000, statePath: KOAN_STATE },
+        backups,
+        telegram,
+      );
   }
 
   // --- The gateway's own transports, in the cluster on the box they front ---

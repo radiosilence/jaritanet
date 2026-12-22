@@ -1,13 +1,14 @@
 /**
- * Copies NetBird's state while its server runs, checks the copy, encrypts it to
- * a public key and uploads it. `tools/netbird/state.ts` checks a restored copy
- * with the same `validateSnapshot`.
+ * Copies NetBird's or koan's state while its server runs, checks the copy,
+ * encrypts it to a public key and uploads it. `tools/netbird/state.ts` checks a
+ * restored copy with the same `validateSnapshot`.
  *
  * Imports nothing outside Node, since the image holds only this file.
  */
 import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
+  cpSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -16,15 +17,27 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { DatabaseSync, backup } from "node:sqlite";
 
 export const options = { maxBuffer: 256 * 1024 * 1024 };
 
 /**
- * Copies a flat directory. Databases go through SQLite's online backup in a
- * single step, so each is consistent while something else writes to it. Two of
- * them can be moments apart. A subdirectory is an error rather than an omission.
+ * Copies a database through SQLite's online backup in a single step, so it is
+ * consistent while something else writes to it.
+ */
+async function copyDatabase(from: string, to: string) {
+  const db = new DatabaseSync(from, { readOnly: true, timeout: 10_000 });
+  try {
+    await backup(db, to, { rate: 2 ** 30 });
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Copies NetBird's directory, which is flat. Two of its databases can be moments
+ * apart. A subdirectory is an error rather than an omission.
  */
 export async function copyState(from: string, to: string) {
   for (const file of readdirSync(from)) {
@@ -33,27 +46,40 @@ export async function copyState(from: string, to: string) {
       copyFileSync(join(from, file), join(to, file));
       continue;
     }
-    const db = new DatabaseSync(join(from, file), {
-      readOnly: true,
-      timeout: 10_000,
-    });
-    try {
-      await backup(db, join(to, file), { rate: 2 ** 30 });
-    } finally {
-      db.close();
-    }
+    await copyDatabase(join(from, file), join(to, file));
   }
+}
+
+/**
+ * Copies the part of koan's directory that it cannot make again: its database,
+ * its keys and this deployment's settings. The covers beside them are fetched
+ * again, and are most of its size.
+ */
+export async function copyKoan(from: string, to: string) {
+  await copyDatabase(join(from, "koan.db"), join(to, "koan.db"));
+  cpSync(join(from, "auth"), join(to, "auth"), { recursive: true });
+  copyFileSync(join(from, "config.local.toml"), join(to, "config.local.toml"));
 }
 
 export const pack = (dir: string) =>
   execFileSync("tar", ["-czf", "-", "-C", dir, "."], options);
 
-/**
- * Throws unless the archive is safe to extract and holds intact databases and
- * at least one account and peer.
- * Returns the fingerprint of the key its store is encrypted with.
- */
-export function validateSnapshot(input: Buffer) {
+/** Throws unless the database is intact and `query` finds something in it. */
+function checkDatabase(path: string, query?: string) {
+  const file = basename(path);
+  if (!statSync(path).size) throw new Error(`${file} is empty`);
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    if (db.prepare("PRAGMA quick_check").get()?.quick_check !== "ok")
+      throw new Error(`${file} is damaged`);
+    return !query || db.prepare(query).get() !== undefined;
+  } finally {
+    db.close();
+  }
+}
+
+/** Runs `check` on the extracted archive, unless it is unsafe to extract. */
+function inspect<T>(input: Buffer, check: (dir: string) => T) {
   const tar = (...args: string[]) =>
     execFileSync("tar", args, { input, ...options, encoding: "utf8" });
   const names = tar("-tzf", "-").trimEnd().split("\n");
@@ -65,33 +91,40 @@ export function validateSnapshot(input: Buffer) {
   ) {
     throw new Error("Unsafe archive entry");
   }
-  const dir = mkdtempSync(join(tmpdir(), "netbird-"));
+  const dir = mkdtempSync(join(tmpdir(), "check-"));
   try {
     tar("-xzf", "-", "-C", dir);
-    for (const file of ["store.db", "idp.db"]) {
-      if (!statSync(join(dir, file)).size)
-        throw new Error("Empty NetBird database");
-      const db = new DatabaseSync(join(dir, file), { readOnly: true });
-      try {
-        if (db.prepare("PRAGMA quick_check").get()?.quick_check !== "ok")
-          throw new Error("Invalid NetBird database");
-        // A server that lost its state starts an empty one, which is intact.
-        if (
-          file === "store.db" &&
-          !db.prepare("SELECT 1 FROM accounts, peers").get()
-        )
-          throw new Error("NetBird's store has no account or no peers");
-      } finally {
-        db.close();
-      }
-    }
-    const id = readFileSync(join(dir, "store-id"), "utf8").trim();
-    if (!/^[a-f0-9]{64}$/.test(id)) throw new Error("Invalid store key id");
-    return id;
+    return check(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+/**
+ * Throws unless the archive holds intact databases and at least one account and
+ * peer: a server that lost its state starts an empty one, which is intact.
+ * Returns the fingerprint of the key its store is encrypted with.
+ */
+export const validateSnapshot = (input: Buffer) =>
+  inspect(input, (dir) => {
+    checkDatabase(join(dir, "idp.db"));
+    if (!checkDatabase(join(dir, "store.db"), "SELECT 1 FROM accounts, peers"))
+      throw new Error("NetBird's store has no account or no peers");
+    const id = readFileSync(join(dir, "store-id"), "utf8").trim();
+    if (!/^[a-f0-9]{64}$/.test(id)) throw new Error("Invalid store key id");
+    return id;
+  });
+
+/** Throws unless the archive holds an intact database with a user, and keys. */
+export const validateKoan = (input: Buffer) =>
+  inspect(input, (dir) => {
+    if (!checkDatabase(join(dir, "koan.db"), "SELECT 1 FROM users"))
+      throw new Error("koan's database has no users");
+    if (!readdirSync(join(dir, "auth")).length)
+      throw new Error("koan's keys are missing");
+    if (!statSync(join(dir, "config.local.toml")).size)
+      throw new Error("koan's settings are empty");
+  });
 
 export const encrypt = (input: Buffer, recipient: string, file: string) =>
   execFileSync("age", ["-r", recipient, "-o", file], { input });
@@ -102,16 +135,32 @@ const env = (name: string) => {
   return value;
 };
 
+const services = {
+  netbird: async (dir: string) => {
+    await copyState("/state", dir);
+    writeFileSync(join(dir, "store-id"), env("STORE_ID"));
+    const snapshot = pack(dir);
+    validateSnapshot(snapshot);
+    return snapshot;
+  },
+  koan: async (dir: string) => {
+    await copyKoan("/state", dir);
+    const snapshot = pack(dir);
+    validateKoan(snapshot);
+    return snapshot;
+  },
+};
+
 async function run() {
+  const service = env("SERVICE");
+  if (service !== "netbird" && service !== "koan")
+    throw new Error(`Unknown service ${service}`);
   const work = mkdtempSync(join(tmpdir(), "backup-"));
   const state = mkdtempSync(join(work, "state-"));
-  await copyState("/state", state);
-  writeFileSync(join(state, "store-id"), env("STORE_ID"));
-  const snapshot = pack(state);
-  validateSnapshot(snapshot);
+  const snapshot = await services[service](state);
   const file = join(work, "snapshot.age");
   encrypt(snapshot, env("BACKUP_RECIPIENT"), file);
-  const name = `netbird/${new Date().toISOString().replace(/[-:]|\.\d+/g, "")}.tar.gz.age`;
+  const name = `${service}/${new Date().toISOString().replace(/[-:]|\.\d+/g, "")}.tar.gz.age`;
   // As configuration on stdin, since other processes can read arguments.
   execFileSync("curl", ["-fsS", "--config", "-"], {
     input: `url = "${env("BACKUP_URL")}/${name}"
@@ -120,7 +169,7 @@ user = "${env("AWS_ACCESS_KEY_ID")}:${env("AWS_SECRET_ACCESS_KEY")}"
 aws-sigv4 = "aws:amz:auto:s3"
 header = "If-None-Match: *"
 retry = 3
-max-time = 120
+max-time = 600
 `,
   });
   console.log(`Uploaded ${name}, ${statSync(file).size} bytes`);
@@ -136,7 +185,7 @@ async function report(error: unknown) {
       method: "POST",
       body: new URLSearchParams({
         chat_id: env("TELEGRAM_CHAT_ID"),
-        text: `NetBird backup failed: ${error}`.slice(0, 4000),
+        text: `${process.env.SERVICE} backup failed: ${error}`.slice(0, 4000),
       }),
       signal: AbortSignal.timeout(30_000),
     },

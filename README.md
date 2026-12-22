@@ -211,7 +211,7 @@ Published from other repositories and consumed as dependencies: `@radiosilence/m
 
 - **`apps/auth`** — the login and consent provider Hydra delegates to
 - **`apps/files`** — static nginx over a read-only mount
-- **`apps/backup`** — copies NetBird's state while it runs, encrypts it and uploads it to R2
+- **`apps/backup`** — copies the state of NetBird and koan while they run, encrypts it and uploads it to R2
 - **`apps/hysteria`** — upstream Hysteria2 with a file capability, so it binds :443 as nobody
 - **`apps/ip`** — ip.blit.cc: the caller's address and where it is, as JSON, from DB-IP's free databases
 - **`apps/koan-demo`** — koan's public demo, and the image of freely licensed music it plays
@@ -322,7 +322,7 @@ TypeScript, and `secrets.ts` is the only thing that reads secrets.
 | `secrets.acoustidClient` | No | AcoustID key for slsk's importer, which identifies folders by fingerprint when their tags are poor |
 | `secrets.transmetPassword` / `transmetPullToken` | No | transmet's password and the `read:packages` token its private image is pulled with. Both absent → not deployed |
 | `secrets.koanApnsKey` | No | koan's APNs key, to reach its iOS app while suspended |
-| `secrets.backupRecipient` / `backupAccessKeyId` / `backupSecretAccessKey` | No | The key NetBird's [backups](docs/architecture.md#netbird-recovery) are encrypted to and the R2 credential that uploads them. Made by `mise run backups:setup`, and need the Telegram bot. All or none |
+| `secrets.backupRecipient` / `backupAccessKeyId` / `backupSecretAccessKey` | No | The key the [backups](docs/architecture.md#netbird-recovery) of NetBird and koan are encrypted to and the R2 credential that uploads them. Made by `mise run backups:setup`, and need the Telegram bot. All or none |
 | `secrets.telegramBotToken` / `telegramChatId` | No | Shared bot + chat: the profile server notifies on a URL rotation, mariastew on a download finishing, the btrfs scrub with its monthly result. Absent → none of them sends anything |
 
 Everything else — the gateway's shape, the zones, the exits, NetBird's

@@ -16,6 +16,9 @@
  */
 export const MEDIA_NODE = "lady";
 
+/** koan's database, keys and covers, on that machine's own disk. */
+export const KOAN_STATE = "/var/lib/koan";
+
 /**
  * The machine with a datacentre uplink.
  *

@@ -27,11 +27,15 @@ jobs:
           AWS_DEFAULT_REGION: auto
           ENDPOINT: ${{ vars.BACKUP_ENDPOINT }}
         run: |
-          aws s3api list-objects-v2 --endpoint-url "$ENDPOINT" --bucket jaritanet-backups --prefix netbird/ --output json |
-            jq -er '[(.Contents // [])[] | {Key, Size, age: (now - (.LastModified | sub("\\..*|\\+.*|Z"; "") + "Z" | fromdate))}] | sort_by(.age)
-              | if length == 0 then error("there is no backup")
-                elif .[0].age > 24 * 3600 then error("the newest backup is \(.[0].age / 3600 | floor) hours old")
-                else "\(.[0].Key), \(.[0].Size) bytes" end'
+          stale=0
+          for service in netbird koan; do
+            aws s3api list-objects-v2 --endpoint-url "$ENDPOINT" --bucket jaritanet-backups --prefix "$service/" --output json |
+              jq -er --arg s "$service" '[(.Contents // [])[] | {Key, Size, age: (now - (.LastModified | sub("\\..*|\\+.*|Z"; "") + "Z" | fromdate))}] | sort_by(.age)
+                | if length == 0 then error("there is no backup of \($s)")
+                  elif .[0].age > 24 * 3600 then error("the newest backup of \($s) is \(.[0].age / 3600 | floor) hours old")
+                  else "\(.[0].Key), \(.[0].Size) bytes" end' || stale=1
+          done
+          exit "$stale"
 
       - name: Report by Telegram
         if: failure()
@@ -41,4 +45,4 @@ jobs:
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TOKEN" |
-            curl -fsS -o /dev/null -K - --data-urlencode "chat_id=$CHAT" --data-urlencode "text=NetBird's backups are stale or could not be checked: $RUN"
+            curl -fsS -o /dev/null -K - --data-urlencode "chat_id=$CHAT" --data-urlencode "text=Backups are stale or could not be checked: $RUN"

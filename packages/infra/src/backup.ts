@@ -1,33 +1,38 @@
 import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
-import { publicEgress, STATE_PATH, UID } from "./netbird.ts";
+import { publicEgress } from "./netbird.ts";
 import type { backups, telegram } from "./stack.ts";
 import { VERSIONS } from "./versions.ts";
 
 /**
- * A daily encrypted copy of NetBird's state in R2, made by `apps/backup`.
+ * A daily encrypted copy of a service's state in R2, made by `apps/backup`.
  *
- * It runs as the server's own user, which owns the state, and mounts it
- * read-only. Like the server it has no Kubernetes token and reaches only public
- * HTTPS and DNS. The bucket's lock and expiry are set by `mise run
+ * It runs as the service's own user, which owns the state, and mounts it
+ * read-only. It has no Kubernetes token and reaches only public HTTPS and DNS. The bucket's lock and expiry are set by `mise run
  * backups:setup`, since changing them takes more than this credential.
  */
-export function createNetbirdBackup(
+export function createBackup(
   provider: k8s.Provider,
   namespace: pulumi.Input<string>,
-  gateway: string,
-  storeId: string,
+  service: {
+    name: "netbird" | "koan";
+    node: string;
+    uid: number;
+    statePath: string;
+    env?: Record<string, string>;
+  },
   conf: NonNullable<typeof backups>,
   notify: NonNullable<typeof telegram>,
 ) {
-  const name = "netbird-backup";
+  const name = `${service.name}-backup`;
   const labels = { app: name };
   const secret = new k8s.core.v1.Secret(
     name,
     {
       metadata: { namespace },
       stringData: {
-        STORE_ID: storeId,
+        ...service.env,
+        SERVICE: service.name,
         BACKUP_URL: conf.url,
         BACKUP_RECIPIENT: conf.recipient,
         AWS_ACCESS_KEY_ID: conf.accessKeyId,
@@ -67,7 +72,7 @@ export function createNetbirdBackup(
               metadata: { labels },
               spec: {
                 restartPolicy: "Never",
-                nodeSelector: { "kubernetes.io/hostname": gateway },
+                nodeSelector: { "kubernetes.io/hostname": service.node },
                 dnsPolicy: "Default",
                 automountServiceAccountToken: false,
                 containers: [
@@ -81,8 +86,8 @@ export function createNetbirdBackup(
                     },
                     securityContext: {
                       runAsNonRoot: true,
-                      runAsUser: UID,
-                      runAsGroup: UID,
+                      runAsUser: service.uid,
+                      runAsGroup: service.uid,
                       readOnlyRootFilesystem: true,
                       allowPrivilegeEscalation: false,
                       capabilities: { drop: ["ALL"] },
@@ -97,7 +102,7 @@ export function createNetbirdBackup(
                 volumes: [
                   {
                     name: "state",
-                    hostPath: { path: STATE_PATH, type: "Directory" },
+                    hostPath: { path: service.statePath, type: "Directory" },
                   },
                   { name: "tmp", emptyDir: { sizeLimit: "2Gi" } },
                 ],

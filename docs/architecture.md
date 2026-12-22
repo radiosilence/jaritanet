@@ -288,6 +288,26 @@ and verify the peer and policy lists. If the restored mesh fails, stop the
 Deployment and move the saved directory back before restarting. Without a backup
 a fresh stack starts an empty mesh.
 
+### koan recovery
+
+koan's accounts, API keys, playlists, and play history exist only in
+`/var/lib/koan` on `lady`. The CronJob `koan-backup` copies `koan.db`, `auth/`,
+and `config.local.toml` to the same bucket under `koan/`, in the same way and
+with the same age key. Covers are left out, since koan fetches them again, and
+so is the music library, which this does not back up.
+
+`kubectl create job -n jaritanet --from=cronjob/koan-backup <name>` runs it now.
+To restore, download an object, then:
+
+```sh
+mkdir restore && age -d -i key.txt <object> | tar -xzp -C restore
+```
+
+With koan stopped, move aside `koan.db`, `koan.db-wal`, and `koan.db-shm`, put the
+restored files in `/var/lib/koan` owned by uid 1000, and start koan. An old
+`-wal` left beside a restored database corrupts it. For a trial restore anywhere
+else, leave out `auth/`: its keys sign tokens the real server accepts.
+
 ## Where the gateway's daemons run
 
 With `gateway.k3s` the cluster runs on the gateway itself, so Xray, Hysteria2
