@@ -37,7 +37,6 @@ they need the workspace's TypeScript, which then lives in a package with its tes
 - `mise run netbird:account <args>` - the same for the NetBird account's project
 - `mise run secret [<item>/]<section>.<name>` - set a field of a 1Password item from stdin
 - `mise run pulumi:bootstrap`, `mise run backups:setup` - make or repair the state, vault and GitHub environments, and the backup bucket and its keys. Safe to run again
-- `mise run pictures:setup` - make or repair the R2 bucket for kōan's artist pictures and its key. Safe to run again, once `secrets.ts` on `main` knows its fields
 - `mise run update:apps --dry-run` - report what the updater would move. Without `--dry-run` it commits and pushes to `main`
 - `mise run deps:audit`, `mise run deps:bump` - report, and bump, npm and Cargo dependencies. Cargo has no release-age gate, so read the lockfile diff
 - `mise run k3s:token` - the token agents join with. It is not the server token

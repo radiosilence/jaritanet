@@ -2,8 +2,10 @@
 
 ## Unreleased
 
-- Add `mise run pictures:setup`, which makes a private R2 bucket for the
-  artists' pictures koan serves, so they take no room on its data volume.
+- Keep dïther's images in an R2 bucket the stack makes, copied from Garage by a
+  Job, so they no longer depend on the machine at home.
+- Make a private R2 bucket, and a key for it alone, for the artists' pictures
+  koan serves, so they take no room on its data volume.
 - Use the gateway's host address for k3s so local ingress can start before
   mesh enrolment. Verify the advertised node IP when restarting the server.
 - Start gateway ingress before provisioning remote entries. Stage a host-owned

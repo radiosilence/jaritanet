@@ -158,7 +158,7 @@ field joins the code before the item, and an old one leaves the item before the 
 | --- | --- | --- |
 | `env.PULUMI_CONFIG_PASSPHRASE` | yes | Encrypts the secrets in the state |
 | `env.AWS_ACCESS_KEY_ID`, `env.AWS_SECRET_ACCESS_KEY` | yes | The state bucket |
-| `env.CLOUDFLARE_API_TOKEN` | yes | What the stack manages in Cloudflare. *Zone: Read*, *DNS: Edit*, *Zone Settings: Edit* and *Cache Rules: Edit* on every zone. It never reaches the cluster |
+| `env.CLOUDFLARE_API_TOKEN` | yes | What the stack manages in Cloudflare. *Zone: Read*, *DNS: Edit*, *Zone Settings: Edit* and *Cache Rules: Edit* on every zone, and *Workers R2 Storage: Edit* and *Account API Tokens: Edit* on the account, for buckets and their keys. It never reaches the cluster |
 | `env.CLOUDFLARE_TRAEFIK_TOKEN` | yes | Traefik's certificate challenges. *Zone: Read* and *DNS: Edit* on the zones it has hostnames in, and nothing else |
 | `env.HCLOUD_TOKEN` | yes | Hetzner, from Security → API Tokens in its console |
 | `env.NB_PAT` | yes | [The NetBird account](docs/netbird.md#changing-a-rule) |
@@ -167,7 +167,6 @@ field joins the code before the item, and an old one leaves the item before the 
 | `secrets.vpnUsers` | no | VPN users, comma-separated, `+` marking an administrator: `jc+,guest1`. Without it there is one administrator |
 | `secrets.tailnetOauthClientSecret` | no | The Tailscale policy that allows emergency SSH to lady |
 | `secrets.backupRecipient`, `backupAccessKeyId`, `backupSecretAccessKey` | no | [Backups](docs/recovery.md#backups), made by `mise run backups:setup`. All or none, and they need the Telegram bot |
-| `secrets.koanPicturesKeyId`, `koanPicturesSecret` | no | The R2 credential for the bucket kōan keeps artists' pictures in, made by `mise run pictures:setup`. Both or neither; without them kōan keeps the pictures in a folder |
 | `secrets.telegramBotToken`, `telegramChatId` | no | Notices of new profile links, finished downloads, scrub results and failed backups |
 | `secrets.ubuntuProToken` | no | Livepatch |
 | `secrets.slskUsername`, `slskPassword` | no | séanced's Soulseek account. Both or neither |

@@ -376,7 +376,7 @@ export const backups =
   secrets.backupAccessKeyId &&
   secrets.backupSecretAccessKey
     ? {
-        url: "https://365e5168438376dc99d7ee2aedef4624.r2.cloudflarestorage.com/jaritanet-backups",
+        url: `https://${cloudflare.accountId}.r2.cloudflarestorage.com/jaritanet-backups`,
         recipient: secrets.backupRecipient,
         accessKeyId: secrets.backupAccessKeyId,
         secretAccessKey: secrets.backupSecretAccessKey,

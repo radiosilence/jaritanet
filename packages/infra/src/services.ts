@@ -57,9 +57,11 @@ import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
 import * as random from "@pulumi/random";
 import type { Zone } from "@jaritanet/dns";
+import { COPY, copyToR2 } from "./dither-copy.ts";
 import { createGarage } from "./garage.ts";
 import { MCPS } from "./mcps.ts";
 import { CLOUD_NODE, KOAN_STATE, MEDIA_NODE } from "./nodes.ts";
+import type { R2Bucket } from "./r2.ts";
 import { VERSIONS } from "./versions.ts";
 
 /**
@@ -117,6 +119,8 @@ export type EstateContext = {
   acoustidClient?: string;
   /** koan's APNs key: push to its iOS app. See `secrets.ts`. */
   koanApnsKey?: string;
+  /** Where dïther keeps its images. */
+  ditherBucket: R2Bucket;
   /** The reader's password, and the token its private image is pulled with. */
   transmet?: { password: string; pullToken: string };
 };
@@ -443,21 +447,46 @@ export function createServices(ctx: EstateContext) {
   // Accounts are its own, by invite; the first admin is made on /setup with
   // the code its log shows while it has no account.
   // On the VPS, so the images people are sent do not depend on the home
-  // uplink. The images are on its disk until there is a bucket for them, and
-  // uploads stop while the disk has less than 12 GiB free: the kubelet starts
-  // evicting at 10% of the 75 GB root, and the rest of the estate lives there.
+  // uplink. They are in R2, with recent ones cached on the VPS's disk so
+  // popular links cost no round trip. Uploads stop while that disk has less
+  // than 12 GiB free: the kubelet starts evicting at 10% of the 75 GB root,
+  // and the rest of the estate lives there.
   if (hostnames.dither) {
-    // dither's images live here rather than on the VPS's small disk: an S3
-    // store on the media node's RAID1 pool, reached over the cluster
-    // network, with recent images cached on the VPS's disk so popular links
-    // cost no round trip and outlast the home connection dropping. Workers
-    // read uploads from it and put what they make into it directly.
+    // Where the images were. It goes in a later deploy than the copy.
     const garage = createGarage(provider, ns, {
       node: MEDIA_NODE,
       path: "/mnt/kontent/garage",
       bucket: "dither",
-      clients: [{ app: "dither" }, { app: "dither-worker" }],
+      clients: [{ app: "dither" }, { app: "dither-worker" }, { app: COPY }],
     });
+    // The charts' own policies stop admitting Garage as soon as the deploy
+    // starts, and dither needs it until the copy has succeeded.
+    new k8s.networking.v1.NetworkPolicy(
+      "dither-garage",
+      {
+        metadata: { name: "dither-garage", namespace: ns },
+        spec: {
+          podSelector: {
+            matchExpressions: [
+              {
+                key: "app",
+                operator: "In",
+                values: ["dither", "dither-worker"],
+              },
+            ],
+          },
+          policyTypes: ["Egress"],
+          egress: [
+            {
+              to: [{ podSelector: { matchLabels: garage.peer.podLabels } }],
+              ports: [{ protocol: "TCP", port: garage.peer.port }],
+            },
+          ],
+        },
+      },
+      { provider },
+    );
+    const bucket = copyToR2(provider, ns, garage, ctx.ditherBucket);
     // What its invites are signed with: kept in its Secret, never with the
     // copies of its database in the bucket, so the bucket alone forges none.
     // Replacing it withdraws every invite already sent.
@@ -468,18 +497,29 @@ export function createServices(ctx: EstateContext) {
       length: 48,
       special: false,
     }).result;
+    // dither reads the bucket's key only as it starts, and its chart does not
+    // restart it for a new one.
+    pulumi.runtime.registerStackTransformation(
+      ({ type, name, props, opts }) => {
+        if (type !== "kubernetes:apps/v1:Deployment" || name !== "dither")
+          return undefined;
+        props.spec.template.metadata.annotations[
+          "jaritanet.radiosilence.dev/bucket-key"
+        ] = sha256hex(pulumi.output(bucket.accessKeyId));
+        return { props, opts };
+      },
+    );
     const dither = createDither(provider, ns, {
       hostname: hostnames.dither,
       node: CLOUD_NODE,
       signingKey,
       minFreeBytes: 12 * 1024 ** 3,
       bucket: {
-        url: `s3://${garage.bucket}`,
-        endpoint: garage.endpoint,
-        region: garage.region,
-        accessKeyId: garage.accessKeyId,
-        secretAccessKey: garage.secretAccessKey,
-        peer: garage.peer,
+        url: `s3://${bucket.bucket}`,
+        endpoint: bucket.endpoint,
+        region: bucket.region,
+        accessKeyId: bucket.accessKeyId,
+        secretAccessKey: bucket.secretAccessKey,
       },
       diskCacheBytes: 4 * 1024 ** 3,
       // Behind Cloudflare (`createCdnCache` below), the visitor its view
@@ -501,10 +541,46 @@ export function createServices(ctx: EstateContext) {
       token: workerToken,
       limits: { cpu: "4", memory: "4Gi" },
       videoThreads: 4,
-      // Garage is on the same node: uploads and what is made of them stay
-      // there rather than crossing to the VPS and back.
-      store: garage.peer,
     });
+    // The worker reads uploads from R2 and puts what it makes there itself, at
+    // URLs dither signs. It runs ffmpeg on what people upload, so the addresses
+    // R2's name gives are all it may reach beyond the cluster. The chart's
+    // `externalBucket` would open every one.
+    new k8s.apiextensions.CustomResource(
+      "dither-worker-bucket",
+      {
+        apiVersion: "cilium.io/v2",
+        kind: "CiliumNetworkPolicy",
+        metadata: { name: "dither-worker-bucket", namespace: ns },
+        spec: {
+          endpointSelector: { matchLabels: { app: "dither-worker" } },
+          egress: [
+            {
+              toEndpoints: [
+                {
+                  matchLabels: {
+                    "k8s:io.kubernetes.pod.namespace": "kube-system",
+                    "k8s-app": "kube-dns",
+                  },
+                },
+              ],
+              toPorts: [
+                {
+                  ports: [{ port: "53", protocol: "ANY" }],
+                  // Cilium learns a name's addresses from the answers it sees.
+                  rules: { dns: [{ matchPattern: "*" }] },
+                },
+              ],
+            },
+            {
+              toFQDNs: [{ matchName: new URL(bucket.endpoint).hostname }],
+              toPorts: [{ ports: [{ port: "443", protocol: "TCP" }] }],
+            },
+          ],
+        },
+      },
+      { provider, dependsOn: ctx.traefik ? [ctx.traefik] : [] },
+    );
     // A flood from one address stops at Traefik. Behind Cloudflare that
     // address is an edge's, shared by everyone it serves, but only cache
     // misses and the signed-in app reach the origin. Generous, since an album
