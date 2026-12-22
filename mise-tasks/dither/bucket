@@ -17,5 +17,7 @@ if [ -z "$held" ] || [ "$held" != "$(id_of jaritanet-dither)" ] || [ -z "$(field
   # The id last: one that matches the live token marks the pair as complete.
   printf '%s' "${pair#* }" | "$secret" secrets.ditherSecretAccessKey
   printf '%s' "${pair% *}" | "$secret" secrets.ditherAccessKeyId
+  # A roll stops the old key at once, and dïther reads its key only as it starts.
+  say "deploy, then if dïther already used this bucket: kubectl rollout restart -n jaritanet deployment/dither"
 fi
 say "done"
