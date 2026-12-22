@@ -10,7 +10,7 @@ import { realityKeypair, XHTTP_REALITY_PATH } from "./reality.ts";
 import { VERSIONS } from "./versions.ts";
 import {
   type EntryKeys,
-  entryScheduling,
+  entryNodeScheduling,
   type EntryPlacement,
 } from "./placement.ts";
 
@@ -77,12 +77,10 @@ export type XrayEntry = EntryKeys & { xray: z.infer<typeof XrayConfSchema> };
  * now lives in Pulumi state as well as on the machine using it (see
  * realityKeypair).
  *
- * One DaemonSet serves every entry node, each with its own config. What a node
- * presents (`dest`, its server names, whether it carries the CDN entry) is a
- * fact about that node, so each `XrayEntry` renders to `<node>.json` in one
- * Secret and the pod reads the file named after the node it landed on. The
- * REALITY keypair, shortId and user UUIDs are the node's own. A node labelled as an entry with no config fails to start
- * rather than serving another node's identity.
+ * Each entry node has a DaemonSet and a Secret of its own. What it presents
+ * (`dest`, its server names, whether it carries the CDN entry) and its keypair,
+ * shortId and user UUIDs are facts about that node, and a kubelet can read every
+ * Secret its pods mount, so no node is given another's.
  *
  * `hostNetwork` is required, not incidental. The inbound has to see real client
  * source addresses, it has to own the host's :443, and on the gateway `dest` is
@@ -90,10 +88,12 @@ export type XrayEntry = EntryKeys & { xray: z.infer<typeof XrayConfSchema> };
  * pod netns that would be the pod's own loopback and every non-client TLS
  * handshake would fail.
  *
- * A DaemonSet, not a Deployment: with hostNetwork two replicas can never share a
- * node, so "one per matching node" is the shape, and it makes the port exclusion
- * a property of the primitive rather than something `strategy: Recreate` has to
- * work around.
+ * A DaemonSet, not a Deployment: it follows the node's entry label, and with
+ * hostNetwork two replicas can never share a node, so it makes the port
+ * exclusion a property of the primitive rather than something `strategy:
+ * Recreate` has to work around. They roll in the order of `entries`, each
+ * waiting for the one before, so one entry serves while another restarts and a
+ * config that does not start stops at the first.
  *
  * Runs as root with NET_BIND_SERVICE rather than as the image's uid 65532: a
  * capability added to a non-root container lands in the permitted set but not
@@ -161,7 +161,8 @@ export function createXray(
       `xray.xhttp is set on ${cdnEntries.map((e) => e.node).join(", ")}: only one node can carry the CDN entry`,
     );
   }
-  const cdn = cdnEntries[0]?.xray.xhttp;
+  const [cdnEntry] = cdnEntries;
+  const cdn = cdnEntry?.xray.xhttp;
 
   // Two listeners on one port and Xray cannot start, which takes every entry
   // on that node down with it. This covers Xray's own inbounds and a loopback
@@ -196,274 +197,266 @@ export function createXray(
       }).result.apply((s) => `/${s}`)
     : undefined;
 
-  const configs = pulumi
-    .all([pulumi.output(keys), xhttpPath ?? "", pulumi.all(hosts.addresses)])
-    .apply(([resolved, path, addresses]) =>
-      Object.fromEntries(
-        entries.map(({ node, xray }) => [
-          `${node}.json`,
-          JSON.stringify(
-            {
-              log: { loglevel: "warning" },
-              inbounds: [
-                // The same inbound on each of its ports.
-                ...[443, ...xray.altPorts].map((port) => ({
-                  listen: "0.0.0.0",
-                  port,
-                  protocol: "vless",
-                  settings: {
-                    clients: users.map((u) => ({
-                      id: resolved[node].uuids[u.name],
-                      email: u.name,
-                      flow: "xtls-rprx-vision",
-                    })),
-                    decryption: "none",
+  let previous: pulumi.Resource | undefined;
+  for (const { node, keyPrefix, xray } of entries) {
+    const config = pulumi
+      .all([
+        pulumi.output(keys[node]),
+        xhttpPath ?? "",
+        pulumi.all(hosts.addresses),
+      ])
+      .apply(([own, path, addresses]) =>
+        JSON.stringify(
+          {
+            log: { loglevel: "warning" },
+            inbounds: [
+              // The same inbound on each of its ports.
+              ...[443, ...xray.altPorts].map((port) => ({
+                listen: "0.0.0.0",
+                port,
+                protocol: "vless",
+                settings: {
+                  clients: users.map((u) => ({
+                    id: own.uuids[u.name],
+                    email: u.name,
+                    flow: "xtls-rprx-vision",
+                  })),
+                  decryption: "none",
+                },
+                streamSettings: {
+                  network: "tcp",
+                  security: "reality",
+                  realitySettings: {
+                    show: false,
+                    dest: xray.dest,
+                    // PROXY protocol v1 to the relay target, so it sees the real
+                    // client rather than this node. Only for our own Traefik on
+                    // loopback, which trusts it (@jaritanet/ingress); a decoy
+                    // site elsewhere would take the header for garbage.
+                    xver: /^(127\.|localhost:|\[::1\]:)/.test(xray.dest)
+                      ? 1
+                      : 0,
+                    serverNames: xray.serverNames,
+                    privateKey: own.keypair.privateKey,
+                    shortIds: [own.shortId],
                   },
-                  streamSettings: {
-                    network: "tcp",
-                    security: "reality",
-                    realitySettings: {
-                      show: false,
-                      dest: xray.dest,
-                      // PROXY protocol v1 to the relay target, so it sees the real
-                      // client rather than this node. Only for our own Traefik on
-                      // loopback, which trusts it (@jaritanet/ingress); a decoy
-                      // site elsewhere would take the header for garbage.
-                      xver: /^(127\.|localhost:|\[::1\]:)/.test(xray.dest)
-                        ? 1
-                        : 0,
-                      serverNames: xray.serverNames,
-                      privateKey: resolved[node].keypair.privateKey,
-                      shortIds: [resolved[node].shortId],
+                },
+                // `user`-scoped routing only resolves once the inbound sniffs the
+                // flow. `routeOnly` routes on the sniffed destination without
+                // rewriting it.
+                sniffing: {
+                  enabled: true,
+                  destOverride: ["http", "tls", "quic"],
+                  routeOnly: true,
+                },
+              })),
+              // The Vision inbound's REALITY settings and users, on XHTTP and
+              // open to the internet on its own port. No `flow`: Vision needs
+              // the raw TLS stream, which XHTTP is not. Padding is XHTTP's
+              // default on both ends; how connections are reused is the
+              // client's XMUX setting. The path is fixed, since REALITY
+              // already turns away anyone without the key.
+              ...(xray.xhttpRealityPort
+                ? [
+                    {
+                      listen: "0.0.0.0",
+                      port: xray.xhttpRealityPort,
+                      protocol: "vless",
+                      settings: {
+                        clients: users.map((u) => ({
+                          id: own.uuids[u.name],
+                          email: u.name,
+                        })),
+                        decryption: "none",
+                      },
+                      streamSettings: {
+                        network: "xhttp",
+                        xhttpSettings: { path: XHTTP_REALITY_PATH },
+                        security: "reality",
+                        realitySettings: {
+                          show: false,
+                          dest: xray.dest,
+                          xver: /^(127\.|localhost:|\[::1\]:)/.test(xray.dest)
+                            ? 1
+                            : 0,
+                          serverNames: xray.serverNames,
+                          privateKey: own.keypair.privateKey,
+                          shortIds: [own.shortId],
+                        },
+                      },
+                      sniffing: {
+                        enabled: true,
+                        destOverride: ["http", "tls", "quic"],
+                        routeOnly: true,
+                      },
                     },
-                  },
-                  // `user`-scoped routing only resolves once the inbound sniffs the
-                  // flow. `routeOnly` routes on the sniffed destination without
-                  // rewriting it.
-                  sniffing: {
-                    enabled: true,
-                    destOverride: ["http", "tls", "quic"],
-                    routeOnly: true,
-                  },
-                })),
-                // The Vision inbound's REALITY settings and users, on XHTTP and
-                // open to the internet on its own port. No `flow`: Vision needs
-                // the raw TLS stream, which XHTTP is not. Padding is XHTTP's
-                // default on both ends; how connections are reused is the
-                // client's XMUX setting. The path is fixed, since REALITY
-                // already turns away anyone without the key.
-                ...(xray.xhttpRealityPort
-                  ? [
-                      {
-                        listen: "0.0.0.0",
-                        port: xray.xhttpRealityPort,
-                        protocol: "vless",
-                        settings: {
-                          clients: users.map((u) => ({
-                            id: resolved[node].uuids[u.name],
-                            email: u.name,
-                          })),
-                          decryption: "none",
-                        },
-                        streamSettings: {
-                          network: "xhttp",
-                          xhttpSettings: { path: XHTTP_REALITY_PATH },
-                          security: "reality",
-                          realitySettings: {
-                            show: false,
-                            dest: xray.dest,
-                            xver: /^(127\.|localhost:|\[::1\]:)/.test(xray.dest)
-                              ? 1
-                              : 0,
-                            serverNames: xray.serverNames,
-                            privateKey: resolved[node].keypair.privateKey,
-                            shortIds: [resolved[node].shortId],
-                          },
-                        },
-                        sniffing: {
-                          enabled: true,
-                          destOverride: ["http", "tls", "quic"],
-                          routeOnly: true,
-                        },
+                  ]
+                : []),
+              // Reached only through Traefik, which terminates the CDN's TLS
+              // and forwards the secret path here in the clear. All interfaces
+              // because Traefik is a pod and dials the node's address, not its
+              // loopback; the cloud firewall keeps the port off the internet.
+              // No `flow`: Vision needs the raw TLS stream, which XHTTP is not.
+              // The same users under the same emails, so the guest rule below
+              // applies here as it does to REALITY.
+              ...(xray.xhttp
+                ? [
+                    {
+                      listen: "0.0.0.0",
+                      port: xray.xhttp.port,
+                      protocol: "vless",
+                      settings: {
+                        clients: users.map((u) => ({
+                          id: own.uuids[u.name],
+                          email: u.name,
+                        })),
+                        decryption: "none",
                       },
-                    ]
-                  : []),
-                // Reached only through Traefik, which terminates the CDN's TLS
-                // and forwards the secret path here in the clear. All interfaces
-                // because Traefik is a pod and dials the node's address, not its
-                // loopback; the cloud firewall keeps the port off the internet.
-                // No `flow`: Vision needs the raw TLS stream, which XHTTP is not.
-                // The same users under the same emails, so the guest rule below
-                // applies here as it does to REALITY.
-                ...(xray.xhttp
-                  ? [
-                      {
-                        listen: "0.0.0.0",
-                        port: xray.xhttp.port,
-                        protocol: "vless",
-                        settings: {
-                          clients: users.map((u) => ({
-                            id: resolved[node].uuids[u.name],
-                            email: u.name,
-                          })),
-                          decryption: "none",
-                        },
-                        streamSettings: {
-                          network: "xhttp",
-                          xhttpSettings: { path, mode: "packet-up" },
-                        },
-                        sniffing: {
-                          enabled: true,
-                          destOverride: ["http", "tls", "quic"],
-                          routeOnly: true,
-                        },
+                      streamSettings: {
+                        network: "xhttp",
+                        xhttpSettings: { path, mode: "packet-up" },
                       },
-                    ]
-                  : []),
-              ],
-              ...xrayEgress(users, addresses),
-            },
-            null,
-            2,
-          ),
-        ]),
-      ),
+                      sniffing: {
+                        enabled: true,
+                        destOverride: ["http", "tls", "quic"],
+                        routeOnly: true,
+                      },
+                    },
+                  ]
+                : []),
+            ],
+            ...xrayEgress(users, addresses),
+          },
+          null,
+          2,
+        ),
+      );
+
+    // Pulumi replaces a Secret whose contents change. Named by Pulumi, the new one
+    // exists before the DaemonSet moves to it, which then updates in place; under
+    // a fixed name the old one, and the DaemonSet with it, would have to go
+    // first.
+    const secret = new k8s.core.v1.Secret(
+      `${keyPrefix}xray-config`,
+      {
+        metadata: { namespace },
+        stringData: { "config.json": config },
+      },
+      { provider },
     );
 
-  // Pulumi replaces a Secret whose contents change. Named by Pulumi, the new one
-  // exists before the DaemonSet moves to it, and the pods roll one node at a
-  // time; under a fixed name the old one, and the DaemonSet with it, would have
-  // to go first.
-  const secret = new k8s.core.v1.Secret(
-    "xray-config",
-    {
-      metadata: { namespace },
-      stringData: configs,
-    },
-    { provider },
-  );
-
-  const app = "xray";
-  new k8s.apps.v1.DaemonSet(
-    app,
-    {
-      metadata: { name: app, namespace },
-      spec: {
-        selector: { matchLabels: { app } },
-        // A new pod must stay up this long before the next node is touched, so a
-        // config it exits on stops at one entry.
-        minReadySeconds: 10,
-        // maxUnavailable 1 / maxSurge 0 is the DaemonSet default, set here
-        // because it is load-bearing rather than incidental: the old pod must be
-        // deleted before the replacement is created, or the new one waits
-        // forever on a :443 the old one still holds. Traefik sat 20 days on a
-        // stale pod for exactly this reason, silently ignoring chart bumps.
-        updateStrategy: {
-          type: "RollingUpdate",
-          rollingUpdate: { maxUnavailable: 1, maxSurge: 0 },
-        },
-        template: {
-          metadata: {
-            labels: { app },
-            // A mounted Secret changing does not restart xray, which reads its
-            // config once at exec. Without this a rotated UUID would be in the
-            // Secret and not in the running process. One hash over every
-            // node's config, so a change to one node's identity rolls them all,
-            // one at a time.
-            annotations: {
-              "jaritanet/config": sha256hex(
-                configs.apply((c) => JSON.stringify(c)),
-              ).apply((h) => h.slice(0, 16)),
-            },
+    const app = `${keyPrefix}xray`;
+    previous = new k8s.apps.v1.DaemonSet(
+      app,
+      {
+        metadata: { name: app, namespace },
+        spec: {
+          selector: { matchLabels: { app } },
+          // A new pod must stay up this long before the next entry is touched, so
+          // a config it exits on stops at one.
+          minReadySeconds: 10,
+          // maxUnavailable 1 / maxSurge 0 is the DaemonSet default, set here
+          // because it is load-bearing rather than incidental: the old pod must be
+          // deleted before the replacement is created, or the new one waits
+          // forever on a :443 the old one still holds. Traefik sat 20 days on a
+          // stale pod for exactly this reason, silently ignoring chart bumps.
+          updateStrategy: {
+            type: "RollingUpdate",
+            rollingUpdate: { maxUnavailable: 1, maxSurge: 0 },
           },
-          spec: {
-            // See above: real source addresses, the host's :443, and a `dest`
-            // that has to mean the host's loopback.
-            hostNetwork: true,
-            // The node's resolver (k3s's `--resolv-conf`), not the cluster's:
-            // `dest` and every client destination resolve where the traffic
-            // leaves, and an external `dest` is looked up on every handshake.
-            dnsPolicy: "Default",
-            automountServiceAccountToken: false,
-            // Entries are chosen per node, not per cluster: `lady` is a node
-            // and must not answer :443 by virtue of being one.
-            ...entryScheduling(entry),
-            containers: [
-              {
-                name: app,
-                image: VERSIONS.xray,
-                // The node's own config, by name; see the docblock.
-                args: ["-config", "/etc/xray/$(NODE_NAME).json"],
-                env: [
-                  {
-                    name: "NODE_NAME",
-                    valueFrom: { fieldRef: { fieldPath: "spec.nodeName" } },
-                  },
-                ],
-                // A CPU *request* and no CPU limit. A limit is enforced by CFS
-                // throttling — once the quota is spent the process is stopped
-                // until the next 100ms window, which on a tunnel is periodic
-                // latency spikes and stalled transfers rather than a clean
-                // slowdown. A request is a scheduler share: it guarantees this a
-                // floor when k3s, Traefik and the MCP stack are all busy, and
-                // lets it burst into whatever is idle.
-                //
-                // Memory keeps a real limit — it is not compressible, and OOM is
-                // better than swapping the whole cluster to death. 1Gi because
-                // buffers scale with concurrent streams: rathole, which only
-                // shuffles bytes, was OOMKilled at 64Mi, and this holds TLS
-                // state per connection on top of that. The request is what it
-                // measures with headroom, so the ceiling reserves nothing.
-                resources: {
-                  // Re-encrypts every byte it relays, so this is the one
-                  // CPU-bound workload here: ~920Mbit measured through the
-                  // tunnel at this request.
-                  requests: { cpu: "750m", memory: "80Mi" },
-                  limits: { memory: "1Gi" },
-                },
-                volumeMounts: [
-                  { name: "config", mountPath: "/etc/xray", readOnly: true },
-                ],
-                securityContext: {
-                  runAsUser: 0,
-                  allowPrivilegeEscalation: false,
-                  seccompProfile: { type: "RuntimeDefault" },
-                  capabilities: {
-                    drop: ["ALL"],
-                    // :443 is privileged. Nothing else here touches the host.
-                    add: ["NET_BIND_SERVICE"],
-                  },
-                },
+          template: {
+            metadata: {
+              labels: { app },
+              // A mounted Secret changing does not restart xray, which reads its
+              // config once at exec. Without this a rotated UUID would be in the
+              // Secret and not in the running process.
+              annotations: {
+                "jaritanet/config": sha256hex(config).apply((h) =>
+                  h.slice(0, 16),
+                ),
               },
-            ],
-            volumes: [
-              { name: "config", secret: { secretName: secret.metadata.name } },
-            ],
+            },
+            spec: {
+              // See above: real source addresses, the host's :443, and a `dest`
+              // that has to mean the host's loopback.
+              hostNetwork: true,
+              // The node's resolver (k3s's `--resolv-conf`), not the cluster's:
+              // `dest` and every client destination resolve where the traffic
+              // leaves, and an external `dest` is looked up on every handshake.
+              dnsPolicy: "Default",
+              automountServiceAccountToken: false,
+              // Entries are chosen per node, not per cluster: `lady` is a node
+              // and must not answer :443 by virtue of being one.
+              ...entryNodeScheduling(entry, node),
+              containers: [
+                {
+                  name: "xray",
+                  image: VERSIONS.xray,
+                  args: ["-config", "/etc/xray/config.json"],
+                  // A CPU *request* and no CPU limit. A limit is enforced by CFS
+                  // throttling — once the quota is spent the process is stopped
+                  // until the next 100ms window, which on a tunnel is periodic
+                  // latency spikes and stalled transfers rather than a clean
+                  // slowdown. A request is a scheduler share: it guarantees this a
+                  // floor when k3s, Traefik and the MCP stack are all busy, and
+                  // lets it burst into whatever is idle.
+                  //
+                  // Memory keeps a real limit — it is not compressible, and OOM is
+                  // better than swapping the whole cluster to death. 1Gi because
+                  // buffers scale with concurrent streams: rathole, which only
+                  // shuffles bytes, was OOMKilled at 64Mi, and this holds TLS
+                  // state per connection on top of that. The request is what it
+                  // measures with headroom, so the ceiling reserves nothing.
+                  resources: {
+                    // Re-encrypts every byte it relays, so this is the one
+                    // CPU-bound workload here: ~920Mbit measured through the
+                    // tunnel at this request.
+                    requests: { cpu: "750m", memory: "80Mi" },
+                    limits: { memory: "1Gi" },
+                  },
+                  volumeMounts: [
+                    { name: "config", mountPath: "/etc/xray", readOnly: true },
+                  ],
+                  securityContext: {
+                    runAsUser: 0,
+                    allowPrivilegeEscalation: false,
+                    seccompProfile: { type: "RuntimeDefault" },
+                    capabilities: {
+                      drop: ["ALL"],
+                      // :443 is privileged. Nothing else here touches the host.
+                      add: ["NET_BIND_SERVICE"],
+                    },
+                  },
+                },
+              ],
+              volumes: [
+                {
+                  name: "config",
+                  secret: { secretName: secret.metadata.name },
+                },
+              ],
+            },
           },
         },
       },
-    },
-    { provider, dependsOn },
-  );
+      { provider, dependsOn: previous ? [...dependsOn, previous] : dependsOn },
+    );
+  }
 
   // What Traefik routes the CDN hostname's secret path to. The pod is
   // hostNetwork, so its endpoint is the node's address and the inbound's port.
   // Named `<x>-service` because that is what createIngressRoute dials.
   //
-  // Every entry node's pod matches the selector, and only the CDN node's
-  // listens on the port, so the traffic has to stay on the node it arrived at:
-  // Traefik runs beside the gateway's REALITY, which is the node carrying the
-  // CDN entry, and `Local` keeps it there. That holds only for traffic sent to
-  // the cluster IP, so the route sets Traefik's `nativeLB`: by default Traefik
-  // balances over the endpoints itself, and every other request went to an
-  // entry node with nothing on the port.
-  if (cdn) {
+  // The selector matches only the pod on the node carrying the CDN entry. That
+  // is the gateway, where Traefik runs too, so `Local` holds the hop on the
+  // node.
+  if (cdnEntry && cdn) {
     new k8s.core.v1.Service(
       "xray-xhttp",
       {
         metadata: { name: "xray-xhttp-service", namespace },
         spec: {
-          selector: { app },
+          selector: { app: `${cdnEntry.keyPrefix}xray` },
           internalTrafficPolicy: "Local",
           ports: [{ port: 80, targetPort: cdn.port }],
         },

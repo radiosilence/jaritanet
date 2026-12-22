@@ -65,8 +65,9 @@ export const TelegramConfSchema = z.object({
 
 export const GatewayConfSchema = z.object({
   /**
-   * Bump to reissue every VPN credential: REALITY keypair, shortId and per-user
-   * UUIDs, and hysteria's obfs and per-admin passwords.
+   * Bump to reissue the VPN's credentials: REALITY keypairs, shortIds and
+   * per-user UUIDs, and hysteria's obfs and per-admin passwords, but not its TLS
+   * keys.
    *
    * Revocation needed a mechanism. Removing a user from `vpnUsers` drops *their*
    * credential, but nothing reissued the shared ones, so a profile leaking —

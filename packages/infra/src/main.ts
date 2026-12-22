@@ -527,8 +527,7 @@ exit 1`,
       traefikRelease,
       {
         paths: [xhttpPath.apply((p) => `PathPrefix(\`${p}\`)`)],
-        // Only the gateway's Xray listens on the XHTTP port; see the Service
-        // in createXray.
+        // So that the Service's `Local` policy applies; see createXray.
         nativeLB: true,
       },
     );
