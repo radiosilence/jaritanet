@@ -4,8 +4,11 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import {
   holdsImage,
+  builtFrom,
   bumpPatch,
   chartServes,
+  configDigest,
+  firstImage,
   applyTemplate,
   decide,
   normaliseVersion,
@@ -47,6 +50,30 @@ const targetSources = async (entries: Entries) => {
 const image = (os: string, architecture: string) => ({
   platform: { os, architecture },
 });
+describe("finding the commit behind a tag that moves", () => {
+  const sha = "c3c689c6cd9a098eaeb3d3eb57201076bc1c6f37";
+
+  it("takes an image and not its attestation from an index", () => {
+    const manifests = [
+      { digest: "sha256:a", platform: { os: "unknown" } },
+      { digest: "sha256:b", platform: { os: "linux" } },
+    ];
+    expect(firstImage({ manifests })).toBe("sha256:b");
+    expect(firstImage({ config: { digest: "sha256:c" } })).toBeUndefined();
+    expect(configDigest({ config: { digest: "sha256:c" } })).toBe("sha256:c");
+  });
+
+  it("reads a whole commit, and nothing else, from the label", () => {
+    const labelled = (revision: string) => ({
+      config: { Labels: { "org.opencontainers.image.revision": revision } },
+    });
+    expect(builtFrom(labelled(sha))).toBe(sha);
+    expect(builtFrom(labelled("main"))).toBeUndefined();
+    expect(builtFrom({ config: {} })).toBeUndefined();
+    expect(builtFrom(undefined)).toBeUndefined();
+  });
+});
+
 describe("holdsImage", () => {
   it("takes a single image's manifest", () => {
     expect(holdsImage({ schemaVersion: 2, config: {}, layers: [] })).toBe(true);

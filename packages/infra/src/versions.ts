@@ -12,6 +12,9 @@
  * together, with the compatibility row in place. Patches are not optional:
  * Cilium 1.20.0 crash-looped on kernel 7.2+, whose verifier rejects a feature
  * probe that 1.20.2 fixed (cilium/cilium#48016).
+ *
+ * An app on its main track has the commit it runs here too. Its package would
+ * otherwise deploy the release it was published with.
  */
 export const VERSIONS = {
   netbird: "docker.io/netbirdio/netbird-server:0.85.2",
@@ -19,4 +22,5 @@ export const VERSIONS = {
   backup: "ghcr.io/radiosilence/jaritanet-backup:1.1.0",
   k3s: "v1.36.8+k3s1",
   cilium: "1.20.6",
+  koan: "c3c689c6cd9a098eaeb3d3eb57201076bc1c6f37",
 } as const;

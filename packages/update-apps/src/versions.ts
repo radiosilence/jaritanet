@@ -83,6 +83,15 @@ export const TrackedSchema = z.intersection(
      */
     branch: z.string().optional(),
     /**
+     * Follow a tag of `image` that moves, such as `main`, rather than a release.
+     *
+     * Only to find the commit it was built from, in its revision label. That
+     * commit's SHA is what gets pinned, so each move changes the pod's image
+     * and the node pulls it. Unlike `branch`, it names a commit whose checks
+     * passed, where the repository retags only then.
+     */
+    imageTag: z.string().optional(),
+    /**
      * A shell script that installs the same release on the hosts, moved in the
      * same commit so the two cannot part. It downloads `asset`, a template over
      * `{version}` and `{arch}`, and checks it against a digest it carries.
@@ -93,6 +102,23 @@ export const TrackedSchema = z.intersection(
   }),
   TargetSchema,
 );
+
+const REVISION = "org.opencontainers.image.revision";
+
+const IndexSchema = z.object({
+  manifests: z.array(
+    z.object({
+      digest: z.string(),
+      platform: z.object({ os: z.string() }).optional(),
+    }),
+  ),
+});
+const ManifestSchema = z.object({ config: z.object({ digest: z.string() }) });
+const ConfigSchema = z.object({
+  config: z.object({
+    Labels: z.object({ [REVISION]: z.string().regex(/^[0-9a-f]{40}$/) }),
+  }),
+});
 
 export const TrackedListSchema = z.array(TrackedSchema);
 
@@ -218,6 +244,21 @@ export function holdsImage(manifest: unknown) {
   if (!Array.isArray(listed)) return true;
   return listed.some((m) => m.platform?.os && m.platform.os !== "unknown");
 }
+
+/** The digest of the first image an index lists, or none for an image alone. */
+export function firstImage(manifest: unknown) {
+  return IndexSchema.safeParse(manifest).data?.manifests.find(
+    (m) => m.platform && m.platform.os !== "unknown",
+  )?.digest;
+}
+
+/** The digest of an image's configuration, which holds its labels. */
+export const configDigest = (manifest: unknown) =>
+  ManifestSchema.safeParse(manifest).data?.config.digest;
+
+/** The full SHA of the commit an image says it was built from. */
+export const builtFrom = (config: unknown) =>
+  ConfigSchema.safeParse(config).data?.config.Labels[REVISION];
 
 /** Whether a parsed Helm `index.yaml` lists this version of the chart. */
 export function chartServes(index: unknown, chart: string, version: string) {

@@ -60,6 +60,7 @@ import type { Zone } from "@jaritanet/dns";
 import { createGarage } from "./garage.ts";
 import { MCPS } from "./mcps.ts";
 import { CLOUD_NODE, KOAN_STATE, MEDIA_NODE } from "./nodes.ts";
+import { VERSIONS } from "./versions.ts";
 
 /**
  * Each node's whole core count, as the CPU limit for the published charts.
@@ -200,6 +201,7 @@ export function createServices(ctx: EstateContext) {
     // do; the chart's default leaves push on.
     createKoan(provider, ns, {
       hostname: hostnames.koan,
+      image: { tag: VERSIONS.koan },
       library: { hostPath: "/mnt/kontent/music" },
       state: { hostPath: KOAN_STATE },
       // The request covers the whole working set, which is mostly the mapped

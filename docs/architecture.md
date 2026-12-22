@@ -100,6 +100,35 @@ other. The version updater follows patches of both. A minor moves by hand, in
 `packages/infra/src/versions.ts` and the entry's `tagPrefix` in
 `.github/tracked-versions.yml` together.
 
+### Running a build of main
+
+An app normally runs its latest release. On its main track it runs the newest build
+of its `main` whose checks passed, so a change can be used without a release.
+
+The app's repository tags that image `main` and labels it with its commit. The
+version updater reads the label and pins the commit's full SHA, never `main`: the
+pod's image then changes with each build, so the node pulls it. The app's Pulumi
+package goes on following releases, and deploys the pinned build.
+
+To put an app on it, taking kōan's as the example:
+
+1. The package has to accept an image: kōan's takes `image.tag`. One that does not,
+   as séanced's and dïther's do not, needs that option added in its own repository
+   and released first, for every workload that runs the image.
+2. Add the commit under the app's name in `packages/infra/src/versions.ts`. The
+   revision label of its `main` image says which:
+   `docker buildx imagetools inspect ghcr.io/radiosilence/koan:main --format '{{json .Image}}'`.
+3. Pass it to the app in `packages/infra/src/services.ts`.
+4. Add an entry with `imageTag: main` to `.github/tracked-versions.yml`, beside the
+   one for the package.
+
+To go back to releases, remove what steps 2 to 4 added. A build of main may have
+migrated the app's database past what the last release can open, so go back only once
+a release contains the build that was running, or restore a backup from before it.
+
+A main build may need a setting that the released package does not have yet. That
+setting waits for the release.
+
 ### The mesh
 
 Cilium routes pods natively: a pod's packet crosses the mesh with its own source
