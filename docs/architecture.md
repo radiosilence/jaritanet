@@ -1121,7 +1121,7 @@ their profile JSON; the restrictions still hold because they live at the gateway
   ACL matches addresses, ports and protocols and never sees who authenticated,
   so giving guests hy2 would open an unpoliced door — hence they get none (no
   hy2 credential exists for them).
-- **Identity + revocation** — one REALITY UUID per user in Xray's `clients`;
+- **Identity + revocation** — one REALITY UUID per user and entry in Xray's `clients`;
   admins additionally in hy2's `userpass` map. Drop the user → the credential
   vanishes → locked out. Since exits and the mesh are only reachable *through* an
   entry, killing the entry kills everything downstream.
