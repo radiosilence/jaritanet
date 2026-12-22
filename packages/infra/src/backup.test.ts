@@ -8,7 +8,7 @@ import {
   copySeanced,
   pack,
   validateDither,
-  validatePostgres,
+  validateGateway,
   validateSeanced,
 } from "../../../apps/backup/backup.ts";
 
@@ -24,50 +24,48 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-it("copies séanced's database without its logs, whether it runs or not", async () => {
+it("copies what people chose in séanced, whether it runs or not", async () => {
   const db = new DatabaseSync(join(from, "slsk.db"));
   db.exec(`PRAGMA journal_mode = wal; PRAGMA user_version = 13;
     CREATE TABLE accounts (username TEXT);
-    CREATE TABLE jobs (title TEXT);
-    INSERT INTO accounts VALUES ('someone');
-    CREATE TABLE folder_days (opens INTEGER);
+    CREATE TABLE ban_patterns (pattern TEXT);
+    CREATE TABLE bans (username TEXT);
+    CREATE TABLE buddies (username TEXT);
+    CREATE TABLE interests (item TEXT);
+    CREATE TABLE messages (body TEXT);
+    CREATE TABLE profiles (description TEXT);
+    CREATE TABLE rooms (name TEXT);
+    CREATE TABLE jobs (id INTEGER PRIMARY KEY, status TEXT);
+    CREATE TABLE wishes (query TEXT, searched_at TEXT,
+      job_id INTEGER REFERENCES jobs (id), found INTEGER);
+    CREATE INDEX by_job ON wishes (job_id);
     CREATE TABLE share_events (kind TEXT);
-    CREATE TABLE search_terms (term TEXT);
-    CREATE TABLE uploads (id INTEGER);
-    CREATE TABLE totals (uploads INTEGER);
-    CREATE TABLE library_queue (ticket INTEGER PRIMARY KEY AUTOINCREMENT);
-    CREATE TRIGGER rollup AFTER INSERT ON share_events
-      BEGIN INSERT INTO folder_days VALUES (1); END;
-    CREATE TRIGGER count AFTER INSERT ON uploads
-      BEGIN UPDATE totals SET uploads = uploads + 1; END;
-    INSERT INTO totals VALUES (0);
-    INSERT INTO uploads VALUES (1), (2);
+    INSERT INTO accounts VALUES ('me');
+    INSERT INTO messages VALUES ('hello');
     INSERT INTO share_events VALUES ('opened');
-    INSERT INTO search_terms VALUES ('polar bear');
-    INSERT INTO library_queue DEFAULT VALUES;
-    DELETE FROM library_queue;`);
+    INSERT INTO jobs VALUES (1, 'imported'), (2, 'failed');`);
   await copySeanced(from, to);
-  expect(() => validateSeanced(pack(to))).toThrow("no downloads");
-  db.exec("INSERT INTO jobs VALUES ('an album')");
+  expect(() => validateSeanced(pack(to))).toThrow("no wishes");
+  db.exec(`INSERT INTO wishes VALUES
+    ('open', 'today', NULL, 9), ('granted', 'today', 1, 1), ('failed', 'today', 2, 1)`);
 
   const check = async () => {
     await copySeanced(from, to);
     validateSeanced(pack(to));
-    const copy = new DatabaseSync(join(to, "slsk.db"));
-    const read = (sql: string) => copy.prepare(sql).get();
-    expect(read("PRAGMA user_version")).toEqual({ user_version: 13 });
-    expect(
-      read(`SELECT (SELECT count(*) FROM share_events) events,
-        (SELECT count(*) FROM search_terms) terms,
-        (SELECT count(*) FROM folder_days) days, (SELECT uploads FROM totals) uploads`),
-    ).toEqual({ events: 0, terms: 0, days: 1, uploads: 2 });
-    // A ticket already given out is not given out again, and the triggers work.
-    copy.exec(`INSERT INTO library_queue DEFAULT VALUES;
-      INSERT INTO uploads VALUES (3)`);
-    expect(read("SELECT ticket, uploads FROM library_queue, totals")).toEqual({
-      ticket: 2,
-      uploads: 3,
-    });
+    const copy = new DatabaseSync(join(to, "slsk.db"), { readOnly: true });
+    const read = (sql: string) => {
+      const statement = copy.prepare(sql);
+      statement.setReturnArrays(true);
+      return statement.all();
+    };
+    expect(read("PRAGMA user_version")).toEqual([[13]]);
+    expect(read("SELECT * FROM wishes")).toEqual([
+      ["open", null, null, null],
+      ["failed", null, null, null],
+    ]);
+    expect(read("SELECT body FROM messages")).toEqual([["hello"]]);
+    for (const table of ["accounts", "jobs", "share_events"])
+      expect(read(`SELECT * FROM ${table}`)).toEqual([]);
     copy.close();
   };
   await check();
@@ -86,20 +84,13 @@ it("copies dither's database with what is still in its log", async () => {
   db.close();
 });
 
-it("refuses a dump of Postgres that is empty or cut short", () => {
-  const dump = (table: string, rows: string) =>
-    `COPY public.other (id) FROM stdin;\n1\n\\.\n\nCOPY public.${table} (id, name) FROM stdin;\n${rows}\\.\n\n--\n-- PostgreSQL database dump complete\n--\n\n\\unrestrict x\n`;
-  const validate = (gateway: string, hydra: string) => {
-    writeFileSync(join(to, "mcp_gateway.sql"), gateway);
-    writeFileSync(join(to, "hydra.sql"), hydra);
-    return () => validatePostgres(pack(to));
+it("refuses a dump of the gateway that is empty or cut short", () => {
+  const validate = (rows: string, cut?: number) => {
+    const dump = `COPY public.credentials (sub, enc_secret) FROM stdin;\n${rows}\\.\n\nCOPY public.other (id) FROM stdin;\n1\n\\.\n\n--\n-- PostgreSQL database dump complete\n--\n\n\\unrestrict x\n`;
+    writeFileSync(join(to, "mcp_gateway.sql"), dump.slice(0, cut));
+    return () => validateGateway(pack(to));
   };
-  const gateway = dump("credentials", "1\ta\n");
-  const hydra = dump("hydra_oauth2_refresh", "1\tb\n");
-  expect(validate(gateway, hydra)).not.toThrow();
-  expect(validate(dump("credentials", ""), hydra)).toThrow("no credentials");
-  expect(validate(gateway, dump("hydra_oauth2_refresh", ""))).toThrow(
-    "no hydra_oauth2_refresh",
-  );
-  expect(validate(gateway, hydra.slice(0, -60))).toThrow("cut short");
+  expect(validate("someone\tsealed\n")).not.toThrow();
+  expect(validate("")).toThrow("no saved logins");
+  expect(validate("someone\tsealed\n", -60)).toThrow("cut short");
 });

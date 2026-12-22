@@ -106,36 +106,44 @@ export async function copyKoan(from: string, to: string) {
 }
 
 /**
- * séanced's raw logs of what peers searched for and opened. They are nearly all of
- * its database's gigabytes, it deletes them itself as they age, and the daily
- * totals made from them are in other tables.
+ * The tables of séanced's that hold what someone wrote or chose. The rest is
+ * history, statistics, or made again from the library and the network, and runs to
+ * gigabytes. A new table that people fill has to be added here.
  */
-const SEANCED_LOGS = new Set(["share_events", "search_terms"]);
+const SEANCED_TABLES = [
+  "ban_patterns",
+  "bans",
+  "buddies",
+  "interests",
+  "messages",
+  "profiles",
+  "rooms",
+  "wishes",
+];
 
 /**
- * Copies séanced's database without the rows of its logs, in one transaction, so
- * the tables agree with each other. Indexes and triggers come after the rows:
- * a trigger would count them again. `user_version` is how séanced knows which
- * migrations the database has had.
+ * Copies those tables into an otherwise empty database that séanced can start on:
+ * `user_version` is how it knows which migrations a database has had. A wish
+ * loses what its searches found, and one already granted is left out, since
+ * without its job séanced would download the album again.
  */
-function copyWithoutLogs(from: URL, to: string) {
+function copyChoices(from: URL, to: string) {
   const db = new DatabaseSync(to, { enableForeignKeyConstraints: false });
   try {
     db.prepare("ATTACH ? AS live").run(from.href);
     db.exec("BEGIN");
     const objects = db
       .prepare(
-        `SELECT type, name, sql FROM live.sqlite_schema
+        `SELECT sql FROM live.sqlite_schema
          WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY type <> 'table'`,
       )
       .all();
-    for (const { type, name, sql } of objects) {
-      db.exec(String(sql));
-      if (type === "table" && !SEANCED_LOGS.has(String(name)))
-        db.exec(`INSERT INTO main."${name}" SELECT * FROM live."${name}"`);
-    }
-    db.exec(`DELETE FROM main.sqlite_sequence;
-      INSERT INTO main.sqlite_sequence SELECT * FROM live.sqlite_sequence`);
+    for (const { sql } of objects) db.exec(String(sql));
+    for (const table of SEANCED_TABLES)
+      db.exec(`INSERT INTO main.${table} SELECT * FROM live.${table}`);
+    db.exec(`DELETE FROM main.wishes
+        WHERE job_id IN (SELECT id FROM live.jobs WHERE status = 'imported');
+      UPDATE main.wishes SET job_id = NULL, searched_at = NULL, found = NULL`);
     const version = db.prepare("PRAGMA live.user_version").get();
     db.exec(`PRAGMA main.user_version = ${Number(version?.user_version)}`);
     db.exec("COMMIT");
@@ -144,35 +152,28 @@ function copyWithoutLogs(from: URL, to: string) {
   }
 }
 
-/** Copies the database alone: séanced makes its library index and caches again. */
 export const copySeanced = (from: string, to: string) =>
-  copyLive(join(from, "slsk.db"), join(to, "slsk.db"), copyWithoutLogs);
+  copyLive(join(from, "slsk.db"), join(to, "slsk.db"), copyChoices);
 
 /** Copies the database alone: the images are in the bucket, and the rest is cache. */
 export const copyDither = (from: string, to: string) =>
   copyLive(join(from, "dither.db"), join(to, "dither.db"));
 
 /**
- * The gateway's databases, each with a table that only people signing in fill.
- * Hydra's clients would not do, since `apps/auth` registers its own at each start.
+ * Dumps the MCP gateway's database, which holds the saved logins, as SQL. Unlike
+ * pg_dump's own format, an older server's psql can read it, and the image's
+ * pg_dump is newer than the server. Sessions, and Hydra's database beside this
+ * one, are made again as people sign in.
  */
-const POSTGRES = {
-  mcp_gateway: "credentials",
-  hydra: "hydra_oauth2_refresh",
-};
-
-/**
- * Dumps the gateway's databases as SQL. Unlike pg_dump's own format, an older
- * server's psql can read it, and the image's pg_dump is newer than the server.
- */
-export function dumpPostgres(to: string) {
-  for (const database of Object.keys(POSTGRES))
-    execFileSync("pg_dump", [
-      "--clean",
-      "--if-exists",
-      `--file=${join(to, `${database}.sql`)}`,
-      database,
-    ]);
+export function dumpGateway(to: string) {
+  execFileSync("pg_dump", [
+    "--clean",
+    "--if-exists",
+    "--exclude-table-data=sessions",
+    "--exclude-table-data=oauth_flows",
+    `--file=${join(to, "mcp_gateway.sql")}`,
+    "mcp_gateway",
+  ]);
 }
 
 export const pack = (dir: string) =>
@@ -246,27 +247,25 @@ export const validateDither = (input: Buffer) =>
   });
 
 /**
- * Throws unless the archive holds an intact database with a download in it. The
- * account says nothing: séanced saves it in a new database when it signs in.
+ * Throws unless the archive holds an intact database with a wish, a ban or a buddy
+ * in it. A new database gets messages, and an account from the stack, by itself.
  */
 export const validateSeanced = (input: Buffer) =>
   inspect(input, (dir) => {
-    if (!checkDatabase(join(dir, "slsk.db"), "SELECT 1 FROM jobs"))
-      throw new Error("séanced's database has no downloads");
+    const chosen =
+      "SELECT 1 FROM wishes UNION ALL SELECT 1 FROM bans UNION ALL SELECT 1 FROM buddies";
+    if (!checkDatabase(join(dir, "slsk.db"), chosen))
+      throw new Error("séanced's database has no wishes, bans or buddies");
   });
 
-/** Throws unless each dump is complete and its table in `POSTGRES` has a row. */
-export const validatePostgres = (input: Buffer) =>
+/** Throws unless the dump is complete and has a saved login in it. */
+export const validateGateway = (input: Buffer) =>
   inspect(input, (dir) => {
-    for (const [database, table] of Object.entries(POSTGRES)) {
-      const dump = readFileSync(join(dir, `${database}.sql`), "utf8");
-      if (!dump.includes("\n-- PostgreSQL database dump complete\n"))
-        throw new Error(`The dump of ${database} is cut short`);
-      if (
-        !new RegExp(`^COPY public\\.${table} .*;\\n(?!\\\\\\.)`, "m").test(dump)
-      )
-        throw new Error(`The dump of ${database} has no ${table}`);
-    }
+    const dump = readFileSync(join(dir, "mcp_gateway.sql"), "utf8");
+    if (!dump.includes("\n-- PostgreSQL database dump complete\n"))
+      throw new Error("The gateway's dump is cut short");
+    if (!/^COPY public\.credentials .*;\n(?!\\\.)/m.test(dump))
+      throw new Error("The gateway's dump has no saved logins");
   });
 
 export const encrypt = (input: Buffer, recipient: string, file: string) =>
@@ -304,7 +303,7 @@ const services = new Map<
     "seanced",
     { copy: (dir) => copySeanced("/state", dir), validate: validateSeanced },
   ],
-  ["mcp-gateway", { copy: dumpPostgres, validate: validatePostgres }],
+  ["mcp-gateway", { copy: dumpGateway, validate: validateGateway }],
 ]);
 
 async function run() {

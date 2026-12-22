@@ -50,21 +50,21 @@ Every update's checkpoint is kept under `.pulumi/history/` in the state bucket.
 
 ## Backups
 
-A CronJob for each service below copies its state to the `jaritanet-backups` bucket
-in R2 every day, checked and encrypted with [age](https://age-encryption.org). They
-report a failure by Telegram and are silent otherwise. The `backup-freshness`
-workflow reports each morning when a service's newest copy is too old, or when the
-bucket nears the 10 GB that R2 gives away. The bucket refuses to delete or overwrite an
-object for 30 days and expires it at 35. `mise run backups:setup` makes or repairs
-the bucket, the key and the credentials.
+A CronJob for each service below copies what could not be made again to the
+`jaritanet-backups` bucket in R2 every day, checked and encrypted with
+[age](https://age-encryption.org). They report a failure by Telegram and are silent
+otherwise. The `backup-freshness` workflow reports each morning when a service's
+newest copy is too old, or when the bucket nears the 10 GB that R2 gives away. The
+bucket refuses to delete or overwrite an object for 30 days and expires it at 35.
+`mise run backups:setup` makes or repairs the bucket, the key and the credentials.
 
 | CronJob | Holds | Leaves out |
 | --- | --- | --- |
 | `netbird-backup` | Peers, policies and accounts | |
 | `koan-backup` | Accounts, keys, playlists and play history | Covers, which koan fetches again, and the music |
 | `dither-backup` | Accounts, albums and the record of each image | The images, which are only in Garage on lady |
-| `seanced-backup` | Downloads and their history, upload history, messages, bans and wishes | The raw logs of searches and browsing, the library index and caches |
-| `mcp-gateway-backup` | Saved MCP logins, and Hydra's clients and sessions | |
+| `seanced-backup` | Bans, buddies, messages, open wishes, interests, rooms and the profile | History, statistics and logs, the library index, and the Soulseek login, which comes from the stack |
+| `mcp-gateway-backup` | Saved MCP logins | Sessions, and Hydra's database |
 
 Two keys cannot be made again:
 
@@ -144,20 +144,18 @@ of the bucket's `state/dither.db.gz`.
 
 ## The MCP gateway
 
-With Postgres running, stop what uses it, load both dumps and start them again:
+With Postgres running, stop the gateway, load the dump and start it again:
 
 ```sh
-kubectl scale -n jaritanet deployment/mcp-gateway deployment/mcp-gateway-hydra --replicas=0
-for db in mcp_gateway hydra; do
-  sed '/^SET transaction_timeout/d' restore/$db.sql |
-    kubectl exec -i -n jaritanet deployment/mcp-gateway-postgres -- psql -q -U mcpgw -d $db -v ON_ERROR_STOP=1 --single-transaction
-done
+kubectl scale -n jaritanet deployment/mcp-gateway --replicas=0
+sed '/^SET transaction_timeout/d' restore/mcp_gateway.sql |
+  kubectl exec -i -n jaritanet deployment/mcp-gateway-postgres -- psql -q -U mcpgw -d mcp_gateway -v ON_ERROR_STOP=1 --single-transaction
 kubectl scale -n jaritanet deployment/mcp-gateway --replicas=2
-kubectl scale -n jaritanet deployment/mcp-gateway-hydra --replicas=1
 ```
 
 The `sed` removes a setting that Postgres 16 does not know, written by the newer
-pg_dump.
+pg_dump. If Hydra's database is lost too, it starts with an empty one: everyone signs
+in again, and Claude's connectors have to be added again.
 
 ## The cluster's two tokens
 
