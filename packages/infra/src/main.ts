@@ -91,7 +91,7 @@ export default async function () {
   warnUnlessCleanMain();
   protectIrreplaceable();
   const zones = resolveZones(zoneConfs, cloudflare.accountId);
-  const createBucket = createR2(cloudflare.accountId, cloudflare.storageToken);
+  const createBucket = createR2(cloudflare.accountId);
   // The artists' pictures koan serves. It has no backup, since each can be
   // fetched again. The bucket was made by hand, so the stack adopts it.
   createBucket("koan-pictures", {
@@ -302,7 +302,7 @@ export default async function () {
     provider,
     nsName,
     traefik,
-    cloudflare.apiToken,
+    cloudflare.traefikToken,
     gatewayConf.name,
   );
 
