@@ -232,23 +232,26 @@ export function createServices(ctx: EstateContext) {
   // pushes.
   if (hostnames["koan-push-relay"] && ctx.koanApnsKey) {
     // Generated once and kept in state. The token key is never rotated: the
-    // relay's revocation table is keyed by it. A new handle key is added
-    // beside this one, never in its place.
+    // relay's revocation table is keyed by it. Handle keys are added beside
+    // the ones in use, never in their place: see `handles` below.
     const apnsPem = pulumi.secret(ctx.koanApnsKey);
-    new k8s.core.v1.Secret(
+    const relaySecret = new k8s.core.v1.Secret(
       "koan-push-relay",
       {
         metadata: { name: "koan-push-relay", namespace: ns },
         stringData: {
           "token-key": relayKey("token-key"),
           "handle-key-1": relayKey("handle-key-1"),
+          "handle-key-2": relayKey("handle-key-2"),
           "apns-key": apnsPem,
         },
       },
       { provider },
     );
     // The relay reads its APNs key once, at start, so the pod carries the
-    // key's hash and a rotated key replaces it.
+    // key's hash and a rotated key replaces it. The package takes the Secret
+    // by name alone, so the Deployment is told here to wait for it: a pod
+    // started before a key it lists exists cannot run.
     const keyHash = sha256hex(apnsPem);
     pulumi.runtime.registerResourceTransform(({ type, name, props, opts }) => {
       if (
@@ -261,7 +264,7 @@ export function createServices(ctx: EstateContext) {
         ...template.metadata.annotations,
         "jaritanet.radiosilence.dev/apns-key": keyHash,
       };
-      return { props, opts };
+      return { props, opts: { ...opts, dependsOn: [relaySecret] } };
     });
     // Floods stop at Traefik, per caller (`PER_CALLER`), before they reach
     // the relay: a little above the relay's own per-address allowances,
@@ -298,6 +301,10 @@ export function createServices(ctx: EstateContext) {
     const apnsKey = { keyId: "HRXQWC44VS", secretKey: "apns-key" };
     const relay = createPushRelay(provider, ns, hostnames["koan-push-relay"], {
       existingSecret: "koan-push-relay",
+      // Everything new is sealed with `current`; the other keys only open
+      // what they sealed. A key can go once it has not been current for the
+      // 60 days a handle lives.
+      handles: { ids: [1, 2], current: 2 },
       apns: { teamId: "2256Q92VF2", production: apnsKey, sandbox: apnsKey },
       store: { hostPath: "/var/lib/koan-push-relay" },
       nodeSelector: { "kubernetes.io/hostname": CLOUD_NODE },
