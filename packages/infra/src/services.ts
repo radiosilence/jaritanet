@@ -468,7 +468,7 @@ export function createServices(ctx: EstateContext) {
           return undefined;
         props.spec.template.metadata.annotations[
           "jaritanet.radiosilence.dev/bucket-key"
-        ] = sha256hex(pulumi.output(bucket.accessKeyId));
+        ] = sha256hex(pulumi.output(ctx.ditherBucket.accessKeyId));
         return { props, opts };
       },
     );
