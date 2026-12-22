@@ -460,6 +460,18 @@ export function createServices(ctx: EstateContext) {
       length: 48,
       special: false,
     }).result;
+    // dither reads the bucket's key only as it starts, and its chart does not
+    // restart it for a new one.
+    pulumi.runtime.registerStackTransformation(
+      ({ type, name, props, opts }) => {
+        if (type !== "kubernetes:apps/v1:Deployment" || name !== "dither")
+          return undefined;
+        props.spec.template.metadata.annotations[
+          "jaritanet.radiosilence.dev/bucket-key"
+        ] = sha256hex(pulumi.output(bucket.accessKeyId));
+        return { props, opts };
+      },
+    );
     const dither = createDither(provider, ns, {
       hostname: hostnames.dither,
       node: CLOUD_NODE,
