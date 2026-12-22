@@ -371,7 +371,6 @@
 
 # The kōan server is on its main track: the package above deploys this build.
 - app: koan (main)
-  hold: "pinned by hand ahead of the main tag; lift once ghcr.io/radiosilence/koan:main contains 10785765"
   repo: radiosilence/koan
   imageTag: main
   file: packages/infra/src/versions.ts
