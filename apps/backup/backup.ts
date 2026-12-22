@@ -320,7 +320,8 @@ async function run() {
   service.validate(snapshot);
   const file = join(work, "snapshot.age");
   encrypt(snapshot, env("BACKUP_RECIPIENT"), file);
-  const object = `${name}/${new Date().toISOString().replace(/[-:]|\.\d+/g, "")}.tar.gz.age`;
+  const time = new Date().toISOString().replace(/[-:]|\.\d+/g, "");
+  const object = `${name}/${time}.tar.gz.age`;
   const store = {
     url: env("BACKUP_URL"),
     region: "auto",
@@ -329,7 +330,7 @@ async function run() {
   };
   put(store, object, file);
   console.log(`Uploaded ${object}, ${statSync(file).size} bytes`);
-  if (name === "dither")
+  if (name === "dither") {
     copyImages(
       join(state, "dither.db"),
       {
@@ -342,6 +343,12 @@ async function run() {
       env("BACKUP_RECIPIENT"),
       work,
     );
+    // An empty object that says so, for `backup-freshness.yml`: the database's
+    // copy is there whether or not the images' are.
+    const done = join(work, "done");
+    writeFileSync(done, "");
+    put(store, `dither-images-done/${time}`, done);
+  }
 }
 
 /** Success is silent: `backup-freshness.yml` notices when uploads stop. */

@@ -107,9 +107,16 @@ it("copies an image again while its last copy still exists", () => {
     copy("20261220", "o/ef/efg"),
     copy("20261221", "o/zz/deleted"),
   ];
-  expect(
-    due(["o/ab/abc", "t/ab/abc", "o/cd/cde", "o/ef/efg"], copies, now),
-  ).toEqual(["o/ab/abc", "t/ab/abc"]);
+  const images = [
+    { key: "o/ab/abc", size: 9 },
+    { key: "t/ab/abc", size: 1 },
+    { key: "o/cd/cde", size: 5 },
+    { key: "o/ef/efg", size: 5 },
+  ];
+  expect(due(images, copies, now).map(({ key }) => key)).toEqual([
+    "t/ab/abc",
+    "o/ab/abc",
+  ]);
 });
 
 it("notices images whose originals are gone from the bucket", () => {

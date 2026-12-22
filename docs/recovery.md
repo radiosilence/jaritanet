@@ -145,11 +145,15 @@ and it restores itself. Use the backup when the bucket is gone too. To go back t
 survives, first raise the number in the restored file's `generation` table above that
 of the bucket's `state/dither.db.gz`.
 
-To put the images back, unpack the database's copy into `restore` as above, then
-fetch the newest copy of each image it names. In bash:
+To put the images back, unpack the database's copy into `restore` as above. This
+then loads the newest copy of each image it names into Garage. In bash:
 
 ```sh
+kubectl port-forward -n jaritanet deployment/garage 3900 > /dev/null &
 key=$(op read "op://Personal/jaritanet backup key/password")
+secret() { kubectl get secret -n jaritanet garage-secrets -o json | jq -r ".data[\"$1\"] | @base64d"; }
+login="user = \"$(secret access-key-id):$(secret secret-access-key)\""
+
 sqlite3 restore/dither.db "SELECT id FROM images" > ids
 after=dither-images/
 while page=$(cf r2 objects list --bucket-name jaritanet-backups --prefix dither-images/ --per-page 1000 --start-after "$after" | jq -r '.[].key')
@@ -157,27 +161,19 @@ while page=$(cf r2 objects list --bucket-name jaritanet-backups --prefix dither-
   echo "$page"
   after=$(tail -n 1 <<< "$page")
 done > copies
-grep -F -f ids copies | sort | while read -r object; do
-  file=${object#dither-images/*/} file=images/${file%.age}
-  mkdir -p "$(dirname "$file")"
-  cf r2 objects get "$object" --bucket-name jaritanet-backups < /dev/null > image.age
-  age -d -i <(echo "$key") -o "$file" image.age
-done
+
+grep -F -f ids copies | sort | awk -F/ '{ newest[$3 "/" $4 "/" $5] = $0 } END { for (image in newest) print newest[image] }' |
+  while read -r copy; do
+    image=${copy#dither-images/*/} image=${image%.age}
+    cf r2 objects get "$copy" --bucket-name jaritanet-backups < /dev/null > image.age &&
+      age -d -i <(echo "$key") -o image image.age &&
+      curl -fsS --retry 3 --aws-sigv4 aws:amz:garage:s3 -K <(echo "$login") -T image "http://localhost:3900/dither/$image" ||
+      echo "not restored: $image"
+  done
 ```
 
-Load them into Garage's bucket with dïther's own command, which skips what is
-already there:
-
-```sh
-kubectl port-forward -n jaritanet deployment/garage 3900 &
-export AWS_ENDPOINT=http://host.docker.internal:3900 AWS_REGION=garage AWS_ALLOW_HTTP=true
-export AWS_ACCESS_KEY_ID=$(kubectl get secret -n jaritanet garage-secrets -o jsonpath='{.data.access-key-id}' | base64 -d)
-export AWS_SECRET_ACCESS_KEY=$(kubectl get secret -n jaritanet garage-secrets -o jsonpath='{.data.secret-access-key}' | base64 -d)
-docker run --rm -v "$PWD/images:/images:ro" -e AWS_ENDPOINT -e AWS_REGION -e AWS_ALLOW_HTTP \
-  -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
-  "$(kubectl get deployment -n jaritanet dither -o jsonpath='{.spec.template.spec.containers[0].image}')" \
-  copy-store file:///images s3://dither
-```
+It can be run again. Unpacking the images into directories first would lose some on
+a Mac, whose filesystem ignores the case that tells dïther's directories apart.
 
 ## The MCP gateway
 

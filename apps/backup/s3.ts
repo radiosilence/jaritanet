@@ -9,21 +9,33 @@ export type Bucket = {
 };
 
 /**
- * Options go on stdin, since other processes can read arguments. Ten minutes is
- * enough for dïther's largest video, 1 GB, from a home connection. With its
- * retries a transfer ends within 18.
+ * When every transfer stops, however far it is: a quarter of an hour before the
+ * Job is killed, so a failure is still reported.
  */
+const DEADLINE = Date.now() + 45 * 60 * 1000;
+
+/** The milliseconds left, as a timeout. */
+export function remaining() {
+  const left = DEADLINE - Date.now();
+  if (left <= 0) throw new Error("Out of time");
+  return left;
+}
+
+/** Options go on stdin, since other processes can read arguments. */
 const curl = (bucket: Bucket, path: string, ...options: string[]) =>
   execFileSync("curl", ["-fsS", "--config", "-"], {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
+    timeout: remaining(),
     input: [
       `url = "${bucket.url}${path}"`,
       `user = "${bucket.keyId}:${bucket.secret}"`,
       `aws-sigv4 = "aws:amz:${bucket.region}:s3"`,
       "retry = 3",
-      "retry-max-time = 480",
-      "max-time = 600",
+      // A transfer that stalls is tried again. A slow one is left to finish.
+      "connect-timeout = 30",
+      "speed-limit = 1000",
+      "speed-time = 60",
       ...options,
     ].join("\n"),
   });
@@ -40,9 +52,9 @@ export const put = (bucket: Bucket, key: string, file: string) =>
     'header = "If-None-Match: *"',
   );
 
-/** Every key under `prefix`. */
+/** Every object under `prefix`. */
 export function list(bucket: Bucket, prefix: string) {
-  const keys: string[] = [];
+  const objects: { key: string; size: number }[] = [];
   let token: string | undefined;
   do {
     const from = token
@@ -52,9 +64,13 @@ export function list(bucket: Bucket, prefix: string) {
       bucket,
       `?${from}list-type=2&prefix=${encodeURIComponent(prefix)}`,
     );
-    for (const [, key] of page.matchAll(/<Key>([^<]+)<\/Key>/g))
-      if (key) keys.push(key);
+    for (const [object] of page.matchAll(/<Contents>.*?<\/Contents>/gs)) {
+      const key = /<Key>([^<]+)</.exec(object)?.[1];
+      const size = /<Size>(\d+)</.exec(object)?.[1];
+      if (!key || !size) throw new Error(`Unreadable listing of ${prefix}`);
+      objects.push({ key, size: Number(size) });
+    }
     token = /<NextContinuationToken>([^<]+)</.exec(page)?.[1];
   } while (token);
-  return keys;
+  return objects;
 }

@@ -173,7 +173,7 @@ export function createBackup(
                         },
                       ]
                     : []),
-                  { name: "tmp", emptyDir: { sizeLimit: "2Gi" } },
+                  { name: "tmp", emptyDir: { sizeLimit: "10Gi" } },
                 ],
               },
             },

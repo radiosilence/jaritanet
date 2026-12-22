@@ -7,13 +7,16 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { type Bucket, get, list, put } from "./s3.ts";
+import { type Bucket, get, list, put, remaining } from "./s3.ts";
 
 const PREFIX = "dither-images/";
 const DAY = 24 * 3600 * 1000;
 const RENEW_AFTER = 30 * DAY;
-/** When to start no more: an image takes at most 36 minutes and the Job has 60. */
-const TIME = 20 * 60 * 1000;
+/**
+ * R2 takes 5 GB in one upload. The Job's scratch space holds two files of this
+ * size, the image and its encrypted copy.
+ */
+const LARGEST = 4.9e9;
 
 /**
  * Originals, thumbnails, display copies, link previews and TIFFs as they were
@@ -25,8 +28,16 @@ const KINDS = ["o/", "t/", "d/", "p/", "tiff/"];
 const date = (time: number) =>
   new Date(time).toISOString().slice(0, 10).replaceAll("-", "");
 
-/** The images with no copy from the last 30 days, given the copies' keys. */
-export function due(images: string[], copies: string[], now: number) {
+/**
+ * The images with no copy from the last 30 days, given the copies' keys. Smallest
+ * first, so that large ones which fail every night cannot use up the time of the
+ * others.
+ */
+export function due(
+  images: { key: string; size: number }[],
+  copies: string[],
+  now: number,
+) {
   const since = date(now - RENEW_AFTER);
   const fresh = new Set(
     copies
@@ -34,7 +45,9 @@ export function due(images: string[], copies: string[], now: number) {
       .filter((key) => key.slice(0, since.length) > since)
       .map((key) => key.slice(since.length + 1)),
   );
-  return images.filter((image) => !fresh.has(image));
+  return images
+    .filter(({ key }) => !fresh.has(key))
+    .toSorted((a, b) => a.size - b.size);
 }
 
 /** The images the database names whose originals are not among `images`. */
@@ -53,9 +66,9 @@ export function missing(database: string, images: string[]) {
 }
 
 /**
- * Copies what is due, then throws if anything failed, ran out of time or is
- * missing. One bad image does not keep the others from being copied, and the next
- * run goes on from where this one stopped.
+ * Copies what is due, then throws if anything was not copied or is missing. One bad
+ * image does not keep the others from being copied, and the next run goes on from
+ * where this one stopped.
  */
 export function copyImages(
   database: string,
@@ -64,30 +77,34 @@ export function copyImages(
   recipient: string,
   work: string,
 ) {
-  const start = Date.now();
+  const now = Date.now();
   const images = KINDS.flatMap((kind) => list(from, kind));
-  const waiting = due(images, list(to, PREFIX), start);
+  const copies = list(to, PREFIX).map(({ key }) => key);
+  const waiting = due(images, copies, now);
   const plain = join(work, "image");
   const sealed = join(work, "image.age");
   const failures: unknown[] = [];
-  let copied = 0;
-  for (const image of waiting) {
-    if (Date.now() - start > TIME) break;
+  for (const { key, size } of waiting) {
     try {
-      get(from, image, plain);
-      execFileSync("age", ["-r", recipient, "-o", sealed, plain]);
-      put(to, `${PREFIX}${date(start)}/${image}.age`, sealed);
-      copied++;
+      if (size > LARGEST) throw new Error(`${key} is too large to copy`);
+      get(from, key, plain);
+      execFileSync("age", ["-r", recipient, "-o", sealed, plain], {
+        timeout: remaining(),
+      });
+      put(to, `${PREFIX}${date(now)}/${key}.age`, sealed);
     } catch (error) {
       failures.push(error);
     }
   }
-  console.log(`Copied ${copied} of ${images.length} image files`);
+  console.log(
+    `Copied ${waiting.length - failures.length} of ${images.length} image files`,
+  );
   if (failures.length)
     throw new Error(`${failures.length} images not copied: ${failures[0]}`);
-  if (copied < waiting.length)
-    throw new Error(`No time for ${waiting.length - copied} images`);
-  const lost = missing(database, images);
+  const lost = missing(
+    database,
+    images.map(({ key }) => key),
+  );
   if (lost.length)
     throw new Error(`${lost.length} images are not in dither's bucket`);
 }

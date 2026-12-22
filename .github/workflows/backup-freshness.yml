@@ -28,7 +28,7 @@ jobs:
           ENDPOINT: ${{ vars.BACKUP_ENDPOINT }}
         run: |
           stale=0
-          for service in netbird koan dither seanced mcp-gateway; do
+          for service in netbird koan dither dither-images-done seanced mcp-gateway; do
             aws s3api list-objects-v2 --endpoint-url "$ENDPOINT" --bucket jaritanet-backups --prefix "$service/" --output json |
               jq -er --arg s "$service" '[(.Contents // [])[] | {Key, Size, age: (now - (.LastModified | sub("\\..*|\\+.*|Z"; "") + "Z" | fromdate))}] | sort_by(.age)
                 | if length == 0 then error("there is no backup of \($s)")
