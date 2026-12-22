@@ -5,6 +5,7 @@
  * its last copy expires.
  */
 import { execFileSync } from "node:child_process";
+import { rmSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { type Bucket, get, list, put, remaining } from "./s3.ts";
@@ -17,6 +18,17 @@ const RENEW_AFTER = 30 * DAY;
  * size, the image and its encrypted copy.
  */
 const LARGEST = 4.9e9;
+
+/**
+ * The part of the disk to leave free. The scratch space is on the node's own, and
+ * the kubelet evicts pods when less than a tenth of it is.
+ */
+const SPARE = 0.12;
+
+function fits(size: number, directory: string) {
+  const { bavail, blocks, bsize } = statfsSync(directory);
+  return bavail * bsize - 2 * size > SPARE * blocks * bsize;
+}
 
 /**
  * Originals, thumbnails, display copies, link previews and TIFFs as they were
@@ -87,6 +99,7 @@ export function copyImages(
   for (const { key, size } of waiting) {
     try {
       if (size > LARGEST) throw new Error(`${key} is too large to copy`);
+      if (!fits(size, work)) throw new Error(`No room on the disk for ${key}`);
       get(from, key, plain);
       execFileSync("age", ["-r", recipient, "-o", sealed, plain], {
         timeout: remaining(),
@@ -94,6 +107,9 @@ export function copyImages(
       put(to, `${PREFIX}${date(now)}/${key}.age`, sealed);
     } catch (error) {
       failures.push(error);
+    } finally {
+      rmSync(plain, { force: true });
+      rmSync(sealed, { force: true });
     }
   }
   console.log(
