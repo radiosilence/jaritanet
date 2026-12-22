@@ -6,5 +6,5 @@
  * Rewritten in place by the version updater; see `.github/tracked-versions.yml`.
  */
 export const VERSIONS = {
-  koanSite: "sha-5cfc7bf",
+  koanSite: "sha-d46b1b9",
 } as const;
