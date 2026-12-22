@@ -604,8 +604,9 @@ jobs:
   # neither is interrupted part-way. GitHub keeps one deploy waiting per group:
   # a third arriving replaces the waiting one, which shows as cancelled.
   #
-  # Its 1Password token belongs to the `production` environment, which only
-  # main can use. `pulumi up` previews before it changes anything, so a plan
+  # Its 1Password token is in the `production` environment, which only main can
+  # use. `preview` holds the same token for pull requests, so what keeps them from
+  # deploying is their workflow, and who may open one. `pulumi up` previews before it changes anything, so a plan
   # that would replace what `packages/infra/src/protect.ts` lists stops there.
   deploy:
     name: Deploy
