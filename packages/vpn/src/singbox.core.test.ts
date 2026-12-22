@@ -65,7 +65,20 @@ hQ2uAiARvbMllWO/lUT1EV3lKn/SLI2+hROeHL6EGKFHgosE0w==
     },
   },
 };
-const edge = { ...node, name: "helsinki", server: "5.6.7.8" };
+const edge = {
+  ...node,
+  name: "helsinki",
+  server: "5.6.7.8",
+  hysteria: {
+    ...node.hysteria,
+    obfsPassword: "edge-obfs",
+    passwords: { jc: "edge-pw" },
+  },
+  reality: {
+    ...node.reality,
+    publicKey: "hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo",
+  },
+};
 const xhttpNode = {
   ...node,
   reality: { ...node.reality, xhttpPort: 2053 },

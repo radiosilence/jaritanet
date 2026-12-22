@@ -8,7 +8,11 @@ import { guestFinalRules, type Hosts, MESH_CIDR } from "./destinations.ts";
 import { sha256hex } from "@jaritanet/k8s";
 import { realityKeypair, XHTTP_REALITY_PATH } from "./reality.ts";
 import { VERSIONS } from "./versions.ts";
-import { entryScheduling, type EntryPlacement } from "./placement.ts";
+import {
+  type EntryKeys,
+  entryScheduling,
+  type EntryPlacement,
+} from "./placement.ts";
 
 /**
  * The private destinations the `direct` freedom outbound may dial, as its
@@ -58,8 +62,8 @@ export function xrayEgress(users: VpnUser[], addresses: string[]) {
   };
 }
 
-/** One entry node's REALITY inbound: the node, and what it presents there. */
-export type XrayEntry = { node: string; xray: z.infer<typeof XrayConfSchema> };
+/** One entry node's REALITY inbound: the node, its keys, and what it presents. */
+export type XrayEntry = EntryKeys & { xray: z.infer<typeof XrayConfSchema> };
 
 /**
  * Xray-core (VLESS-Vision-REALITY), in the cluster on the nodes it fronts.
@@ -77,10 +81,9 @@ export type XrayEntry = { node: string; xray: z.infer<typeof XrayConfSchema> };
  * presents (`dest`, its server names, whether it carries the CDN entry) is a
  * fact about that node, so each `XrayEntry` renders to `<node>.json` in one
  * Secret and the pod reads the file named after the node it landed on. The
- * credentials are shared: one keypair, shortId and UUID per user for the whole
- * VPN, exactly as Hysteria2 shares its obfs password and user passwords, so a
- * node holds nothing another entry node does not already hold. A node labelled
- * as an entry with no config fails to start rather than serving another node's
+ * REALITY keypair is the node's own when it has `ownKeys` (see EntryKeys); the
+ * shortId and each user's UUID are one for the whole VPN. A node labelled as an
+ * entry with no config fails to start rather than serving another node's
  * identity.
  *
  * `hostNetwork` is required, not incidental. The inbound has to see real client
@@ -127,12 +130,16 @@ export function createXray(
   // 32 bytes of state, from which the x25519 pair is derived on every run.
   // Generating the pair itself would mint a new key each deploy and invalidate
   // every client profile with it.
-  const seed = new random.RandomBytes("xray-reality-seed", {
-    length: 32,
-    keepers,
-  });
-  const keypair = seed.hex.apply((hex) =>
-    realityKeypair(Buffer.from(hex, "hex")),
+  const keypairFrom = (name: string) =>
+    new random.RandomBytes(name, { length: 32, keepers }).hex.apply((hex) =>
+      realityKeypair(Buffer.from(hex, "hex")),
+    );
+  const sharedKeypair = keypairFrom("xray-reality-seed");
+  const keypairs = Object.fromEntries(
+    entries.map(({ node, ownKeys }) => [
+      node,
+      ownKeys ? keypairFrom(`${node}-xray-reality-seed`) : sharedKeypair,
+    ]),
   );
 
   // One UUID per user, keyed on the (stable) user name so adding or removing a
@@ -189,13 +196,13 @@ export function createXray(
 
   const configs = pulumi
     .all([
-      keypair,
+      pulumi.all(keypairs),
       shortId.hex,
       pulumi.all(users.map((u) => uuids[u.name])),
       xhttpPath ?? "",
       pulumi.all(hosts.addresses),
     ])
-    .apply(([kp, sid, ids, path, addresses]) =>
+    .apply(([kps, sid, ids, path, addresses]) =>
       Object.fromEntries(
         entries.map(({ node, xray }) => [
           `${node}.json`,
@@ -230,7 +237,7 @@ export function createXray(
                         ? 1
                         : 0,
                       serverNames: xray.serverNames,
-                      privateKey: kp.privateKey,
+                      privateKey: kps[node].privateKey,
                       shortIds: [sid],
                     },
                   },
@@ -273,7 +280,7 @@ export function createXray(
                               ? 1
                               : 0,
                             serverNames: xray.serverNames,
-                            privateKey: kp.privateKey,
+                            privateKey: kps[node].privateKey,
                             shortIds: [sid],
                           },
                         },
@@ -366,8 +373,7 @@ export function createXray(
             // config once at exec. Without this a rotated UUID would be in the
             // Secret and not in the running process. One hash over every
             // node's config, so a change to one node's identity rolls them all,
-            // one at a time; they share credentials, so most changes are to all
-            // of them anyway.
+            // one at a time.
             annotations: {
               "jaritanet/config": sha256hex(
                 configs.apply((c) => JSON.stringify(c)),
@@ -471,9 +477,14 @@ export function createXray(
   }
 
   return {
-    // Not a secret, and a stack output: clients need it to dial the inbound.
-    // Without unsecret it inherits the seed's secretness through the derivation.
-    publicKey: pulumi.unsecret(keypair.apply((kp) => kp.publicKey)),
+    // By node. Not secrets: clients need them to dial the inbounds. Without
+    // unsecret they inherit the seed's secretness through the derivation.
+    publicKeys: Object.fromEntries(
+      Object.entries(keypairs).map(([node, keypair]) => [
+        node,
+        pulumi.unsecret(keypair.apply((kp) => kp.publicKey)),
+      ]),
+    ),
     shortId: shortId.hex,
     uuids,
     xhttpPath,

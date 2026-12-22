@@ -29,6 +29,7 @@ import {
   createXray,
   type Hosts,
   deriveExitPort,
+  type EntryKeys,
   type EntryPlacement,
   parseVpnUsers,
   type SingboxNode,
@@ -348,8 +349,16 @@ export default async function () {
   // a property of the node — see transportDeps for the ordering they need.
   createUnbound(provider, nsName, entryPlacement, transportDeps);
 
+  // Whose keys each entry serves; see EntryKeys. The gateway moves to its own
+  // once every device holds a profile with the other entries' keys.
+  const gatewayKeys: EntryKeys = { node: gatewayConf.name, ownKeys: false };
+  const entryNodeKeys = (node: { name: string }): EntryKeys => ({
+    node: node.name,
+    ownKeys: true,
+  });
+
   // The transports' parameters, from their pods. One Xray for every entry
-  // node, each presenting its own identity with the shared credentials.
+  // node, each presenting its own identity.
   const xrayConf = gatewayConf.xray;
   const xray =
     xrayConf &&
@@ -357,8 +366,11 @@ export default async function () {
       provider,
       nsName,
       [
-        { node: gatewayConf.name, xray: xrayConf },
-        ...entryNodes.map((node) => ({ node: node.name, xray: node.reality })),
+        { ...gatewayKeys, xray: xrayConf },
+        ...entryNodes.map((node) => ({
+          ...entryNodeKeys(node),
+          xray: node.reality,
+        })),
       ],
       users,
       entryPlacement,
@@ -471,22 +483,25 @@ exit 1`,
     createExit(provider, nsName, e, VPN_RESERVED_TAINT),
   );
 
-  const realityFor = (conf: {
-    altPorts: number[];
-    autoNames: "all" | "first";
-    serverNames: string[];
-    xhttpRealityPort?: number;
-  }) =>
+  const realityFor = (
+    node: string,
+    conf: {
+      altPorts: number[];
+      autoNames: "all" | "first";
+      serverNames: string[];
+      xhttpRealityPort?: number;
+    },
+  ) =>
     xray && {
       altPorts: conf.altPorts,
       autoNames: conf.autoNames,
       xhttpPort: conf.xhttpRealityPort,
-      publicKey: xray.publicKey,
+      publicKey: xray.publicKeys[node],
       serverNames: conf.serverNames,
       shortId: xray.shortId,
       uuids: xray.uuids,
     };
-  const reality = xrayConf && realityFor(xrayConf);
+  const reality = xrayConf && realityFor(gatewayConf.name, xrayConf);
 
   // The CDN-fronted entry: a proxied record, so the name resolves to the CDN's
   // edge, and a route on the secret path to the XHTTP inbound. The CDN reaches
@@ -532,22 +547,25 @@ exit 1`,
       provider,
       nsName,
       hysteriaConf,
+      [gatewayKeys, ...entryNodes.map(entryNodeKeys)],
       users,
       entryPlacement,
       hosts,
       gatewayConf.credentialRotation,
       transportDeps,
     );
-  const hysteria: SingboxNode["hysteria"] | undefined = hysteriaConf &&
+  const hysteriaFor = (node: string) =>
+    hysteriaConf &&
     hy && {
       altPorts: hysteriaConf.altPorts,
-      certificate: hy.certificate,
+      certificate: hy[node].certificate,
       hop: hysteriaConf.hop,
-      obfsPassword: hy.obfsPassword,
-      passwords: hy.passwords,
+      obfsPassword: hy[node].obfsPassword,
+      passwords: hy[node].passwords,
       port: hysteriaConf.port,
       sni: hysteriaConf.sni,
     };
+  const hysteria = hysteriaFor(gatewayConf.name);
 
   // --- Everything that runs in the cluster ---
   // Each service is a call in `createServices` (services.ts) — the web
@@ -560,8 +578,8 @@ exit 1`,
   // The gateway is a sing-box node too: clients connect by IP, and its REALITY
   // decoy is its own reverse-proxied site (unlike the other entries, which use
   // an external one). It leads the list so it heads the entry picker. The entry
-  // nodes follow, by IP for the reason edges are, with the shared hy2 and
-  // REALITY credentials and their own server names.
+  // nodes follow, by IP for the reason edges are, with the keys each one serves
+  // and their own server names.
   const singboxNodes: SingboxNode[] = [
     ...(reality && hysteria
       ? [
@@ -576,14 +594,15 @@ exit 1`,
         ]
       : []),
     ...entryNodes.flatMap((node) => {
-      const nodeReality = realityFor(node.reality);
-      return nodeReality && hysteria
+      const nodeReality = realityFor(node.name, node.reality);
+      const nodeHysteria = hysteriaFor(node.name);
+      return nodeReality && nodeHysteria
         ? [
             {
               name: node.name,
               country: node.country,
               server: node.host,
-              hysteria,
+              hysteria: nodeHysteria,
               reality: nodeReality,
             },
           ]

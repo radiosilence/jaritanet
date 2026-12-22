@@ -81,6 +81,7 @@ async function render() {
       provider,
       "test",
       HysteriaConfSchema.parse({}),
+      [{ node: "node", ownKeys: true }],
       users,
       entry,
       hosts,
@@ -92,6 +93,7 @@ async function render() {
       [
         {
           node: "node",
+          ownKeys: true,
           xray: XrayConfSchema.parse({ serverNames: ["www.example.com"] }),
         },
       ],
@@ -176,7 +178,7 @@ describe.skipIf(!runnable)("rendered configs", { timeout: 120_000 }, () => {
       .join(" && ");
     const output = await run(
       VERSIONS.hysteria,
-      ["-c", script, "/config/config-443.yaml"],
+      ["-c", script, "/config/node-443.yaml"],
       "sh",
     );
     const outbounds = [...output.matchAll(/^Outbound: +(\w+)/gm)];
@@ -185,8 +187,8 @@ describe.skipIf(!runnable)("rendered configs", { timeout: 120_000 }, () => {
 
   it("Hysteria starts", async () => {
     const script = `mkdir -p /etc/hysteria && cd /etc/hysteria &&
-hysteria cert --host www.bing.com --cert cert.pem --key key.pem &&
-timeout 3 hysteria server -c /config/config-443.yaml || true`;
+hysteria cert --host www.bing.com --cert node-cert.pem --key node-key.pem &&
+timeout 3 hysteria server -c /config/node-443.yaml || true`;
     expect(await run(VERSIONS.hysteria, ["-c", script], "sh")).toContain(
       "server up and running",
     );
