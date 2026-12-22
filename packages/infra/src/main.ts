@@ -477,7 +477,7 @@ exit 1`,
     }
   }
 
-  // Egress exit nodes: ss-rust pinned by node label, hostNetwork, dialled at
+  // Egress exit nodes: ss-rust pinned by node name, hostNetwork, dialled at
   // that node's NetBird address by whichever entry the client picked.
   const exits = resolvedExits.map((e) =>
     createExit(provider, nsName, e, VPN_RESERVED_TAINT),

@@ -1025,7 +1025,8 @@ never join, so they cannot host one; and a NATed home node can never be an
 entry, which is fundamental rather than a gap. On a node reserved by the
 `vpn-only` taint the exit tolerates it.
 
-Each exit DaemonSet selects the kubelet's `kubernetes.io/hostname` label.
+Each exit DaemonSet is pinned by node name, as the entry transports are, since
+an agent can change its own node's labels and the pod brings the exit's password.
 An absent host leaves the DaemonSet with no matching node. Kubernetes starts
 the exit when the host joins, without an API patch or another deployment.
 The client probes configured entries independently. A manually selected
