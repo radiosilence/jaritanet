@@ -461,7 +461,7 @@ A base image this repository builds on (nginx under `apps/files`, upstream hyste
 
 ## Node Provisioning Tasks
 
-- **`mise run k3s:token`** - Prints the k3s join token, read off the control-plane node through the API. The token exists only on that box and nothing in the stack reads it back, so a privileged pod is the way in until SSH exists
+- **`mise run k3s:token`** - Prints the token agents join k3s with, read off the control-plane node through the API by a privileged pod. It is not the server token (docs/architecture.md, "The cluster's two tokens")
 - **`mise run seed`** - Builds the cloud-init seed drive that provisions a bare-metal node. A node is flashed with Ubuntu's cloud image directly rather than booted from an installer, which avoids betting on the boot order and BIOS password of a second-hand machine; the config arrives separately on a FAT32 volume labelled `CIDATA`, because macOS cannot write the image's ext4 root
 - **`mise run lima:node`** - Joins a throwaway Lima VM to the cluster as a k3s agent, on NetBird so the control plane can reach its kubelet back. Exercises the agent join path without hardware
 

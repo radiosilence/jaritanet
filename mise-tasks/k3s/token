@@ -1,17 +1,15 @@
 #!/usr/bin/env bash
-#MISE description="Print the k3s join token, read off the control-plane node through the API"
+#MISE description="Print the token agents join k3s with, read off the control-plane node through the API"
 #
-# Prints the k3s join token, read off the control-plane node through the API.
+# Prints the token agents join k3s with, read off the control-plane node through
+# the API by a privileged pod with a hostPath mount.
 #
-# The token is minted by k3s on the box and nothing in the stack reads it back,
-# so it exists in exactly one place: /var/lib/rancher/k3s/server/token on the
-# server. Pulumi cannot hand it over, and SSH is not an option either — the only
-# key on the box is the ED25519 pair Pulumi generates and keeps in state (#212).
-# A privileged pod with a hostPath mount is what is left.
+# This is the agent token, which cannot join a server. `server/token` can, and
+# has no business on another machine.
 #
-# Do not mount .../k3s/server and read `node-token`: it is a symlink to the
-# *absolute* path /var/lib/rancher/k3s/server/token, which resolves inside the
-# container's own filesystem and fails. Mount the parent and read server/token.
+# k3s writes it as a file only when an agent token is configured. Otherwise
+# `server/agent-token` is a symlink to an absolute path, which does not resolve
+# inside the container, so this fails rather than print the server token.
 #
 # Usage: mise run k3s:token [context] [node]
 set -euo pipefail
@@ -34,7 +32,7 @@ OUT="$(kubectl --context "$CONTEXT" run "k3s-token-$RANDOM" \
   "tolerations":[{"operator":"Exists"}],
   "containers":[{
     "name":"reader","image":"busybox:1.38",
-    "command":["cat","/host/server/token"],
+    "command":["cat","/host/server/agent-token"],
     "securityContext":{"privileged":true},
     "volumeMounts":[{"name":"h","mountPath":"/host","readOnly":true}]
   }],
@@ -44,5 +42,5 @@ JSON
 )" 2>/dev/null || true)"
 
 TOKEN="$(grep -m1 -E '^K10' <<<"$OUT" || true)"
-[[ -n "$TOKEN" ]] || { echo "no k3s token in the pod's output" >&2; exit 1; }
+[[ -n "$TOKEN" ]] || { echo "no k3s agent token in the pod's output" >&2; exit 1; }
 printf '%s\n' "$TOKEN"
