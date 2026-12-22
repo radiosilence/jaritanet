@@ -265,8 +265,8 @@ importers:
         specifier: 0.20.9
         version: 0.20.9(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))(@pulumi/random@4.21.6(typescript@7.0.2))(zod@4.6.7)
       '@radiosilence/metamuse-pulumi':
-        specifier: 0.8.0
-        version: 0.8.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))
+        specifier: 0.9.0
+        version: 0.9.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))
       '@radiosilence/seanced-pulumi':
         specifier: 0.45.0
         version: 0.45.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))(zod@4.6.7)
@@ -939,8 +939,8 @@ packages:
       '@pulumi/random': ^4
       zod: ^4
 
-  '@radiosilence/metamuse-pulumi@0.8.0':
-    resolution: {integrity: sha512-0l1T1I3FiT7T/Jv1G2JocQeXA2ATo1WG2dPQzCUQgN+dJ11il6LanX7TfwhKVtDwpa+m3zlJ489kRxTioc/FIg==, tarball: https://npm.pkg.github.com/download/@radiosilence/metamuse-pulumi/0.8.0/aa285e5c67def036093b8338ee7ed88bdb8f1001}
+  '@radiosilence/metamuse-pulumi@0.9.0':
+    resolution: {integrity: sha512-YYUgz8TTNUck4CqxcWrCSwxuC6Okq30GZpcnWeA4iJODJuG/U1DNCvJnzsyJz2t21j7fDvV8UOpLZCWVT4AHjg==, tarball: https://npm.pkg.github.com/download/@radiosilence/metamuse-pulumi/0.9.0/19383f7941b20ac03e9007a7e8c5fafc54be5bb3}
     peerDependencies:
       '@pulumi/kubernetes': ^4
       '@pulumi/pulumi': ^3
@@ -2360,7 +2360,7 @@ snapshots:
       yaml: 2.9.1
       zod: 4.6.7
 
-  '@radiosilence/metamuse-pulumi@0.8.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))':
+  '@radiosilence/metamuse-pulumi@0.9.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))':
     dependencies:
       '@pulumi/kubernetes': 4.35.1(typescript@7.0.2)
       '@pulumi/pulumi': 3.280.0(typescript@7.0.2)
