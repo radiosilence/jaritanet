@@ -1394,6 +1394,10 @@ Live tradeoffs worth knowing, not necessarily bugs:
   change. Anything that talks to anything should be assumed broken until shown
   otherwise.
 
+- **Pods that hold a secret or state are pinned by node name.** An agent can
+  change its own node's labels, `kubernetes.io/hostname` included, but not its
+  name, so a label would let one node claim another's pods and what they mount.
+  `nodeByName` in `@jaritanet/k8s` is the pin.
 - **What runs as root is what cannot avoid it.** A container that binds a
   privileged port on the host network (xray on :443, unbound on :53, samba on
   :445) has to be uid 0 unless its binary carries the capability itself:
