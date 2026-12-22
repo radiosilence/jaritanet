@@ -164,6 +164,7 @@ it("copies koan's database in use, its keys and settings, and nothing else", asy
     // Stopped, with its log gone, and a setting changed since.
     db.close();
     writeFileSync(join(from, "config.toml"), "setting");
+    rmSync(join(from, "config.local.toml"));
     rmSync(to, { recursive: true });
     mkdirSync(to);
     await copyKoan(from, to);

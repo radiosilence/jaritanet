@@ -53,24 +53,46 @@ export async function copyState(from: string, to: string) {
 }
 
 /**
+ * Copies koan's database. While koan runs, that is SQLite's online backup.
+ * Stopped cleanly, koan leaves no log, SQLite cannot open the database from a
+ * read-only mount without one, and the file is the whole of it. koan can start or
+ * stop during either, so a copy counts only if nothing changed under it.
+ */
+async function copyKoanDatabase(from: string, to: string) {
+  const running = () => existsSync(`${from}-wal`);
+  const version = () => {
+    const { ino, mtimeNs, size } = statSync(from, { bigint: true });
+    return `${ino} ${mtimeNs} ${size}`;
+  };
+  for (let attempt = 0; attempt < 5; attempt++) {
+    for (const suffix of ["", "-wal", "-shm", "-journal"])
+      rmSync(to + suffix, { force: true });
+    if (running()) {
+      try {
+        return await copyDatabase(from, to);
+      } catch (error) {
+        if (running()) throw error;
+      }
+    } else {
+      const before = version();
+      copyFileSync(from, to);
+      if (!running() && version() === before) return;
+    }
+  }
+  throw new Error("koan kept starting and stopping during the copy");
+}
+
+/**
  * Copies the part of koan's directory that it cannot make again: its database,
- * its keys and its settings, of which `config.toml` exists only once one has
- * been changed. The covers beside them are fetched again, and are most of its
- * size.
+ * its keys and its settings, whose files exist only once something has been set.
+ * The covers beside them are fetched again, and are most of its size.
  */
 export async function copyKoan(from: string, to: string) {
-  const db = join(from, "koan.db");
-  const wal = `${db}-wal`;
-  // Stopped cleanly, koan leaves no log, and SQLite cannot open the database
-  // from a read-only mount without one. The file is then the whole of it, unless
-  // koan started during the copy.
-  const stopped = !existsSync(wal);
-  if (stopped) copyFileSync(db, join(to, "koan.db"));
-  if (!stopped || existsSync(wal)) await copyDatabase(db, join(to, "koan.db"));
+  await copyKoanDatabase(join(from, "koan.db"), join(to, "koan.db"));
   cpSync(join(from, "auth"), join(to, "auth"), { recursive: true });
-  copyFileSync(join(from, "config.local.toml"), join(to, "config.local.toml"));
-  if (existsSync(join(from, "config.toml")))
-    copyFileSync(join(from, "config.toml"), join(to, "config.toml"));
+  for (const file of ["config.toml", "config.local.toml"])
+    if (existsSync(join(from, file)))
+      copyFileSync(join(from, file), join(to, file));
 }
 
 export const pack = (dir: string) =>
@@ -134,8 +156,6 @@ export const validateKoan = (input: Buffer) =>
       throw new Error("koan's database has no users");
     // Without it koan makes a new one, which can open nothing sealed before.
     createPrivateKey(readFileSync(join(dir, "auth", "ed25519.pem")));
-    if (!statSync(join(dir, "config.local.toml")).size)
-      throw new Error("koan's settings are empty");
   });
 
 export const encrypt = (input: Buffer, recipient: string, file: string) =>

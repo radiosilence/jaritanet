@@ -73,7 +73,10 @@ export function createBackup(
               spec: {
                 restartPolicy: "Never",
                 nodeSelector: { "kubernetes.io/hostname": service.node },
-                dnsPolicy: "Default",
+                // Named, since a node's own resolver can be on its LAN, which the
+                // policy blocks.
+                dnsPolicy: "None",
+                dnsConfig: { nameservers: ["1.1.1.1", "1.0.0.1"] },
                 automountServiceAccountToken: false,
                 containers: [
                   {
