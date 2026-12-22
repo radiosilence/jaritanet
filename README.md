@@ -147,7 +147,7 @@ export const exits = z.array(ExitConfSchema).parse([
 
 - **`name`** is cosmetic — the picker tag (`exit-<name>`) and resource names.
 - **`country`** puts its flag beside the tag in the picker.
-- **`node`** selects the kubelet's `kubernetes.io/hostname` label. The exit
+- **`node`** is the name the host registers in the cluster. The exit
   starts when its host joins. The profile keeps every configured entry so
   automatic selection can probe them even during a rebuild. A manually chosen
   exit stays pinned to its host.
