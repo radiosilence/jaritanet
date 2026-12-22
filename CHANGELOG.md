@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep the artists' pictures koan serves in their R2 bucket, up to 5 GB of them.
 - Keep dïther's images in an R2 bucket the stack makes, copied from Garage by a
   Job, so they no longer depend on the machine at home.
 - Make a private R2 bucket, and a key for it alone, for the artists' pictures

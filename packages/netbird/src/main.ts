@@ -1,9 +1,11 @@
+import { isDeepStrictEqual } from "node:util";
 import { execFileSync } from "node:child_process";
 import * as pulumi from "@pulumi/pulumi";
 import * as z from "zod";
 import { groups, policies, routes } from "./account.ts";
 import { podRoutes } from "./nodes.ts";
 import { Provider, Resource } from "./provider.ts";
+import { Accounts } from "./settings.ts";
 
 const Live = z.array(
   z.object({
@@ -18,16 +20,23 @@ const Live = z.array(
 export default async function () {
   // Set to rehearse against a disposable server.
   const managementUrl = process.env.NB_MANAGEMENT_URL ?? "https://bird.blit.cc";
-  const list = async (kind: string) => {
-    const response = await fetch(`${managementUrl}/api/${kind}`, {
-      headers: { Authorization: `Token ${process.env.NB_PAT}` },
+  const request = async (path: string, init?: RequestInit) => {
+    const response = await fetch(`${managementUrl}/api/${path}`, {
+      ...init,
+      headers: {
+        Authorization: `Token ${process.env.NB_PAT}`,
+        "Content-Type": "application/json",
+      },
       signal: AbortSignal.timeout(20_000),
     });
     if (!response.ok) {
-      throw new Error(`NetBird answered ${response.status} for its ${kind}`);
+      throw new Error(
+        `NetBird answered ${response.status} to ${init?.method ?? "GET"} ${path.split("/")[0]}`,
+      );
     }
-    return Live.parse(await response.json());
+    return response.json();
   };
+  const list = async (kind: string) => Live.parse(await request(kind));
   const [livePeers, liveGroups, livePolicies, liveRoutes] = await Promise.all([
     list("peers"),
     list("groups"),
@@ -131,6 +140,21 @@ export default async function () {
     };
     const live = liveRoutes.find((r) => r.network_id === route.networkId);
     new Resource("Route", route.networkId, args, adopt(live));
+  }
+
+  const live = await request("accounts");
+  const accounts = Accounts.parse(live);
+  if (!isDeepStrictEqual(live, accounts)) {
+    if (pulumi.runtime.isDryRun()) {
+      pulumi.log.warn("would change the account settings");
+    } else {
+      const [{ id, settings }] = accounts;
+      await request(`accounts/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({ settings }),
+      });
+      pulumi.log.info("changed the account settings");
+    }
   }
 
   // By id, because CI's logs are public and a name could be a device's.
