@@ -75,7 +75,7 @@ export function createK3s(
   // Agents join with a secret of their own, since the server token also admits
   // servers and opens the datastore's bootstrap data. It is minted before k3s
   // first starts and only then: k3s refuses every start after the one that
-  // meets a different agent token (docs/architecture.md, "The cluster's two
+  // meets a different agent token (docs/recovery.md, "The cluster's two
   // tokens"). It has a drop-in to itself so that nothing else rewrites it.
   const nodeConfig = new command.remote.Command(
     "k3s-node-config",

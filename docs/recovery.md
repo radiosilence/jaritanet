@@ -1,0 +1,153 @@
+# Recovery
+
+## Getting in
+
+sympathy and kratt have public SSH, and lady, behind NAT, has Tailscale for SSH
+and nothing else:
+
+```sh
+ssh root@46.224.208.89     # sympathy
+ssh root@185.194.53.190    # kratt
+ssh jc@100.74.66.121       # lady, from a Mac signed in to the tailnet
+```
+
+Neither path depends on NetBird or Kubernetes. On lady, keep Tailscale's subnet
+advertisements empty and route acceptance off: it cannot carry the cluster's
+traffic. `packages/infra/src/recovery-access.ts` holds its policy, and
+`recovery-ssh.sh` in `packages/hetzner/scripts` the guard on the host. The guard
+and the Tailscale client were installed by hand, so a reflashed lady needs both
+again.
+
+The key for the public hosts is the private half of `ADMIN_SSH_KEY` in
+`packages/infra/src/stack.ts`. The deploy installs the public half on
+the gateway, entry nodes and edges when the key or the box changes, since a key cannot
+be added once the way to add it is broken.
+
+With an API server, a privileged pod with `hostPID` and `nsenter` reaches the same
+things. SSH is for when k3s does not start.
+
+A box that does not come up on a new kernel can be started on the previous one
+from Hetzner's console: the GRUB menu waits five seconds.
+
+## A deploy that died
+
+Never cancel a running deploy. CI writes the state once, when the deploy ends. A
+deploy that fails, or that the step's own 40-minute timeout stops, still writes
+it. One cancelled by hand or killed with its runner writes nothing, and leaves the
+stack locked with no record of what it did.
+
+1. Once nothing is running, clear the lock:
+   `mise run pulumi -- cancel --yes -s main`.
+2. Go through the dead job's log. Its `created` and `replaced` lines are what the
+   state lacks: `pulumi import` or delete each one before deploying again.
+3. Deploy. `--refresh` corrects what the run updated or deleted.
+
+The refresh cannot find what was created. A resource with a fixed name fails to
+create again, while an auto-named one, a `random` value or a command runs again
+without complaint, leaving a duplicate, a new value or a repeated side effect.
+
+Every update's checkpoint is kept under `.pulumi/history/` in the state bucket.
+
+## Backups
+
+Two CronJobs, `netbird-backup` and `koan-backup`, copy each service's state to the
+`jaritanet-backups` bucket in R2 every day, checked and encrypted with
+[age](https://age-encryption.org). They report a failure by Telegram and are
+silent otherwise. The `backup-freshness` workflow reports each morning when the
+newest copy of either is too old. The bucket refuses to delete or overwrite an
+object for 30 days and expires it at 35. `mise run backups:setup` makes or repairs
+the bucket, the key and the credentials.
+
+Two keys cannot be made again:
+
+| Key | Where | Without it |
+| --- | --- | --- |
+| The age private key | `jaritanet backup key` in the Personal vault | No backup can be read |
+| `NETBIRD_STORE_KEY` | the `pulumi` item in `JARITANET` | NetBird cannot read its store, and every peer enrols again |
+
+`cf r2 objects list --bucket-name jaritanet-backups` lists the copies. The `cf`
+commands on this page need `CLOUDFLARE_ACCOUNT_ID` set to the account in
+`packages/infra/Pulumi.yaml`'s `backend.url`. Nothing
+records which version of a service made one, so restore onto that version or a
+newer one.
+
+## NetBird
+
+```sh
+mise run netbird:state backup <gateway-ip>            # run the job now
+mise run netbird:state check netbird/<time>.tar.gz.age
+mise run netbird:state restore <gateway-ip> netbird/<time>.tar.gz.age
+```
+
+`check` touches no host, so run it from time to time. Back up before replacing
+sympathy and before changing who can reach the servers.
+
+On a rebuilt gateway, restore after the Deployment exists and before any peer
+connects, outside a deploy. An empty server can reject the identities the hosts
+hold, and they then wait for a new enrolment. The restore checks the store key
+before it stops the server and keeps the previous directory beside the new one.
+Afterwards sign in and check the peers and policies. If the restored mesh fails,
+stop the Deployment and move the previous directory back before starting it.
+
+If `NETBIRD_*` fields are missing from the `pulumi` item, restore them from the
+item's history before deploying over an existing mesh.
+
+## koan
+
+The backup holds koan's accounts, keys, playlists and play history. It leaves out
+the covers, which koan fetches again, and the music library, which is not backed
+up. `kubectl create job -n jaritanet --from=cronjob/koan-backup <name>` makes one
+now. To unpack one:
+
+```sh
+umask 077 && mkdir restore
+cf r2 objects get koan/<time>.tar.gz.age --bucket-name jaritanet-backups > koan.age
+op read "op://Personal/jaritanet backup key/password" | age -d -i - koan.age | tar -xz -C restore
+```
+
+It holds password hashes and koan's private key, so delete it afterwards. For a
+trial restore anywhere else, leave out `auth/`: its key signs tokens the real
+server accepts.
+
+1. Outside a deploy, stop koan with
+   `kubectl scale -n jaritanet deployment/koan --replicas=0` and wait for its pod
+   to go.
+2. In `/var/lib/koan` on lady, move aside `koan.db`, `koan.db-wal`, `koan.db-shm`,
+   `auth`, `config.toml` and `config.local.toml`, whichever exist. An old `-wal`
+   beside a restored database corrupts it.
+3. Move the restored files in, make them owned by uid 1000, and scale back to 1.
+
+## The cluster's two tokens
+
+k3s has a server token and an agent token. The server token admits further
+servers, authorises the supervisor's administrative calls and encrypts the
+datastore's bootstrap data: the cluster's CAs, its service account key and
+`server/cred/passwd`. It stays on the gateway. The agent token only admits
+agents. `k3s-node-config` makes it in `/etc/rancher/k3s/agent-token.secret` before
+k3s first starts and names it in `config.yaml.d/50-agent-token.yaml`.
+
+Neither that drop-in nor that secret may change by itself. Both decide what is in
+`passwd`, which k3s compares with the copy in the datastore. It starts once with a
+changed one, does not update the copy, and refuses every later start, the one
+after an automatic reboot included. To change the agent token, write the new
+secret, restart k3s, and at once run `k3s token rotate --new-token` with the
+current server token, which saves `passwd` to the datastore. Until its own copy is
+updated, an agent rejoins only on its client certificate, and only while its Node
+object exists.
+
+A copy of the datastore opens only with the server token of its time, which the
+owner's Personal vault holds as "jaritanet k3s server token"; save it again
+whenever it changes. A backup that can be restored is one set, taken with k3s
+stopped: `db`, `cred`, `tls`, `token` and `agent-token` from
+`/var/lib/rancher/k3s/server`, with `k3s` and `node` from `/etc/rancher`.
+
+After an interrupted `k3s token rotate`, restore the set. Do not delete `passwd`,
+which is what k3s's own error suggests: that allows one start and leaves the same
+fault for the next.
+
+## Upstream certificate authorities
+
+unbound and `apps/auth` trust only the roots their one upstream uses, so a change
+of CA there fails closed. DNS errors once the cache has expired, after a day, or
+GitHub sign-ins fail. Replace `packages/vpn/src/unbound-roots.pem` or
+`apps/auth/roots.pem` with the new CA's roots, rather than with a public bundle.
