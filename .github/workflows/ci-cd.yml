@@ -641,15 +641,15 @@ jobs:
           # One state write when the deploy ends instead of one per step: each
           # write to the bucket is four requests from here to Europe, and a
           # deploy made about sixty. A failed deploy still writes on its way
-          # out; a runner killed outright is recovered as CLAUDE.md describes
-          # under "State in R2, secrets in 1Password".
+          # out; a runner killed outright is recovered as docs/recovery.md
+          # describes under "A deploy that died".
           PULUMI_SKIP_CHECKPOINTS: "true"
           # Drops Kubernetes resources from state when their cluster is gone.
           # An input rather than a default: left on, it would do the same to a
           # cluster that was only briefly unreachable.
           PULUMI_K8S_DELETE_UNREACHABLE: ${{ inputs.deleteUnreachable && 'true' || '' }}
 
-  # The NetBird account (docs/netbird-account.md), on every run rather than when
+  # The NetBird account (docs/netbird.md), on every run rather than when
   # its package changes: a node's pod range can change without a commit. After
   # Deploy whatever its result, since pods cut off by a stale route are one
   # reason for a deploy to fail. No job needs it, but the next run waits for it,

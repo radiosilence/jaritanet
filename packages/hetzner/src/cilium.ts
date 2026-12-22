@@ -97,7 +97,7 @@ export function createCilium(
         /**
          * Native routing: pod packets cross nodes as themselves. NetBird carries
          * them as Network Routes, one per node for its podCIDR
-         * (docs/netbird-access.md).
+         * (docs/netbird.md).
          *
          * `ipv4NativeRoutingCIDR` keeps pod-to-pod traffic unmasqueraded, so it
          * arrives with the source address NetworkPolicy matches on.
