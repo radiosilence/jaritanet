@@ -15,10 +15,8 @@
 import * as z from "zod";
 
 const SecretsSchema = z.strictObject({
-  /** Handed to Traefik for the DNS-01 challenge. It is the Cloudflare
-   *  provider's token too, which the provider reads from
-   *  `CLOUDFLARE_API_TOKEN` itself, so 1Password holds it once. */
-  cloudflareApiToken: z.string().min(1),
+  /** Traefik's own, from `CLOUDFLARE_TRAEFIK_TOKEN`. */
+  traefikCloudflareToken: z.string().min(1),
   /** The OAuth app the identity provider authenticates people against. */
   githubClientSecret: z.string().min(1),
   /**
@@ -105,5 +103,5 @@ export const secrets = SecretsSchema.refine(refineSlsk, {
   })
   .parse({
     ...JSON.parse(json),
-    cloudflareApiToken: process.env.CLOUDFLARE_API_TOKEN,
+    traefikCloudflareToken: process.env.CLOUDFLARE_TRAEFIK_TOKEN,
   });

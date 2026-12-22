@@ -294,7 +294,7 @@ export default async function () {
     provider,
     nsName,
     traefik,
-    cloudflare.apiToken,
+    cloudflare.traefikToken,
     gatewayConf.name,
   );
 

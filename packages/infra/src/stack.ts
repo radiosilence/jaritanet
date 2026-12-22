@@ -147,7 +147,7 @@ export const pagesSites = [
 
 export const cloudflare = CloudflareConfSchema.parse({
   accountId: "365e5168438376dc99d7ee2aedef4624",
-  apiToken: secrets.cloudflareApiToken,
+  traefikToken: secrets.traefikCloudflareToken,
 });
 
 export const traefik = TraefikConfSchema.parse({ acmeEmail: "jc@blit.cc" });
