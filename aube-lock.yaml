@@ -265,8 +265,8 @@ importers:
         specifier: 0.11.0
         version: 0.11.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))(zod@4.6.7)
       '@radiosilence/mcp-gateway-pulumi':
-        specifier: 0.20.9
-        version: 0.20.9(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))(@pulumi/random@4.21.6(typescript@7.0.2))(zod@4.6.7)
+        specifier: 0.21.0
+        version: 0.21.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))(@pulumi/random@4.21.6(typescript@7.0.2))(zod@4.6.7)
       '@radiosilence/metamuse-pulumi':
         specifier: 0.9.0
         version: 0.9.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))
@@ -934,8 +934,8 @@ packages:
       '@pulumi/pulumi': ^3
       zod: ^4
 
-  '@radiosilence/mcp-gateway-pulumi@0.20.9':
-    resolution: {integrity: sha512-BSvzoTVAs2xxRegvzLAgeOLqhr4GtVKLJ8H5EJD8CPh7NG3BqMj/e3PfCMNiMq9wchATaaSXxzyaAF5ZiLU3Gg==, tarball: https://npm.pkg.github.com/download/@radiosilence/mcp-gateway-pulumi/0.20.9/174e68cd2889789a9fe811338331b5f161b74df2}
+  '@radiosilence/mcp-gateway-pulumi@0.21.0':
+    resolution: {integrity: sha512-D7zgXMfPkxC5yW2fCmtYMbcDuACWdwL1L6Voj1e5vNADFZBs+yp+7jyWvTG2PgcSOstZGi5OrwA5ocAUr/SNNA==, tarball: https://npm.pkg.github.com/download/@radiosilence/mcp-gateway-pulumi/0.21.0/6639b817dd443bf86533b49e59770dced10b633d}
     peerDependencies:
       '@pulumi/kubernetes': ^4
       '@pulumi/pulumi': ^3
@@ -2355,7 +2355,7 @@ snapshots:
       '@pulumi/pulumi': 3.280.0(typescript@7.0.2)
       zod: 4.6.7
 
-  '@radiosilence/mcp-gateway-pulumi@0.20.9(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))(@pulumi/random@4.21.6(typescript@7.0.2))(zod@4.6.7)':
+  '@radiosilence/mcp-gateway-pulumi@0.21.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))(@pulumi/random@4.21.6(typescript@7.0.2))(zod@4.6.7)':
     dependencies:
       '@pulumi/kubernetes': 4.35.1(typescript@7.0.2)
       '@pulumi/pulumi': 3.280.0(typescript@7.0.2)
