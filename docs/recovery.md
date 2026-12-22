@@ -62,7 +62,7 @@ bucket refuses to delete or overwrite an object for 30 days and expires it at 35
 | --- | --- | --- |
 | `netbird-backup` | Peers, policies and accounts | |
 | `koan-backup` | Accounts, keys, playlists and play history | Covers, which koan fetches again, and the music |
-| `dither-backup` | Accounts, albums and the record of each image | The images, which are only in Garage on lady |
+| `dither-backup` | Accounts, albums and the record of each image | The images, which are in the `jaritanet-dither` bucket and nowhere else |
 | `seanced-backup` | Bans, buddies, messages, open wishes, interests, rooms and the profile | History, statistics and logs, the library index, and the Soulseek login, which comes from the stack |
 | `mcp-gateway-backup` | Saved MCP logins | Sessions, and Hydra's database |
 
@@ -90,7 +90,7 @@ op read "op://Personal/jaritanet backup key/password" | age -d -i - copy.age | t
 
 The copies hold password hashes and keys, so delete them afterwards. What each
 service seals in its database opens only with its key in the stack's state, which is
-in the other bucket.
+in the `jaritanet-state` bucket.
 
 To put a SQLite database back, outside a deploy:
 

@@ -75,9 +75,9 @@ Lefthook lints, formats and type checks before a commit. `mise tasks` lists the 
 ## Deploying
 
 A push to `main` runs CI and, once `Checks` passes, deploys what the change reaches.
-A pull request gets no plan, because it has no access to the secrets. When the plan
-is in doubt, run it from the branch before merging, with `main` merged in, or the
-plan reverts whatever the branch lacks:
+A pull request that reaches the stack gets its plan in the log of its Pulumi Preview
+job. To run one by hand, merge `main` into the branch first, or the plan reverts
+whatever the branch lacks:
 
 ```bash
 mise run pulumi -- preview --refresh -s main
@@ -158,7 +158,8 @@ field joins the code before the item, and an old one leaves the item before the 
 | --- | --- | --- |
 | `env.PULUMI_CONFIG_PASSPHRASE` | yes | Encrypts the secrets in the state |
 | `env.AWS_ACCESS_KEY_ID`, `env.AWS_SECRET_ACCESS_KEY` | yes | The state bucket |
-| `env.CLOUDFLARE_API_TOKEN` | yes | DNS, and Traefik's certificate challenges |
+| `env.CLOUDFLARE_API_TOKEN` | yes | What the stack manages in Cloudflare. *Zone: Read*, *DNS: Edit*, *Zone Settings: Edit* and *Cache Rules: Edit* on every zone, and *Workers R2 Storage: Edit* and *Account API Tokens: Edit* on the account, for buckets and their keys. It never reaches the cluster |
+| `env.CLOUDFLARE_TRAEFIK_TOKEN` | yes | Traefik's certificate challenges. *Zone: Read* and *DNS: Edit* on the zones it has hostnames in, and nothing else |
 | `env.HCLOUD_TOKEN` | yes | Hetzner, from Security → API Tokens in its console |
 | `env.NB_PAT` | yes | [The NetBird account](docs/netbird.md#changing-a-rule) |
 | `env.NETBIRD_*` | yes | The NetBird server's keys and the hash of its owner's password |
@@ -175,13 +176,16 @@ field joins the code before the item, and an old one leaves the item before the 
 
 ### GitHub Actions secrets
 
-Each belongs to an environment that only `main` can use, so no pull request can read
-one. The repository is public and so are its logs: `mise run pulumi` masks what it
+Each belongs to an environment that only `main` can use, except `preview`, which only
+pull requests can. A pull request's preview runs its code with every credential the
+stack has, so the repository must stay set to let only collaborators open one. A fork's
+gets no preview. The repository is public and so are its logs: `mise run pulumi` masks what it
 reads, and in Actions accepts only a fixed set of arguments.
 
 | Environment | Secrets | Used by |
 | --- | --- | --- |
 | `production` | `OP_SERVICE_ACCOUNT_TOKEN` | `ci-cd`, to deploy and to apply the NetBird account |
+| `preview` | `OP_SERVICE_ACCOUNT_TOKEN` | `ci-cd`, to preview a pull request that reaches the stack |
 | `backups` | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | `backup-freshness` |
 | `update-apps` | `APP_PRIVATE_KEY` | `update-apps`, to push. Generated in the GitHub App's settings and set by hand |
 

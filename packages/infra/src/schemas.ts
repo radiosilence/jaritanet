@@ -43,11 +43,11 @@ export const CloudflareConfSchema = z.object({
     .string()
     .regex(/^[0-9a-f]{32}$/, "must be a 32-character Cloudflare account id"),
   /**
-   * Edits DNS: the A records, and the TXT records Traefik writes to answer
-   * Let's Encrypt's DNS-01 challenge. It is the Cloudflare provider's token
-   * too, which the provider reads from `CLOUDFLARE_API_TOKEN` itself.
+   * Edits DNS, for the TXT records Traefik writes to answer Let's Encrypt's
+   * DNS-01 challenge. The Cloudflare provider has one of its own, which it reads
+   * from `CLOUDFLARE_API_TOKEN` itself and which must not reach the cluster.
    */
-  apiToken: z.string().min(1),
+  traefikToken: z.string().min(1),
 });
 
 /**

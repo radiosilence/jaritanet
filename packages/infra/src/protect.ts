@@ -33,6 +33,9 @@ const PROTECTED = new Set([
   // Delete.
   "kubernetes:core/v1:PersistentVolumeClaim::mcp-gateway-postgres-pvc",
 
+  // dïther's images, which are nowhere else.
+  "cloudflare:index/r2Bucket:R2Bucket::jaritanet-dither",
+
   // Keys that stored data is encrypted with, and the password that database
   // was created with.
   "random:index/randomPassword:RandomPassword::mcp-gateway-pg",
