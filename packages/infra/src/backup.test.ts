@@ -43,11 +43,11 @@ it("copies what people chose in séanced, whether it runs or not", async () => {
     INSERT INTO accounts VALUES ('me');
     INSERT INTO messages VALUES ('hello');
     INSERT INTO share_events VALUES ('opened');
-    INSERT INTO jobs VALUES (1, 'imported'), (2, 'failed');`);
+    INSERT INTO jobs VALUES (1, 'imported'), (2, 'failed'), (3, 'cancelled');`);
   await copySeanced(from, to);
   expect(() => validateSeanced(pack(to))).toThrow("no wishes");
   db.exec(`INSERT INTO wishes VALUES
-    ('open', 'today', NULL, 9), ('granted', 'today', 1, 1), ('failed', 'today', 2, 1)`);
+    ('open', 'today', NULL, 9), ('granted', 'today', 1, 1), ('cancelled', 'today', 3, 1), ('failed', 'today', 2, 1)`);
 
   const check = async () => {
     await copySeanced(from, to);

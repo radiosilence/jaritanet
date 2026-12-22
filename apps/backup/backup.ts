@@ -124,8 +124,8 @@ const SEANCED_TABLES = [
 /**
  * Copies those tables into an otherwise empty database that séanced can start on:
  * `user_version` is how it knows which migrations a database has had. A wish
- * loses what its searches found, and one already granted is left out, since
- * without its job séanced would download the album again.
+ * loses what its searches found, and one whose album was imported or turned down
+ * is left out, since without its job séanced would download the album again.
  */
 function copyChoices(from: URL, to: string) {
   const db = new DatabaseSync(to, { enableForeignKeyConstraints: false });
@@ -142,7 +142,8 @@ function copyChoices(from: URL, to: string) {
     for (const table of SEANCED_TABLES)
       db.exec(`INSERT INTO main.${table} SELECT * FROM live.${table}`);
     db.exec(`DELETE FROM main.wishes
-        WHERE job_id IN (SELECT id FROM live.jobs WHERE status = 'imported');
+        WHERE job_id IN (SELECT id FROM live.jobs
+          WHERE status IN ('imported', 'cancelled'));
       UPDATE main.wishes SET job_id = NULL, searched_at = NULL, found = NULL`);
     const version = db.prepare("PRAGMA live.user_version").get();
     db.exec(`PRAGMA main.user_version = ${Number(version?.user_version)}`);

@@ -154,8 +154,26 @@ kubectl scale -n jaritanet deployment/mcp-gateway --replicas=2
 ```
 
 The `sed` removes a setting that Postgres 16 does not know, written by the newer
-pg_dump. If Hydra's database is lost too, it starts with an empty one: everyone signs
-in again, and Claude's connectors have to be added again.
+pg_dump.
+
+Hydra's database is not backed up. If Postgres lost its volume, sign-in stays down
+everywhere until Hydra's tables and clients are made again. The Job that makes the
+tables runs once, so run a copy of it, then restart Hydra, and then `auth`, which
+registers the clients as it starts:
+
+```sh
+kubectl get jobs -n jaritanet -o json |
+  jq '.items | map(select(.metadata.name | startswith("mcp-gateway-hydra-migrate"))) | first
+    | {apiVersion: "batch/v1", kind: "Job", metadata: {name: "hydra-migrate-again"}, spec}
+    | del(.spec.selector) | .spec.template.metadata = {labels: {app: "mcp-gateway-hydra"}}' |
+  kubectl create -n jaritanet -f -
+kubectl wait -n jaritanet --for=condition=complete job/hydra-migrate-again --timeout=2m
+kubectl rollout restart -n jaritanet deployment/mcp-gateway-hydra
+kubectl rollout status -n jaritanet deployment/mcp-gateway-hydra
+kubectl rollout restart -n jaritanet deployment/auth
+```
+
+Everyone then signs in again, and Claude's connectors have to be added again.
 
 ## The cluster's two tokens
 
