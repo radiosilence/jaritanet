@@ -121,6 +121,8 @@ export type EstateContext = {
   koanApnsKey?: string;
   /** Where dïther keeps its images. */
   ditherBucket: R2Bucket;
+  /** Where koan keeps pictures of artists. */
+  koanPictures: R2Bucket;
   /** The reader's password, and the token its private image is pulled with. */
   transmet?: { password: string; pullToken: string };
 };
@@ -201,6 +203,48 @@ export function createServices(ctx: EstateContext) {
   // a hostname of its own. MCP clients sign in with koan accounts through
   // koan's own OAuth, at https://<hostname>/mcp.
   if (hostnames.koan) {
+    const pictures = ctx.koanPictures;
+    const picturesKey = new k8s.core.v1.Secret(
+      "koan-pictures",
+      {
+        metadata: { name: "koan-pictures", namespace: ns },
+        stringData: {
+          "key-id": pictures.accessKeyId,
+          secret: pictures.secretAccessKey,
+        },
+      },
+      { provider },
+    );
+    const fromKey = (name: string, key: string) => ({
+      name,
+      valueFrom: { secretKeyRef: { name: picturesKey.metadata.name, key } },
+    });
+    // koan's package takes these as `pictures` from its first release after
+    // 0.82.0, and refuses them until then.
+    pulumi.runtime.registerResourceTransform(({ type, name, props, opts }) => {
+      if (type !== "kubernetes:apps/v1:Deployment" || name !== "koan")
+        return undefined;
+      const template = props.spec.template;
+      // koan reads its key once, at start, so a rotated one replaces the pod.
+      template.metadata.annotations = {
+        ...template.metadata.annotations,
+        "jaritanet.radiosilence.dev/pictures-key": sha256hex(
+          pictures.secretAccessKey,
+        ),
+      };
+      const [koan] = template.spec.containers;
+      koan.env = [
+        ...koan.env,
+        { name: "KOAN_PICTURES__ENDPOINT", value: pictures.endpoint },
+        { name: "KOAN_PICTURES__REGION", value: pictures.region },
+        { name: "KOAN_PICTURES__BUCKET", value: pictures.bucket },
+        // Of the 10 GB R2 gives away, shared with dïther and the backups.
+        { name: "KOAN_PICTURES__MAX_BYTES", value: "5000000000" },
+        fromKey("KOAN_PICTURES__KEY_ID", "key-id"),
+        fromKey("KOAN_PICTURES__SECRET", "secret"),
+      ];
+      return { props, opts };
+    });
     // Pushes to the apps go through the relay below, as every koan server's
     // do; the chart's default leaves push on.
     createKoan(provider, ns, {

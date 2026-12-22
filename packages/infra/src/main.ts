@@ -94,7 +94,7 @@ export default async function () {
   const createBucket = createR2(cloudflare.accountId);
   // The artists' pictures koan serves. It has no backup, since each can be
   // fetched again. The bucket was made by hand, so the stack adopts it.
-  createBucket("koan-pictures", {
+  const koanPictures = createBucket("koan-pictures", {
     import: `${cloudflare.accountId}/koan-pictures/default`,
   });
   const ditherBucket = createBucket("jaritanet-dither");
@@ -659,6 +659,7 @@ exit 1`,
     acoustidClient: secrets.acoustidClient,
     koanApnsKey: secrets.koanApnsKey,
     ditherBucket,
+    koanPictures,
     transmet:
       secrets.transmetPassword && secrets.transmetPullToken
         ? {
