@@ -108,7 +108,7 @@ export const hostnames: Record<string, string> = {
   "koan-kit": "kit.koan.rocks",
   "koan-ui": "ui.koan.rocks",
   "mcp-gateway": "mcp.blit.cc",
-  metamuse: "metamuse.radiosilence.dev",
+  metamuse: "muse.blit.cc",
   metrics: "dash.blit.cc",
   netbird: "bird.blit.cc",
   "radiosilence-site": "radiosilence.dev",
