@@ -26,7 +26,8 @@ NetBird connects the three. Each of them is also a VPN exit.
 calls every service's constructor and publishes what it returns, `main.ts` orders it
 all, and `secrets.ts` parses the secrets.
 
-The other packages do not know about this deployment, and nothing imports `infra`:
+Nothing imports `infra`, and apart from `netbird` and `update-apps` the other packages
+do not know about this deployment:
 
 | Package | Contents |
 | --- | --- |

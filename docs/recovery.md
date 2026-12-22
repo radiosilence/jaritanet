@@ -19,8 +19,9 @@ and the Tailscale client were installed by hand, so a reflashed lady needs both
 again.
 
 The key for the public hosts is the private half of `ADMIN_SSH_KEY` in
-`packages/infra/src/stack.ts`. Every deploy installs the public half on the gateway,
-entry nodes and edges, since a key cannot be added once the way to add it is broken.
+`packages/infra/src/stack.ts`. The deploy installs the public half on
+the gateway, entry nodes and edges when the key or the box changes, since a key cannot
+be added once the way to add it is broken.
 
 With an API server, a privileged pod with `hostPID` and `nsenter` reaches the same
 things. SSH is for when k3s does not start.
@@ -64,7 +65,9 @@ Two keys cannot be made again:
 | The age private key | `jaritanet backup key` in the Personal vault | No backup can be read |
 | `NETBIRD_STORE_KEY` | the `pulumi` item in `JARITANET` | NetBird cannot read its store, and every peer enrols again |
 
-`cf r2 objects list --bucket-name jaritanet-backups` lists the copies. Nothing
+`cf r2 objects list --bucket-name jaritanet-backups` lists the copies. The `cf`
+commands on this page need `CLOUDFLARE_ACCOUNT_ID` set to the account in
+`packages/infra/Pulumi.yaml`'s `backend.url`. Nothing
 records which version of a service made one, so restore onto that version or a
 newer one.
 
@@ -94,8 +97,7 @@ item's history before deploying over an existing mesh.
 The backup holds koan's accounts, keys, playlists and play history. It leaves out
 the covers, which koan fetches again, and the music library, which is not backed
 up. `kubectl create job -n jaritanet --from=cronjob/koan-backup <name>` makes one
-now. To unpack one, with `CLOUDFLARE_ACCOUNT_ID` set to the account in
-`packages/infra/Pulumi.yaml`'s `backend.url`:
+now. To unpack one:
 
 ```sh
 umask 077 && mkdir restore

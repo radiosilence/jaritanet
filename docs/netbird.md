@@ -27,7 +27,8 @@ mise run netbird:account up --refresh -s main
 
 The dashboard is for emergencies: the next run reverts a declared object to its
 declaration. Account settings, setup keys and the members of the device groups
-are managed only there. `env.NB_PAT`, the token of a service user with the
+are managed only there. Do not declare the settings: provider 0.0.11 resets those it
+does not know. `env.NB_PAT`, the token of a service user with the
 Network Admin role, expires; make another under Team → Service Users and store
 it with `mise run secret env.NB_PAT`.
 
@@ -47,7 +48,9 @@ it with `mise run secret env.NB_PAT`.
 
 ## Adding or replacing a server
 
-1. Add its name to `account.ts` before it enrols. Runs then fail, changing
+1. Add its name to `account.ts` before it enrols: to `Jaritanet servers` and
+   `Jaritanet agents`, and to `Jaritanet VPN entries` if it is an entry. The agents
+   group is what opens the API and its kubelet. Runs then fail, changing
    nothing, until it is a node. In the other order a run takes it out of the group
    its setup key gave it, and it cannot join.
 2. Enrol it with a single-use key for the server group, passed on stdin to
@@ -55,7 +58,9 @@ it with `mise run secret env.NB_PAT`.
    the address.
 3. Add the address to the `cluster` set in
    `packages/hetzner/scripts/netbird-routing.sh`, which every node needs. Pulumi
-   installs it on the public hosts, and lady's copy is replaced by hand. If the
+   installs it on the public hosts. On lady, replace
+   `/usr/local/sbin/jaritanet-mesh-routing` by hand and run it once with no argument:
+   the timer leaves an existing table alone, so the new address would stay blocked. If the
    server is an exit, set `server` in `stack.ts` and add its port to `exitPorts`.
 4. Run `mise run netbird:account up --refresh -s main`, then the checks below.
 

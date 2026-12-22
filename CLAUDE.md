@@ -63,8 +63,9 @@ together, and an app that moves to its own repository takes its chart with it.
 
 `packages/<x>` is deploy code for software built elsewhere, plus the shared
 primitives. A package describes a component, its image pin and its volumes, and does
-not know its own address. `packages/infra` is the only one that knows what jaritanet
-is, and nothing imports it.
+not know its own address. Only `packages/infra`,
+`packages/netbird` and `packages/update-apps` know what jaritanet is, and nothing
+imports `infra`.
 
 `packages/netbird` and `packages/update-apps` are not part of the deploy. The first
 is a Pulumi project of its own because it needs the management API that
@@ -111,8 +112,9 @@ Deploying:
   for cloud-init and the dpkg lock.
 - `packages/infra/src/protect.ts` lists what a deploy refuses to replace or delete.
   Remove a line in one deploy and make the change in the next.
-- Do not make the kubeconfig depend on the installer. A changed one replaces the
-  Kubernetes provider and everything made through it.
+- Do not take the kubeconfig from the installer's output, or add the installer to its
+  triggers. A changed kubeconfig replaces the Kubernetes provider and everything made
+  through it. Its `dependsOn` on the installer stays, since a new box needs it.
 - Changing `sshKeys`, `userData`, the image or the location replaces the gateway, and
   with it the address every client dials.
 - The script `notifyProfileUrls` pipes to node has to stay self-contained: it has no
@@ -174,12 +176,14 @@ only status the ruleset should require.
 After `Checks` on `main`: Deploy, when the change reaches the stack; NetBird Account,
 on every run; and for a container that changed, Promote, which moves its `main` and
 `latest` tags to the image CI built, and Release, when its version changed. Runs on
-`main` queue and are never cancelled, and one whose commit is no longer the head does
-not deploy.
+`main` queue, and a running one is never cancelled; one still waiting is superseded by
+a newer push. A manual run or a re-run deploys only while its commit is `main`'s head.
 
 To add a domain, add an output and its paths to `changes`, an `if:` to the jobs it
-gates, and those jobs to `Checks`' `needs`. To add a container, add an entry to the
-`apps` table there and a `Dockerfile` in `apps/<name>/`. A new top-level directory is
+gates, and those jobs to `Checks`' `needs`. To add a container, give it a
+`Dockerfile` in `apps/<name>/` and add it everywhere `changes` names the existing ones:
+the `apps` table, its flag, its `touches` line, the `jq` arguments and map, the `case`
+that sets the flags, and `version_of` if it has a `VERSION` file. A new top-level directory is
 invisible to CI until it is added.
 
 Production secrets are in environments that only `main` can use. Do not add a job that
