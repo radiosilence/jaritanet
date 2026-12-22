@@ -25,12 +25,12 @@ export function createR2(accountId: string, apiToken: string) {
       return group.id;
     });
 
-  return (name: string, options: pulumi.CustomResourceOptions = {}) => {
+  return (name: string) => {
     const bucket = new cloudflare.R2Bucket(
       name,
       { accountId, name, location: "weur" },
       // Only a hint when it is made, and read back in another form.
-      { ...options, provider, ignoreChanges: ["location"] },
+      { provider, ignoreChanges: ["location"] },
     );
     const token = new cloudflare.AccountToken(
       name,
