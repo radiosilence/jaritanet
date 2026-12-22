@@ -114,8 +114,8 @@ what clients connect *through*; `entry-select` picks the protocol.
 
 **`entryNodes`** — further entries on boxes at other providers, joined to the
 cluster as k3s agents over SSH. Their transports are the gateway's DaemonSets,
-each node presenting its own REALITY identity with the shared credentials, so
-an entry survives a block of Hetzner's ranges; see
+each node presenting its own REALITY identity with keys of its own, so an entry
+survives a block of Hetzner's ranges; see
 [`docs/architecture.md`](docs/architecture.md), "Entry nodes".
 
 ```ts

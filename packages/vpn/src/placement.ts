@@ -6,6 +6,13 @@
  */
 export type EntryPlacement = { label: string; taint: string };
 
+/**
+ * An entry node, and what the resource names of its server keys start with.
+ * Every entry has keys of its own. The gateway's prefix is empty: its keys were
+ * the first, and renaming a resource would replace its value.
+ */
+export type EntryKeys = { node: string; keyPrefix: string };
+
 /** The scheduling fields of an entry transport's pod spec. */
 export const entryScheduling = ({ label, taint }: EntryPlacement) => ({
   nodeSelector: { [label]: "true" },

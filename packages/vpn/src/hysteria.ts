@@ -8,7 +8,11 @@ import type { VpnUser } from "./users.ts";
 import { type Hosts, hysteriaAcl } from "./destinations.ts";
 import { sha256hex } from "@jaritanet/k8s";
 import { VERSIONS } from "./versions.ts";
-import { entryScheduling, type EntryPlacement } from "./placement.ts";
+import {
+  type EntryKeys,
+  entryScheduling,
+  type EntryPlacement,
+} from "./placement.ts";
 
 /**
  * Hysteria2 (QUIC/UDP), in the cluster on the node it fronts.
@@ -19,6 +23,10 @@ import { entryScheduling, type EntryPlacement } from "./placement.ts";
  * server-wide Salamander obfs password. What changes is where the secrets come
  * from — Pulumi mints the passwords and the self-signed cert, rather than
  * openssl on the box, so nothing has to be read back over SSH.
+ *
+ * One DaemonSet serves every entry node, and each pod reads the files named
+ * after the node it landed on. Each node has its own passwords, obfs password
+ * and certificate.
  *
  * One container per port rather than one pod per port. Hysteria takes a single
  * `listen`, so each port needs its own process; sharing a pod means one
@@ -50,6 +58,7 @@ export function createHysteria(
   provider: k8s.Provider,
   namespace: pulumi.Input<string>,
   hysteria: z.infer<typeof HysteriaConfSchema>,
+  entries: EntryKeys[],
   users: VpnUser[],
   entry: EntryPlacement,
   hosts: Hosts,
@@ -60,41 +69,45 @@ export function createHysteria(
   const keepers = { rotation };
 
   const admins = users.filter((u) => u.role === "admin");
-  const passwords: Record<string, pulumi.Output<string>> = {};
-  for (const a of admins) {
-    passwords[a.name] = new random.RandomPassword(`hysteria-auth-${a.name}`, {
+  const createKeys = (prefix: string) => {
+    const passwords: Record<string, pulumi.Output<string>> = {};
+    for (const a of admins) {
+      passwords[a.name] = new random.RandomPassword(
+        `${prefix}hysteria-auth-${a.name}`,
+        { keepers, length: 32, special: false },
+      ).result;
+    }
+
+    const obfsPassword = new random.RandomPassword(`${prefix}hysteria-obfs`, {
       keepers,
       length: 32,
       special: false,
     }).result;
-  }
 
-  const obfsPassword = new random.RandomPassword("hysteria-obfs", {
-    keepers,
-    length: 32,
-    special: false,
-  }).result;
+    const key = new tls.PrivateKey(`${prefix}hysteria-key`, {
+      algorithm: "ECDSA",
+      ecdsaCurve: "P256",
+    });
+    const cert = new tls.SelfSignedCert(`${prefix}hysteria-cert`, {
+      privateKeyPem: key.privateKeyPem,
+      allowedUses: ["digital_signature", "key_encipherment", "server_auth"],
+      dnsNames: [hysteria.sni],
+      subject: { commonName: hysteria.sni },
+      validityPeriodHours: 24 * 365 * 10,
+    });
 
-  const key = new tls.PrivateKey("hysteria-key", {
-    algorithm: "ECDSA",
-    ecdsaCurve: "P256",
-  });
-  const cert = new tls.SelfSignedCert("hysteria-cert", {
-    privateKeyPem: key.privateKeyPem,
-    allowedUses: ["digital_signature", "key_encipherment", "server_auth"],
-    dnsNames: [hysteria.sni],
-    subject: { commonName: hysteria.sni },
-    validityPeriodHours: 24 * 365 * 10,
-  });
+    return {
+      certificate: cert.certPem,
+      obfsPassword,
+      passwords,
+      privateKey: key.privateKeyPem,
+    };
+  };
+  const keys = Object.fromEntries(
+    entries.map(({ node, keyPrefix }) => [node, createKeys(keyPrefix)]),
+  );
 
   const ports = [hysteria.port, ...hysteria.altPorts];
-
-  // YAML userpass block: "    <name>: <password>" per admin, resolved together.
-  const userpassBlock = pulumi
-    .all(admins.map((a) => passwords[a.name]))
-    .apply((pws) =>
-      admins.map((a, i) => `    ${a.name}: ${pws[i]}`).join("\n"),
-    );
 
   // JSON, which YAML reads as a list.
   const acl = pulumi
@@ -103,39 +116,43 @@ export function createHysteria(
       JSON.stringify(hysteriaAcl(addresses, hosts.tcp, hosts.udp)),
     );
 
-  const configs = Object.fromEntries(
-    ports.map((port) => [
-      `config-${port}.yaml`,
-      pulumi.interpolate`listen: :${port}
+  const files: Record<string, pulumi.Input<string>> = {};
+  for (const [node, k] of Object.entries(keys)) {
+    // YAML userpass block: "    <name>: <password>" per admin.
+    const userpassBlock = pulumi
+      .all(admins.map((a) => k.passwords[a.name]))
+      .apply((pws) =>
+        admins.map((a, i) => `    ${a.name}: ${pws[i]}`).join("\n"),
+      );
+    files[`${node}-cert.pem`] = k.certificate;
+    files[`${node}-key.pem`] = k.privateKey;
+    for (const port of ports) {
+      files[`${node}-${port}.yaml`] = pulumi.interpolate`listen: :${port}
 tls:
-  cert: /etc/hysteria/cert.pem
-  key: /etc/hysteria/key.pem
+  cert: /etc/hysteria/${node}-cert.pem
+  key: /etc/hysteria/${node}-key.pem
 quic:
   maxIdleTimeout: 60s
 obfs:
   type: salamander
   salamander:
-    password: ${obfsPassword}
+    password: ${k.obfsPassword}
 auth:
   type: userpass
   userpass:
 ${userpassBlock}
 acl:
   inline: ${acl}
-`,
-    ]),
-  );
+`;
+    }
+  }
 
   // Named by Pulumi so that the DaemonSet rolls; see xray.ts.
   const secret = new k8s.core.v1.Secret(
     "hysteria-config",
     {
       metadata: { namespace },
-      stringData: {
-        ...configs,
-        "cert.pem": cert.certPem,
-        "key.pem": key.privateKeyPem,
-      },
+      stringData: files,
     },
     { provider },
   );
@@ -166,9 +183,7 @@ acl:
             // serving fails every client.
             annotations: {
               "jaritanet/config": sha256hex(
-                pulumi
-                  .all([...Object.values(configs), cert.certPem])
-                  .apply((c) => c.join()),
+                pulumi.all(files).apply((f) => JSON.stringify(f)),
               ).apply((h) => h.slice(0, 16)),
             },
           },
@@ -185,7 +200,14 @@ acl:
             containers: ports.map((port) => ({
               name: `${app}-${port}`,
               image: VERSIONS.hysteria,
-              args: ["server", "-c", `/etc/hysteria/config-${port}.yaml`],
+              // The node's own config, by name; see the docblock.
+              args: ["server", "-c", `/etc/hysteria/$(NODE_NAME)-${port}.yaml`],
+              env: [
+                {
+                  name: "NODE_NAME",
+                  valueFrom: { fieldRef: { fieldPath: "spec.nodeName" } },
+                },
+              ],
               // A CPU request and no CPU limit: a limit means CFS throttling,
               // which on a QUIC transport is periodic latency spikes and
               // stalled transfers, not a graceful slowdown. The request is a
@@ -250,5 +272,5 @@ acl:
     { provider, dependsOn },
   );
 
-  return { certificate: cert.certPem, obfsPassword, passwords };
+  return keys;
 }
