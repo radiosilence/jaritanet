@@ -3,7 +3,9 @@ name: Update App Versions
 on:
   # main only. This job commits and pushes to whatever branch it runs on, so a
   # feature branch touching these paths got the day's version bumps written into
-  # its own PR. Verify a change with `--dry-run` or workflow_dispatch instead.
+  # its own PR. The key it pushes with belongs to the `update-apps` environment,
+  # which only main can use, so a manual run has to be on main too; verify a
+  # change on a branch with `mise run update:apps --dry-run`.
   push:
     branches:
       - main
@@ -31,6 +33,7 @@ jobs:
     name: Update tracked versions
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    environment: update-apps
     permissions:
       contents: write
       issues: write

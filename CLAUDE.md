@@ -38,7 +38,7 @@ A task that runs one command is an entry in `mise.toml`'s `[tasks]`. Anything lo
 - `mise run pulumi -- <args>` - The Pulumi CLI with the stack's secrets from 1Password, and the only way to reach the stack, since the state's credentials are among them: `mise run pulumi -- preview`, `mise run pulumi -- up`. CI runs it too. On a laptop it needs `op` signed in through the 1Password app, and nothing else
 - `mise run secret [<item>/]<section>.<name>` - Set a field of the `pulumi` item, or of `<item>`, (`secrets.<name>` or `env.<VARIABLE>`) from stdin, in place of `pulumi config set --secret`
 - `mise run backups:setup` - Make or repair what the backups of NetBird and koan need: the R2 bucket with its lock and expiry, the encryption key in the Personal vault, the upload credential, and the GitHub environment `backup-freshness` reads. Safe to run again
-- `mise run pulumi:bootstrap` - Make or repair everything Pulumi needs before it can run: the R2 state bucket and its token, the 1Password vault and passphrase, and CI's service account. Each step looks before it makes anything, so it is safe to run again
+- `mise run pulumi:bootstrap` - Make or repair everything Pulumi needs before it can run: the R2 state bucket and its token, the 1Password vault and passphrase, CI's service account, and the GitHub environments that hold CI's secrets. Each step looks before it makes anything, so it is safe to run again
 - `mise run check` - Lint, actionlint, format, typecheck and test. They are independent, so mise runs them in parallel and a failure stops only its dependents.
 - `mise run deps:audit` - Report npm and RustSec advisories and outdated dependencies, without changing anything
 - `mise run deps:bump` - Bump the npm packages `aube outdated` reports (which respects `minimumReleaseAge`), refresh the lockfile for transitive advisories, and `cargo update` each Rust app. `@radiosilence/*` is left to `update-apps`, and `@types/node` stays on its node major. Cargo has no age gate, so read the lockfile diff
@@ -360,16 +360,18 @@ touching branch protection.
    so they only move forward. Nothing deploys a commit tag.
 3. **Release** — see below.
 
-**Pulumi preview** runs on pull requests that reach the stack: `pulumi preview
---refresh`, with the plan in the job's log. It surfaces resource
-**replacements** (the gateway VPS) before merge, and the refresh is what makes
-it call the cloud APIs, so a credential revoked since the last deploy fails
-here rather than mid-deploy. It is the only CI job holding the 1Password token
-(CD's deploy holds the same one), so a pull request's program runs with every
-credential the stack has, the state bucket's write access included; a fork's
-pull request is given no secrets, and the job skips with a notice. Its GitHub
-token needs no write scope; the only CI job with one is `image`, whose
-`packages: write` pushes to GHCR.
+**Production secrets are for `main` only.** The 1Password token belongs to the
+`production` environment and the updater's App key to `update-apps`, and each
+environment admits only `main`, so no job of a pull request can use either.
+`mise run pulumi:bootstrap` makes both and their branch rules.
+
+So a pull request has no plan. `infra/src/protect.ts` lists what a deploy refuses
+to replace or delete, and says how to do it deliberately. For a change whose plan
+is in doubt, run `mise run pulumi -- preview --refresh -s main` from its branch
+before merging.
+
+The only CI job with a write scope is `image`, whose `packages: write` pushes to
+GHCR.
 
 #### Containers
 
