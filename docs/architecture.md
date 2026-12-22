@@ -113,7 +113,7 @@ package goes on following releases, and deploys the pinned build.
 To put an app on it, taking kōan's as the example:
 
 1. The package has to accept an image: kōan's takes `image.tag`. One that does not,
-   as séanced's and dïther's do not, needs that option added in its own repository
+   as dïther's does not, needs that option added in its own repository
    and released first, for every workload that runs the image.
 2. Add the commit under the app's name in `packages/infra/src/versions.ts`. The
    revision label of its `main` image says which:

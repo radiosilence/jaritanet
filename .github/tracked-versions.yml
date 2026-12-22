@@ -149,6 +149,15 @@
   package: "@radiosilence/seanced-pulumi"
   value: "{version}"
 
+# séanced is on its main track: the package above deploys this build.
+- app: seanced (main)
+  repo: radiosilence/seanced
+  imageTag: main
+  file: packages/infra/src/versions.ts
+  key: seanced
+  value: "{version}"
+  image: "ghcr.io/radiosilence/seanced:{version}"
+
 - app: tubele
   repo: radiosilence/tubele-rs
   manifest: packages/infra/package.json
