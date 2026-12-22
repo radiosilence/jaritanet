@@ -3,6 +3,7 @@ import * as pulumi from "@pulumi/pulumi";
 import * as random from "@pulumi/random";
 import { sha256hex } from "@jaritanet/k8s";
 import { EXIT_ACL } from "./destinations.ts";
+import { nodeByName } from "./placement.ts";
 import { VERSIONS } from "./versions.ts";
 
 /** An exit with its host port resolved (see deriveExitPort). */
@@ -122,7 +123,7 @@ export function createExit(
             // trap k3s.ts already documents for coredns.
             dnsPolicy: "Default",
             automountServiceAccountToken: false,
-            nodeSelector: { "kubernetes.io/hostname": exit.node },
+            affinity: nodeByName(exit.node),
             tolerations: [
               { key: reservedTaint, operator: "Exists", effect: "NoSchedule" },
             ],
