@@ -113,8 +113,8 @@ The VPN topology is three bindings in `packages/infra/src/stack.ts`.
 what clients connect *through*; `entry-select` picks the protocol.
 
 **`entryNodes`** — further entries on boxes at other providers, joined to the
-cluster as k3s agents over SSH. Their transports are the gateway's DaemonSets,
-each node presenting its own REALITY identity with keys of its own, so an entry
+cluster as k3s agents over SSH. Each runs the gateway's transports from
+DaemonSets of its own, with its own REALITY identity and keys, so an entry
 survives a block of Hetzner's ranges; see
 [`docs/architecture.md`](docs/architecture.md), "Entry nodes".
 

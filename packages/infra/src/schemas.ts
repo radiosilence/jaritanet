@@ -80,7 +80,7 @@ export const GatewayConfSchema = z.object({
    * moved URL only hides the new profile. The leaked credentials keep working
    * until the secrets behind them are reissued, which is what this does.
    *
-   * Two of those secrets are listed in `protect.ts`, which says how to replace
+   * Three of those secrets are listed in `protect.ts`, which says how to replace
    * what it lists.
    */
   credentialRotation: z.string().default("1"),
