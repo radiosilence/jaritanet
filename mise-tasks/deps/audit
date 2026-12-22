@@ -6,6 +6,11 @@
 # acting on, so this exits zero and leaves the tree alone.
 aube audit || true
 aube outdated -r || true
+echo "→ packages/netbird/src/versions.ts"
+grep -E '^  [a-z]+: "' packages/netbird/src/versions.ts || true
+for repo in pulumi/pulumi-terraform-provider netbirdio/terraform-provider-netbird; do
+  gh release view -R "$repo" --json tagName --jq "\"  $repo \" + .tagName" || true
+done
 for d in apps/*/; do
   [ -e "$d/Cargo.toml" ] || continue
   echo "→ $d"

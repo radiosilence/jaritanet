@@ -1,0 +1,9 @@
+name: jaritanet-netbird
+description: The NetBird account, apart from the stack that runs NetBird so that neither blocks the other
+# The bucket packages/infra uses. A project's stacks are kept apart in it.
+backend:
+  url: s3://jaritanet-state?endpoint=https://365e5168438376dc99d7ee2aedef4624.r2.cloudflarestorage.com&region=auto
+runtime:
+  name: nodejs
+  options:
+    typescript: false

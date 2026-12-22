@@ -10,6 +10,8 @@ node = "24"
 # Reads the stack's secrets out of 1Password (`mise run pulumi`).
 op = "2.43.0"
 jq = "1.8.1"
+# Reads the nodes for the NetBird account's routes. The cluster's minor.
+kubectl = "1.36"
 # Reads the workflows in `mise run lint:workflows` and the backend URL in
 # `mise run pulumi:bootstrap`.
 yq = "4.54.3"
@@ -73,6 +75,10 @@ run = "vitest run"
 [tasks.check]
 description = "Everything CI checks"
 depends = ["lint", "lint:workflows", "fmt:check", "typecheck", "test"]
+
+[tasks."netbird:account"]
+description = "Run the Pulumi CLI on the NetBird account"
+run = "mise run pulumi -- -C ../netbird"
 
 [tasks."update:apps"]
 description = "Report or apply upstream version bumps (--dry-run to only report)"
