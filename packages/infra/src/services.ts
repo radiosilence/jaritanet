@@ -57,8 +57,6 @@ import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
 import * as random from "@pulumi/random";
 import type { Zone } from "@jaritanet/dns";
-import { COPY, copyToR2 } from "./dither-copy.ts";
-import { createGarage } from "./garage.ts";
 import { MCPS } from "./mcps.ts";
 import { CLOUD_NODE, KOAN_STATE, MEDIA_NODE } from "./nodes.ts";
 import type { R2Bucket } from "./r2.ts";
@@ -496,41 +494,6 @@ export function createServices(ctx: EstateContext) {
   // than 12 GiB free: the kubelet starts evicting at 10% of the 75 GB root,
   // and the rest of the estate lives there.
   if (hostnames.dither) {
-    // Where the images were. It goes in a later deploy than the copy.
-    const garage = createGarage(provider, ns, {
-      node: MEDIA_NODE,
-      path: "/mnt/kontent/garage",
-      bucket: "dither",
-      clients: [{ app: "dither" }, { app: "dither-worker" }, { app: COPY }],
-    });
-    // The charts' own policies stop admitting Garage as soon as the deploy
-    // starts, and dither needs it until the copy has succeeded.
-    new k8s.networking.v1.NetworkPolicy(
-      "dither-garage",
-      {
-        metadata: { name: "dither-garage", namespace: ns },
-        spec: {
-          podSelector: {
-            matchExpressions: [
-              {
-                key: "app",
-                operator: "In",
-                values: ["dither", "dither-worker"],
-              },
-            ],
-          },
-          policyTypes: ["Egress"],
-          egress: [
-            {
-              to: [{ podSelector: { matchLabels: garage.peer.podLabels } }],
-              ports: [{ protocol: "TCP", port: garage.peer.port }],
-            },
-          ],
-        },
-      },
-      { provider },
-    );
-    const bucket = copyToR2(provider, ns, garage, ctx.ditherBucket);
     // What its invites are signed with: kept in its Secret, never with the
     // copies of its database in the bucket, so the bucket alone forges none.
     // Replacing it withdraws every invite already sent.
@@ -549,7 +512,7 @@ export function createServices(ctx: EstateContext) {
           return undefined;
         props.spec.template.metadata.annotations[
           "jaritanet.radiosilence.dev/bucket-key"
-        ] = sha256hex(pulumi.output(bucket.accessKeyId));
+        ] = sha256hex(pulumi.output(ctx.ditherBucket.accessKeyId));
         return { props, opts };
       },
     );
@@ -559,11 +522,11 @@ export function createServices(ctx: EstateContext) {
       signingKey,
       minFreeBytes: 12 * 1024 ** 3,
       bucket: {
-        url: `s3://${bucket.bucket}`,
-        endpoint: bucket.endpoint,
-        region: bucket.region,
-        accessKeyId: bucket.accessKeyId,
-        secretAccessKey: bucket.secretAccessKey,
+        url: `s3://${ctx.ditherBucket.bucket}`,
+        endpoint: ctx.ditherBucket.endpoint,
+        region: ctx.ditherBucket.region,
+        accessKeyId: ctx.ditherBucket.accessKeyId,
+        secretAccessKey: ctx.ditherBucket.secretAccessKey,
       },
       diskCacheBytes: 4 * 1024 ** 3,
       // Behind Cloudflare (`createCdnCache` below), the visitor its view

@@ -93,10 +93,8 @@ export default async function () {
   const zones = resolveZones(zoneConfs, cloudflare.accountId);
   const createBucket = createR2(cloudflare.accountId);
   // The artists' pictures koan serves. It has no backup, since each can be
-  // fetched again. The bucket was made by hand, so the stack adopts it.
-  const koanPictures = createBucket("koan-pictures", {
-    import: `${cloudflare.accountId}/koan-pictures/default`,
-  });
+  // fetched again.
+  const koanPictures = createBucket("koan-pictures");
   const ditherBucket = createBucket("jaritanet-dither");
 
   // sing-box nodes for the edges. The gateway and the entry nodes are prepended
