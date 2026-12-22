@@ -207,7 +207,7 @@ timeout 3 hysteria server -c /config/hysteria-config/config-443.yaml || true`;
   });
 
   it("ss-rust loads the exit's ACL", async () => {
-    const script = `ln -s /config/ss-home-config /etc/shadowsocks &&
+    const script = `ln -s /config/exit-home-config /etc/shadowsocks &&
 timeout 2 ssserver -vvv -c /etc/shadowsocks/config.json || true`;
     const output = await run(VERSIONS.ssRust, ["-c", script], "sh");
     expect(output).toContain("listening on 0.0.0.0:23456");
