@@ -624,6 +624,7 @@ export function createServices(ctx: EstateContext) {
           { app: "mcp-gateway" },
         ],
         published: { hostname: hostnames.metamuse, key: metamuseKey },
+        discogsToken: ctx.discogsToken && pulumi.secret(ctx.discogsToken),
         limits: { cpu: CLOUD_CORES, memory: "256Mi" },
         requests: { cpu: "10m", memory: "64Mi" },
       }),

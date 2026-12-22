@@ -169,7 +169,7 @@ field joins the code before the item, and an old one leaves the item before the 
 | `secrets.telegramBotToken`, `telegramChatId` | no | Notices of new profile links, finished downloads, scrub results and failed backups |
 | `secrets.ubuntuProToken` | no | Livepatch |
 | `secrets.slskUsername`, `slskPassword` | no | séanced's Soulseek account. Both or neither |
-| `secrets.discogsToken`, `acoustidClient` | no | séanced's importer |
+| `secrets.discogsToken`, `acoustidClient` | no | séanced's importer; metamuse asks Discogs with the same token |
 | `secrets.transmetPassword`, `transmetPullToken` | no | transmet, which is not deployed without both |
 | `secrets.koanApnsKey` | no | Push notifications to koan's iOS app, through the relay |
 

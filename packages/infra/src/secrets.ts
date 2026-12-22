@@ -45,7 +45,7 @@ const SecretsSchema = z.strictObject({
    */
   transmetPassword: z.string().optional(),
   transmetPullToken: z.string().optional(),
-  /** Discogs personal access token, for slsk's importer (sift). */
+  /** Discogs personal access token, for slsk's importer (sift) and metamuse. */
   discogsToken: z.string().optional(),
   /** AcoustID application key: slsk's importer identifies folders by fingerprint. */
   acoustidClient: z.string().optional(),
