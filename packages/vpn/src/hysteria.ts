@@ -116,7 +116,7 @@ export function createHysteria(
       JSON.stringify(hysteriaAcl(addresses, hosts.tcp, hosts.udp)),
     );
 
-  let previous: pulumi.Resource | undefined;
+  let first: pulumi.Resource | undefined;
   for (const { node, keyPrefix } of entries) {
     const k = keys[node];
     const files: Record<string, pulumi.Input<string>> = {};
@@ -159,7 +159,7 @@ acl:
     );
 
     const app = `${keyPrefix}hysteria`;
-    previous = new k8s.apps.v1.DaemonSet(
+    const daemonSet = new k8s.apps.v1.DaemonSet(
       app,
       {
         metadata: { name: app, namespace },
@@ -270,8 +270,9 @@ acl:
           },
         },
       },
-      { provider, dependsOn: previous ? [...dependsOn, previous] : dependsOn },
+      { provider, dependsOn: first ? [...dependsOn, first] : dependsOn },
     );
+    first ??= daemonSet;
   }
 
   return keys;

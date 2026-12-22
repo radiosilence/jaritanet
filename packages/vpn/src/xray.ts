@@ -91,9 +91,10 @@ export type XrayEntry = EntryKeys & { xray: z.infer<typeof XrayConfSchema> };
  * A DaemonSet, not a Deployment: it follows the node's entry label, and with
  * hostNetwork two replicas can never share a node, so it makes the port
  * exclusion a property of the primitive rather than something `strategy:
- * Recreate` has to work around. They roll in the order of `entries`, each
- * waiting for the one before, so one entry serves while another restarts and a
- * config that does not start stops at the first.
+ * Recreate` has to work around. The first entry's rolls before the others, so
+ * they do not all restart together and a config that does not start stops there.
+ * The others do not wait for each other, or one that is offline would hold up
+ * the rest.
  *
  * Runs as root with NET_BIND_SERVICE rather than as the image's uid 65532: a
  * capability added to a non-root container lands in the permitted set but not
@@ -197,7 +198,7 @@ export function createXray(
       }).result.apply((s) => `/${s}`)
     : undefined;
 
-  let previous: pulumi.Resource | undefined;
+  let first: pulumi.Resource | undefined;
   for (const { node, keyPrefix, xray } of entries) {
     const config = pulumi
       .all([
@@ -346,7 +347,7 @@ export function createXray(
     );
 
     const app = `${keyPrefix}xray`;
-    previous = new k8s.apps.v1.DaemonSet(
+    const daemonSet = new k8s.apps.v1.DaemonSet(
       app,
       {
         metadata: { name: app, namespace },
@@ -439,8 +440,9 @@ export function createXray(
           },
         },
       },
-      { provider, dependsOn: previous ? [...dependsOn, previous] : dependsOn },
+      { provider, dependsOn: first ? [...dependsOn, first] : dependsOn },
     );
+    first ??= daemonSet;
   }
 
   // What Traefik routes the CDN hostname's secret path to. The pod is
