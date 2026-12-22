@@ -158,7 +158,8 @@ field joins the code before the item, and an old one leaves the item before the 
 | --- | --- | --- |
 | `env.PULUMI_CONFIG_PASSPHRASE` | yes | Encrypts the secrets in the state |
 | `env.AWS_ACCESS_KEY_ID`, `env.AWS_SECRET_ACCESS_KEY` | yes | The state bucket |
-| `env.CLOUDFLARE_API_TOKEN` | yes | DNS, and Traefik's certificate challenges |
+| `env.CLOUDFLARE_API_TOKEN` | yes | What the stack manages in Cloudflare. *Zone: Read*, *DNS: Edit*, *Zone Settings: Edit* and *Cache Rules: Edit* on every zone. It never reaches the cluster |
+| `env.CLOUDFLARE_TRAEFIK_TOKEN` | yes | Traefik's certificate challenges. *Zone: Read* and *DNS: Edit* on the zones it has hostnames in, and nothing else |
 | `env.HCLOUD_TOKEN` | yes | Hetzner, from Security → API Tokens in its console |
 | `env.NB_PAT` | yes | [The NetBird account](docs/netbird.md#changing-a-rule) |
 | `env.NETBIRD_*` | yes | The NetBird server's keys and the hash of its owner's password |
