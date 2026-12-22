@@ -1,8 +1,19 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { validateSnapshot } from "../../../tools/netbird/state.ts";
+import {
+  copyState,
+  encrypt,
+  pack,
+  validateSnapshot,
+} from "../../../apps/backup/backup.ts";
 import { NetbirdCredentials, serverConfig, ownerGuard } from "./netbird.ts";
 import { execFileSync } from "node:child_process";
 import { expect, it } from "vitest";
@@ -50,9 +61,16 @@ it("checks both databases and reads the key fingerprint without storing the key"
     writeFileSync(join(dir, "store-id"), "a".repeat(64));
     for (const file of ["store.db", "idp.db"]) {
       const db = new DatabaseSync(join(dir, file));
-      db.exec("CREATE TABLE peers(id INTEGER)");
+      db.exec("CREATE TABLE accounts(id); CREATE TABLE peers(id)");
       db.close();
     }
+    const store = new DatabaseSync(join(dir, "store.db"));
+    store.exec("INSERT INTO accounts VALUES (1)");
+    expect(() => validateSnapshot(archive())).toThrow("no peers");
+    store.exec("DELETE FROM accounts; INSERT INTO peers VALUES (1)");
+    expect(() => validateSnapshot(archive())).toThrow("no account");
+    store.exec("INSERT INTO accounts VALUES (1)");
+    store.close();
     expect(validateSnapshot(archive())).toBe("a".repeat(64));
     writeFileSync(join(dir, "idp.db"), "");
     expect(() => validateSnapshot(archive())).toThrow();
@@ -60,5 +78,49 @@ it("checks both databases and reads the key fingerprint without storing the key"
     expect(() => validateSnapshot(archive())).toThrow();
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("copies databases in use and restores them from the encrypted archive", async () => {
+  const root = mkdtempSync(join(tmpdir(), "netbird-test-"));
+  const from = join(root, "from");
+  const to = join(root, "to");
+  const file = join(root, "snapshot.age");
+  mkdirSync(from);
+  mkdirSync(to);
+  const db = new DatabaseSync(join(from, "store.db"));
+  try {
+    db.exec(
+      "CREATE TABLE accounts(id); INSERT INTO accounts VALUES (1); CREATE TABLE peers(id INTEGER); INSERT INTO peers VALUES (1)",
+    );
+    new DatabaseSync(join(from, "idp.db")).exec("CREATE TABLE users(id)");
+    writeFileSync(join(from, "GeoLite2-City.mmdb"), "geo");
+    // An open transaction leaves a journal beside the database and is not
+    // part of the copy.
+    db.exec("BEGIN IMMEDIATE; INSERT INTO peers VALUES (2)");
+    await copyState(from, to);
+    expect(readdirSync(to).toSorted()).toEqual([
+      "GeoLite2-City.mmdb",
+      "idp.db",
+      "store.db",
+    ]);
+    const copy = new DatabaseSync(join(to, "store.db"));
+    expect(copy.prepare("SELECT id FROM peers").all()).toEqual([{ id: 1 }]);
+    copy.close();
+
+    writeFileSync(join(to, "store-id"), "b".repeat(64));
+    const key = execFileSync("age-keygen", { stdio: "pipe" });
+    const recipient = execFileSync("age-keygen", ["-y"], { input: key });
+    encrypt(pack(to), recipient.toString().trim(), file);
+    const restored = execFileSync("age", ["-d", "-i", "-", file], {
+      input: key,
+    });
+    expect(validateSnapshot(restored)).toBe("b".repeat(64));
+
+    mkdirSync(join(from, "nested"));
+    await expect(copyState(from, to)).rejects.toThrow();
+  } finally {
+    db.close();
+    rmSync(root, { recursive: true, force: true });
   }
 });

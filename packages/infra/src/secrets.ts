@@ -55,6 +55,14 @@ const SecretsSchema = z.strictObject({
    * their app is linked.
    */
   koanApnsKey: z.string().optional(),
+  /**
+   * Written by `mise run backups:setup`: the age public key NetBird's backups
+   * are encrypted to, and the R2 credential that uploads them. All absent → no
+   * backups.
+   */
+  backupRecipient: z.string().startsWith("age1").optional(),
+  backupAccessKeyId: z.string().optional(),
+  backupSecretAccessKey: z.string().optional(),
   /** Ubuntu Pro, for livepatch. Absent → patches still land on reboot. */
   ubuntuProToken: z.string().optional(),
   /** Comma-separated; a trailing `+` marks an admin. See `parseVpnUsers`. */
@@ -65,6 +73,10 @@ const SecretsSchema = z.strictObject({
 const refineSlsk = (s: z.infer<typeof SecretsSchema>) =>
   !!s.slskUsername === !!s.slskPassword;
 
+const refineBackups = (s: z.infer<typeof SecretsSchema>) =>
+  !!s.backupRecipient === !!s.backupSecretAccessKey &&
+  !!s.backupAccessKeyId === !!s.backupSecretAccessKey;
+
 const json = process.env.JARITANET_SECRETS;
 if (json === undefined) {
   throw new Error(
@@ -74,7 +86,11 @@ if (json === undefined) {
 
 export const secrets = SecretsSchema.refine(refineSlsk, {
   message: "slskUsername and slskPassword must be set together",
-}).parse({
-  ...JSON.parse(json),
-  cloudflareApiToken: process.env.CLOUDFLARE_API_TOKEN,
-});
+})
+  .refine(refineBackups, {
+    message: "a backup* secret is missing: run `mise run backups:setup` again",
+  })
+  .parse({
+    ...JSON.parse(json),
+    cloudflareApiToken: process.env.CLOUDFLARE_API_TOKEN,
+  });

@@ -15,7 +15,7 @@ for the change between two commits:
   cannot hide one. devDependencies are test tooling the deploy never loads, so
   they reach `ts` alone. A change to the lockfile's settings or format reaches
   both.
-- mise.toml: a tool a domain's jobs install (node and aube for `ts`; those,
+- mise.toml: a tool a domain's jobs install (node, aube and age for `ts`; node, aube,
   pulumi, op and jq for `deploy`; rust for `rust`; node, rust and Tailwind for
   `styles`),
   or anything outside [tools] and [tasks], such as [env], which every job reads.
@@ -35,7 +35,7 @@ import subprocess
 import sys
 import tomllib
 
-TS_TOOLS = {"node", "aube"}
+TS_TOOLS = {"node", "aube", "age"}
 DEPLOY_TOOLS = {"node", "aube", "pulumi", "op", "jq"}
 RUST_TOOLS = {"rust"}
 STYLES_TOOLS = {"node", "rust", "github:tailwindlabs/tailwindcss"}

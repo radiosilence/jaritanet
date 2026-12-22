@@ -10,7 +10,8 @@ export const STUN_PORT = 3479;
 const backend = 8081;
 const dashboard = 8080;
 /** Owns the server's state on the gateway, and nothing else does. */
-const UID = 8081;
+export const UID = 8081;
+export const STATE_PATH = "/var/lib/jaritanet/netbird";
 /** Floats, as the metrics package's init containers do: one `chown`. */
 const BUSYBOX = "docker.io/library/busybox:1.38";
 
@@ -67,6 +68,35 @@ export function serverConfig(
   };
 }
 
+/** HTTPS and DNS on the public internet, and nothing inside the cluster. */
+export const publicEgress = [
+  {
+    to: [
+      {
+        ipBlock: {
+          cidr: "0.0.0.0/0",
+          except: [
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "169.254.0.0/16",
+            "100.64.0.0/10",
+          ],
+        },
+      },
+    ],
+    ports: [
+      { protocol: "TCP", port: 443 },
+      { protocol: "UDP", port: 53 },
+      { protocol: "TCP", port: 53 },
+    ],
+  },
+];
+
+/** Which store key a state directory needs, without revealing the key. */
+export const storeId = (credentials: z.infer<typeof NetbirdCredentials>) =>
+  createHash("sha256").update(credentials.NETBIRD_STORE_KEY).digest("hex");
+
 export function createNetbird(
   provider: k8s.Provider,
   namespace: pulumi.Input<string>,
@@ -89,9 +119,7 @@ export function createNetbird(
       metadata: { namespace },
       stringData: {
         "config.yaml": pulumi.secret(JSON.stringify(config)),
-        "store-id": createHash("sha256")
-          .update(credentials.NETBIRD_STORE_KEY)
-          .digest("hex"),
+        "store-id": storeId(credentials),
       },
     },
     { provider },
@@ -121,29 +149,7 @@ export function createNetbird(
         // resolvers. The dashboard dials nothing.
         // Cilium matches no node or pod by address, so this does not reach the
         // server's own public name; it reads its signing keys in process.
-        egress: [
-          {
-            to: [
-              {
-                ipBlock: {
-                  cidr: "0.0.0.0/0",
-                  except: [
-                    "10.0.0.0/8",
-                    "172.16.0.0/12",
-                    "192.168.0.0/16",
-                    "169.254.0.0/16",
-                    "100.64.0.0/10",
-                  ],
-                },
-              },
-            ],
-            ports: [
-              { protocol: "TCP", port: 443 },
-              { protocol: "UDP", port: 53 },
-              { protocol: "TCP", port: 53 },
-            ],
-          },
-        ],
+        egress: publicEgress,
       },
     },
     { provider },
@@ -258,7 +264,7 @@ export function createNetbird(
               {
                 name: "state",
                 hostPath: {
-                  path: "/var/lib/jaritanet/netbird",
+                  path: STATE_PATH,
                   type: "DirectoryOrCreate",
                 },
               },
