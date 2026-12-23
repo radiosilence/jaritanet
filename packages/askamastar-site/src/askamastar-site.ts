@@ -19,7 +19,8 @@ export function createAskamastarSite(
     // Public-facing, and it asks nothing of anybody, so no egress at all.
     networkPolicy: true,
     replicas: 1,
-    healthCheck: {},
+    // Not nano-web, so it has no `/_health`.
+    healthCheck: { path: "/" },
     // Not yet measured under load.
     resources: {
       requests: { cpu: "10m", memory: "32Mi" },
