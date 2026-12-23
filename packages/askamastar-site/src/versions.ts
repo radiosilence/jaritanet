@@ -6,5 +6,5 @@
  * Rewritten in place by the version updater; see `.github/tracked-versions.yml`.
  */
 export const VERSIONS = {
-  askamastarSite: "sha-7ba222d",
+  askamastarSite: "sha-ab20c45",
 } as const;
