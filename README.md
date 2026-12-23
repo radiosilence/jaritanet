@@ -71,7 +71,7 @@ mise run deps:audit  # advisories and outdated dependencies
 mise run deps:bump   # bump them; read the lockfile diff
 ```
 
-Lefthook lints, formats and type checks before a commit. `mise tasks` lists the rest.
+The git hooks in `hk.pkl` lint, format and type check before a commit. `mise tasks` lists the rest.
 
 ## Deploying
 

@@ -30,7 +30,6 @@ blockExoticSubdeps: true
 allowBuilds:
   "@pulumi/command": true
   "@pulumi/kubernetes": true
-  lefthook: true
   protobufjs: true
 
 enableGlobalVirtualStore: false

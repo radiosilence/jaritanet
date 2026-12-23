@@ -1,0 +1,41 @@
+// The git hooks shared from hk/rust.pkl in radiosilence/repo-tools, and this
+// repository's own. `mise run setup` installs them.
+amends "hk:/git/github.com/radiosilence/repo-tools@~main/hk/rust.pkl"
+
+steps {
+  // Through mise, whose tasks install the dependencies in a fresh worktree.
+  ["oxlint"] {
+    glob = "**/*.{ts,tsx,js,jsx,mjs,cjs}"
+    check = "mise run lint {{files}}"
+    fix = "mise run lint:fix {{files}}"
+  }
+  ["oxfmt"] {
+    glob = "**/*"
+    exclude = "**/*.rs"
+    depends = "oxlint"
+    check = "mise run fmt:check {{files}} --no-error-on-unmatched-pattern"
+    fix = "mise run fmt {{files}} --no-error-on-unmatched-pattern"
+  }
+  ["typecheck"] {
+    glob = List("**/*.{ts,tsx,json}", "aube-lock.yaml")
+    check = "mise run typecheck"
+  }
+  ["clippy"] {
+    glob = "apps/**/*.rs"
+    workspace_indicator = "Cargo.toml"
+    check = "cargo clippy --manifest-path {{workspace_indicator}} --all-targets -- -D warnings"
+  }
+}
+
+hooks {
+  ["pre-push"] {
+    steps {
+      // Each app is a crate of its own; there is no manifest at the root.
+      ["lockfile"] = new Step {
+        glob = List("apps/*/Cargo.toml", "apps/*/Cargo.lock")
+        workspace_indicator = "Cargo.toml"
+        check = "cargo metadata --manifest-path {{workspace_indicator}} --locked --format-version 1 > /dev/null"
+      }
+    }
+  }
+}
