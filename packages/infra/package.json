@@ -38,7 +38,7 @@
     "@radiosilence/mariastew-pulumi": "0.12.2",
     "@radiosilence/mcp-gateway-pulumi": "0.22.3",
     "@radiosilence/metamuse-pulumi": "0.11.0",
-    "@radiosilence/seanced-pulumi": "0.49.2",
+    "@radiosilence/seanced-pulumi": "0.49.3",
     "@radiosilence/transmet-pulumi": "0.3.4",
     "@radiosilence/tubele-pulumi": "0.1.6",
     "yaml": "2.9.1",
