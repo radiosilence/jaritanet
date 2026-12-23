@@ -35,7 +35,7 @@
     "@radiosilence/dither-pulumi": "0.28.0",
     "@radiosilence/koan-pulumi": "0.84.2",
     "@radiosilence/koan-relay-pulumi": "0.1.7",
-    "@radiosilence/mariastew-pulumi": "0.12.1",
+    "@radiosilence/mariastew-pulumi": "0.12.2",
     "@radiosilence/mcp-gateway-pulumi": "0.22.2",
     "@radiosilence/metamuse-pulumi": "0.11.0",
     "@radiosilence/seanced-pulumi": "0.49.2",
