@@ -283,8 +283,8 @@ importers:
         specifier: 0.11.0
         version: 0.11.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))
       '@radiosilence/seanced-pulumi':
-        specifier: 0.47.0
-        version: 0.47.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))(zod@4.6.7)
+        specifier: 0.48.1
+        version: 0.48.1(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))(zod@4.6.7)
       '@radiosilence/transmet-pulumi':
         specifier: 0.3.4
         version: 0.3.4(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))
@@ -960,8 +960,8 @@ packages:
       '@pulumi/kubernetes': ^4
       '@pulumi/pulumi': ^3
 
-  '@radiosilence/seanced-pulumi@0.47.0':
-    resolution: {integrity: sha512-0FLha92eDv4xp7JdD8jFkzu1WDGAc9avH0dPoLq3xmOtLBfpMNrC2x46k8jaQRs+gEWqs9zHx1NQe8pYNivOAQ==, tarball: https://npm.pkg.github.com/download/@radiosilence/seanced-pulumi/0.47.0/6598b78f983d689eda3141795c460f14506c5963}
+  '@radiosilence/seanced-pulumi@0.48.1':
+    resolution: {integrity: sha512-qGj/SQ79aWbmu51622e8gQOJfeJr70T8gHhstwnvBpDc9MnxP+Etn5Nvvue0RM28uLfBO/I4LIv7X3SYAdv0Wg==, tarball: https://npm.pkg.github.com/download/@radiosilence/seanced-pulumi/0.48.1/e12473737842ab9e7eef1670d5caf2cf9f3dc567}
     peerDependencies:
       '@pulumi/kubernetes': ^4
       '@pulumi/pulumi': ^3
@@ -2380,7 +2380,7 @@ snapshots:
       '@pulumi/kubernetes': 4.35.1(typescript@7.0.2)
       '@pulumi/pulumi': 3.280.0(typescript@7.0.2)
 
-  '@radiosilence/seanced-pulumi@0.47.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))(zod@4.6.7)':
+  '@radiosilence/seanced-pulumi@0.48.1(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))(zod@4.6.7)':
     dependencies:
       '@pulumi/kubernetes': 4.35.1(typescript@7.0.2)
       '@pulumi/pulumi': 3.280.0(typescript@7.0.2)
