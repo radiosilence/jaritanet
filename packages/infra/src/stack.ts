@@ -94,6 +94,7 @@ export const ADMIN_SSH_KEY =
  * having an address.
  */
 export const hostnames: Record<string, string> = {
+  "askamastar-site": "askamastar.radiosilence.dev",
   auth: "auth.blit.cc",
   blit: "blit.cc",
   dither: "dither.win",

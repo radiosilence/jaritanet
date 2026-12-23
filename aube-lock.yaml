@@ -106,6 +106,15 @@ importers:
         specifier: 3.280.0
         version: 3.280.0(typescript@7.0.2)
 
+  packages/askamastar-site:
+    dependencies:
+      '@jaritanet/k8s':
+        specifier: workspace:*
+        version: link:../k8s
+      '@pulumi/kubernetes':
+        specifier: 4.35.1
+        version: 4.35.1(typescript@7.0.2)
+
   packages/blit:
     dependencies:
       '@jaritanet/k8s':
@@ -177,6 +186,9 @@ importers:
 
   packages/infra:
     dependencies:
+      '@jaritanet/askamastar-site':
+        specifier: workspace:*
+        version: link:../askamastar-site
       '@jaritanet/auth':
         specifier: workspace:*
         version: link:../../apps/auth/deploy/pulumi

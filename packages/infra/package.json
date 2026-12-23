@@ -6,6 +6,7 @@
   "type": "module",
   "main": "./src/main.ts",
   "dependencies": {
+    "@jaritanet/askamastar-site": "workspace:*",
     "@jaritanet/auth": "workspace:*",
     "@jaritanet/blit": "workspace:*",
     "@jaritanet/dns": "workspace:*",

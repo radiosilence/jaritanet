@@ -17,6 +17,7 @@
  * entry for a service that moved.
  */
 import type { RelyingParty } from "@jaritanet/auth";
+import { createAskamastarSite } from "@jaritanet/askamastar-site";
 import { createBlit } from "@jaritanet/blit";
 import { createDither, createDitherWorker } from "@radiosilence/dither-pulumi";
 import {
@@ -372,6 +373,11 @@ export function createServices(ctx: EstateContext) {
     createFiles(provider, "files", {
       hostname: hostnames.files,
       node: MEDIA_NODE,
+    }),
+  );
+  add(
+    createAskamastarSite(provider, "askamastar-site", {
+      hostname: hostnames["askamastar-site"],
     }),
   );
   add(createBlit(provider, "blit", { hostname: hostnames.blit }));

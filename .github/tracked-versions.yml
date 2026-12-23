@@ -416,6 +416,15 @@
   value: "sha-{version}"
   image: "ghcr.io/radiosilence/sbr-site:sha-{version}"
 
+# askamastar's website, built in its repository the same way as koan-site.
+- app: askamastar-site
+  repo: radiosilence/askamastar
+  branch: main
+  file: packages/askamastar-site/src/versions.ts
+  key: askamastarSite
+  value: "sha-{version}"
+  image: "ghcr.io/radiosilence/askamastar-site:sha-{version}"
+
 # Deliberately absent, and each said so where it is pinned, in an `UNTRACKED`
 # const beside the `VERSIONS` the updater does read: redis, in the auth chart
 # (a major tag that carries its own patches). Hydra and its postgres are pinned
