@@ -9,12 +9,11 @@
 # Not frozen: editing a package.json is what makes node_modules stale, and the
 # install that follows is what updates the lockfile.
 #
-# A lock, because lefthook runs several `mise run` processes at once and mise
+# A lock, because hk runs several `mise run` processes at once and mise
 # only deduplicates dependencies within one of them.
 #
-# `prepare` installs lefthook, so the hooks come with the dependencies. It
-# no-ops under `CI`: a runner has no commits to lint, and a half-written
-# `.git/hooks/pre-commit` is what broke the workflows that do commit.
+# The git hooks come with the dependencies. A runner has no commits to lint, so
+# it installs neither here.
 set -euo pipefail
 [ -z "${CI:-}" ] || exit 0
 
@@ -29,3 +28,4 @@ trap 'rmdir "$lock"' EXIT
 current && exit 0
 mise run -q auth
 aube install
+hk install --mise

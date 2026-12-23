@@ -1,4 +1,6 @@
 [tools]
+# Runs the git hooks in hk.pkl.
+hk = "2.18.0"
 actionlint = "1.7.12"
 # RustSec advisories for the Rust apps (`mise run deps:audit`).
 cargo-audit = "0.23.0"

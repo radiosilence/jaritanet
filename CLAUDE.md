@@ -45,7 +45,7 @@ they need the workspace's TypeScript, which then lives in a package with its tes
 - `mise run netbird:check-bootstrap`, `netbird:probe`, `netbird:check-mesh`, `netbird:check-policy`, `k3s:check-gateway` - check the mesh
 
 Tests run in vitest on Node, because Pulumi needs Node's v8. Type checking must pass
-before a commit; Lefthook runs it with oxlint, oxfmt and, for staged Rust, `cargo fmt`
+before a commit; the hooks in `hk.pkl` run it with oxlint, oxfmt and, for staged Rust, `cargo fmt`
 and clippy.
 
 aube is the package manager. Its one exact version is in `mise.toml` and every
