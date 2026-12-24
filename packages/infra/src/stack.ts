@@ -112,6 +112,7 @@ export const hostnames: Record<string, string> = {
   metamuse: "muse.blit.cc",
   metrics: "dash.blit.cc",
   netbird: "bird.blit.cc",
+  "photowalker-auth": "photowalker.blit.cc",
   "radiosilence-site": "radiosilence.dev",
   "sbr-site": "sbr.blit.cc",
   // Deliberately not on blit.cc: FortiGuard rates it "Other Adult Materials",

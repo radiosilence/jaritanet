@@ -656,6 +656,13 @@ exit 1`,
     discogsToken: secrets.discogsToken,
     acoustidClient: secrets.acoustidClient,
     koanApnsKey: secrets.koanApnsKey,
+    strava:
+      secrets.photowalkerClientId && secrets.photowalkerClientSecret
+        ? {
+            clientId: secrets.photowalkerClientId,
+            clientSecret: secrets.photowalkerClientSecret,
+          }
+        : undefined,
     ditherBucket,
     koanPictures,
     transmet:
