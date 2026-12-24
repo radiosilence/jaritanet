@@ -37,6 +37,7 @@ import {
   VERSIONS as KOAN_VERSIONS,
 } from "@radiosilence/koan-pulumi";
 import { createPushRelay } from "@radiosilence/koan-relay-pulumi";
+import { createPhotowalkerAuth } from "@radiosilence/photowalker-auth-pulumi";
 import { createSeanced } from "@radiosilence/seanced-pulumi";
 import { createTransmet } from "@radiosilence/transmet-pulumi";
 import { createTubele } from "@radiosilence/tubele-pulumi";
@@ -118,6 +119,8 @@ export type EstateContext = {
   acoustidClient?: string;
   /** koan's APNs key: push to its iOS app. See `secrets.ts`. */
   koanApnsKey?: string;
+  /** photowalker's Strava app. */
+  strava?: { clientId: string; clientSecret: string };
   /** Where dïther keeps its images. */
   ditherBucket: R2Bucket;
   /** Where koan keeps pictures of artists. */
@@ -476,6 +479,51 @@ export function createServices(ctx: EstateContext) {
   // Callers' own addresses and where they are, answered from the VPS.
   if (hostnames.ip) {
     add(createIp(provider, ns, { hostname: hostnames.ip, node: CLOUD_NODE }));
+  }
+
+  // Signs photowalker in to Strava. Each user needs it once, and then when a
+  // sign-in is renewed, so the limit bounds a script guessing at codes or
+  // using up what Strava allows the app.
+  if (hostnames["photowalker-auth"] && ctx.strava) {
+    const middleware = (name: string, spec: object) =>
+      new k8s.apiextensions.CustomResource(
+        `photowalker-auth-${name}`,
+        {
+          apiVersion: "traefik.io/v1alpha1",
+          kind: "Middleware",
+          metadata: { name: `photowalker-auth-${name}`, namespace: ns },
+          spec,
+        },
+        { provider, dependsOn: ctx.traefik ? [ctx.traefik] : [] },
+      ).metadata.name;
+    const middlewares = [
+      middleware("rate", {
+        rateLimit: {
+          average: 20,
+          period: "1m",
+          burst: 20,
+          sourceCriterion: PER_CALLER,
+        },
+      }),
+      middleware("in-flight", {
+        inFlightReq: { amount: 4, sourceCriterion: PER_CALLER },
+      }),
+    ];
+    const auth = createPhotowalkerAuth(
+      provider,
+      ns,
+      hostnames["photowalker-auth"],
+      {
+        clientId: ctx.strava.clientId,
+        clientSecret: pulumi.secret(ctx.strava.clientSecret),
+        nodeSelector: { "kubernetes.io/hostname": CLOUD_NODE },
+      },
+    );
+    add({
+      routes: auth.routes.map((route) =>
+        withRouteOptions(route, { middlewares }),
+      ),
+    });
   }
 
   // A daily London station game. Its boards and players' records are one

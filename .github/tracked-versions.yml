@@ -395,6 +395,15 @@
   package: "@radiosilence/koan-relay-pulumi"
   value: "{version}"
 
+# Signs photowalker's users in to Strava. Released from photowalker's
+# repository under a prefix, apart from the program's own versions.
+- app: photowalker-auth
+  repo: radiosilence/photowalker
+  tagPrefix: photowalker-auth-v
+  manifest: packages/infra/package.json
+  package: "@radiosilence/photowalker-auth-pulumi"
+  value: "{version}"
+
 # kōan's website, built in the player's repository. It publishes an image for
 # every commit on main, so the head always has one, and its CI asks this
 # workflow to run once the image is pushed.

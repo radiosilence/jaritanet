@@ -55,8 +55,7 @@ const SecretsSchema = z.strictObject({
   koanApnsKey: z.string().optional(),
   /**
    * photowalker's Strava app, from strava.com/settings/api: its client ID and
-   * secret. Read by nothing until the service that signs people in with them is
-   * deployed, which then needs both.
+   * secret. Both absent → the service that signs its users in is not deployed.
    */
   photowalkerClientId: z.string().regex(/^\d+$/, "must be a number").optional(),
   photowalkerClientSecret: z.string().min(1).optional(),
