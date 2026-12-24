@@ -174,6 +174,7 @@ field joins the code before the item, and an old one leaves the item before the 
 | `secrets.discogsToken`, `acoustidClient` | no | séanced's importer; metamuse asks Discogs with the same token |
 | `secrets.transmetPassword`, `transmetPullToken` | no | transmet, which is not deployed without both |
 | `secrets.koanApnsKey` | no | Push notifications to koan's iOS app, through the relay |
+| `secrets.photoWalkerClientId`, `secrets.photoWalkerClientSecret` | no | photowalker's Strava app, for the service that signs its users in |
 
 ### GitHub Actions secrets
 

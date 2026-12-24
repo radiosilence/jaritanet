@@ -54,6 +54,13 @@ const SecretsSchema = z.strictObject({
    */
   koanApnsKey: z.string().optional(),
   /**
+   * photowalker's Strava app, from strava.com/settings/api: its client ID and
+   * secret. Read by nothing until the service that signs people in with them is
+   * deployed, which then needs both.
+   */
+  photoWalkerClientId: z.string().regex(/^\d+$/, "must be a number").optional(),
+  photoWalkerClientSecret: z.string().min(1).optional(),
+  /**
    * Written by `mise run backups:setup`: the age public key NetBird's backups
    * are encrypted to, and the R2 credential that uploads them. All absent → no
    * backups.
@@ -71,6 +78,9 @@ const SecretsSchema = z.strictObject({
 const refineSlsk = (s: z.infer<typeof SecretsSchema>) =>
   !!s.slskUsername === !!s.slskPassword;
 
+const refinePhotoWalker = (s: z.infer<typeof SecretsSchema>) =>
+  !!s.photoWalkerClientId === !!s.photoWalkerClientSecret;
+
 const refineBackups = (s: z.infer<typeof SecretsSchema>) =>
   !!s.backupRecipient === !!s.backupSecretAccessKey &&
   !!s.backupAccessKeyId === !!s.backupSecretAccessKey;
@@ -85,6 +95,10 @@ if (json === undefined) {
 export const secrets = SecretsSchema.refine(refineSlsk, {
   message: "slskUsername and slskPassword must be set together",
 })
+  .refine(refinePhotoWalker, {
+    message:
+      "photoWalkerClientId and photoWalkerClientSecret must be set together",
+  })
   .refine(refineBackups, {
     message: "a backup* secret is missing: run `mise run backups:setup` again",
   })
