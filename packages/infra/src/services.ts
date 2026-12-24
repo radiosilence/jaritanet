@@ -28,7 +28,12 @@ import {
 import { createFiles } from "@jaritanet/files";
 import { createBtrfsMaintenance, createSamba } from "@jaritanet/home";
 import { createIngressRoute, createPathAlias } from "@jaritanet/ingress";
-import { sha256hex, type Deployed, type Route } from "@jaritanet/k8s";
+import {
+  nodeByName,
+  sha256hex,
+  type Deployed,
+  type Route,
+} from "@jaritanet/k8s";
 import { createMariastew } from "@radiosilence/mariastew-pulumi";
 import { createMcpGateway } from "@radiosilence/mcp-gateway-pulumi";
 import { createMetamuse } from "@radiosilence/metamuse-pulumi";
@@ -516,7 +521,7 @@ export function createServices(ctx: EstateContext) {
       {
         clientId: ctx.strava.clientId,
         clientSecret: pulumi.secret(ctx.strava.clientSecret),
-        nodeSelector: { "kubernetes.io/hostname": CLOUD_NODE },
+        affinity: nodeByName(CLOUD_NODE),
       },
     );
     add({
