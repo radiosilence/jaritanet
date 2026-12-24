@@ -280,8 +280,8 @@ importers:
         specifier: 0.11.0
         version: 0.11.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))
       '@radiosilence/photowalker-auth-pulumi':
-        specifier: 0.1.0
-        version: 0.1.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))
+        specifier: 0.1.1
+        version: 0.1.1(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))
       '@radiosilence/seanced-pulumi':
         specifier: 0.51.0
         version: 0.51.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))(zod@4.6.7)
@@ -960,8 +960,8 @@ packages:
       '@pulumi/kubernetes': ^4
       '@pulumi/pulumi': ^3
 
-  '@radiosilence/photowalker-auth-pulumi@0.1.0':
-    resolution: {integrity: sha512-tHHmDERCtgIh/LzWEXTUqp8KDoIddvZTtXTDzw93S8Yzv6YlKCBRJUkADstxn3iCbbbgqR/rRv9Y855aDf5Y6Q==, tarball: https://npm.pkg.github.com/download/@radiosilence/photowalker-auth-pulumi/0.1.0/1a95b1997841a649f2a14cd091064b2a0cdf05e6}
+  '@radiosilence/photowalker-auth-pulumi@0.1.1':
+    resolution: {integrity: sha512-pNiRZrtTxny3Cf1pd/zwx24yKj+T4JJC12srB1pB0LiOj1Ti0ALtSpERPXpiIPj5jjKVk+87Yi7mQPmg7fn+tg==, tarball: https://npm.pkg.github.com/download/@radiosilence/photowalker-auth-pulumi/0.1.1/014f9e2a403a1fbe1678bd0728782f4d9bb75b91}
     peerDependencies:
       '@pulumi/kubernetes': ^4
       '@pulumi/pulumi': ^3
@@ -2327,7 +2327,7 @@ snapshots:
       '@pulumi/kubernetes': 4.35.1(typescript@7.0.2)
       '@pulumi/pulumi': 3.280.0(typescript@7.0.2)
 
-  '@radiosilence/photowalker-auth-pulumi@0.1.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))':
+  '@radiosilence/photowalker-auth-pulumi@0.1.1(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))':
     dependencies:
       '@pulumi/kubernetes': 4.35.1(typescript@7.0.2)
       '@pulumi/pulumi': 3.280.0(typescript@7.0.2)
