@@ -4,5 +4,5 @@
  * Rewritten in place by the version updater; see `.github/tracked-versions.yml`.
  */
 export const VERSIONS = {
-  traefikChart: "43.3.1",
+  traefikChart: "43.4.0",
 } as const;
