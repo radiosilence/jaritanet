@@ -22,6 +22,6 @@ export const VERSIONS = {
   backup: "ghcr.io/radiosilence/jaritanet-backup:1.2.0",
   k3s: "v1.36.8+k3s1",
   cilium: "1.20.6",
-  koan: "a43d5aaa88464cb103d838cae86c3861a57ce51c",
+  koan: "8ba637dfece8714f98942023d01133227c6f376b",
   seanced: "92ade150db6af4d099340b0a63c21477c16ec4df",
 } as const;
