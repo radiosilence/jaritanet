@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Take a dïther release as soon as it is out. The updater followed GitHub's latest
+  release, which dïther marks only once Apple has notarised its Mac app.
 - Keep the rules that send pod traffic over the mesh when systemd-networkd
   restarts, and put them back within 30 seconds if they go. An update of libc had
   cut every site on lady off. lady's copy of the script now comes with the deploy.
