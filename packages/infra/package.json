@@ -39,7 +39,7 @@
     "@radiosilence/mcp-gateway-pulumi": "0.22.7",
     "@radiosilence/metamuse-pulumi": "0.11.0",
     "@radiosilence/photowalker-auth-pulumi": "0.1.1",
-    "@radiosilence/seanced-pulumi": "0.51.3",
+    "@radiosilence/seanced-pulumi": "0.51.4",
     "@radiosilence/transmet-pulumi": "0.3.4",
     "@radiosilence/tubele-pulumi": "0.1.6",
     "yaml": "2.9.1",
