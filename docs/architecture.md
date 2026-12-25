@@ -302,6 +302,20 @@ Cloudflare customer's Worker connects from them. Rate limits on dither.win count
 the edge's address, and dïther itself reads `CF-Connecting-IP` only on connections
 from those ranges.
 
+### Cameras that upload to dïther
+
+A camera with Frame.io Camera to Cloud can be brought to dither.win instead
+([dïther's README](https://github.com/radiosilence/dither#cameras-that-upload-by-themselves)).
+It is told to use sympathy's public address as its DNS server, where dïther answers
+for `api.frame.io` with the same address and refuses every other name. The camera's
+connection then passes Xray, as any visitor's does, and Traefik hands it to dïther by
+its server name with TLS unopened.
+
+dïther's port 53 is published on the public address alone. Cilium answers a `hostPort`
+without a `hostIP` on the node's loopback too, which is how Xray reaches Traefik, and
+on 53 that would take `127.0.0.1` from unbound and `127.0.0.53` from the host's own
+resolver.
+
 ## The client profile
 
 `buildProfile` in `packages/vpn/src/singbox.ts` writes each user's profile with both

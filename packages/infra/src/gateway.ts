@@ -56,6 +56,9 @@ export function createGateway(
       inboundRule("HTTP", 80),
       inboundRule("NetBird STUN", STUN_PORT, "udp"),
       inboundRule("HTTPS", 443),
+      // dither's name server, which answers for api.frame.io and nothing else.
+      inboundRule("DNS for cameras", 53, "udp"),
+      inboundRule("DNS for cameras over TCP", 53),
       inboundRule("NetBird direct connections", 41820, "udp"),
       inboundRule("k3s API server", 6443),
       ...(gateway.hysteria

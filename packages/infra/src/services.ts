@@ -595,7 +595,37 @@ export function createServices(ctx: EstateContext) {
       limits: { cpu: CLOUD_CORES, memory: "1536Mi" },
       requests: { cpu: "10m", memory: "64Mi" },
       workerToken,
+      cameras: { address: ctx.dnsTarget },
     });
+    // A camera that uploads to Frame.io is given this server's address for
+    // `api.frame.io`. Only dither has the certificate its owner put on the
+    // camera, so TLS goes through unopened, with the camera's address in a
+    // PROXY header for dither's own limits.
+    new k8s.apiextensions.CustomResource(
+      "dither-cameras",
+      {
+        apiVersion: "traefik.io/v1alpha1",
+        kind: "IngressRouteTCP",
+        metadata: { name: "dither-cameras", namespace: ns },
+        spec: {
+          entryPoints: ["websecure"],
+          routes: [
+            {
+              match: "HostSNI(`api.frame.io`)",
+              services: [
+                {
+                  name: "dither-cameras",
+                  port: 443,
+                  proxyProtocol: { version: 2 },
+                },
+              ],
+            },
+          ],
+          tls: { passthrough: true },
+        },
+      },
+      { provider, dependsOn: ctx.traefik ? [ctx.traefik] : [] },
+    );
     // Processing happens off the VPS, on the media node's otherwise idle
     // cores, fetching uploads over the cluster network. One worker to start;
     // more nodes join by adding another. Four of lady's six cores, leaving
