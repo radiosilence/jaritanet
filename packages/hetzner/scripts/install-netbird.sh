@@ -37,7 +37,9 @@ inside=$(ip -4 route show table all root 10.91.0.0/16)
 test -z "$inside"
 if printf "%s\n" "$covering" | grep -qvE "^(default |local default dev lo table 2004 |$)"; then exit 1; fi
 if ! systemctl cat netbird.service >/dev/null 2>&1; then
-  "$nb" service install </dev/null
+  # It also writes the drop-in that keeps networkd off NetBird's rules, which
+  # networkd reads as its own user.
+  (umask 022 && "$nb" service install </dev/null)
 fi
 systemctl enable --now netbird.service </dev/null
 # Keep ICE off the pod and node addresses, and off the Tailscale interface lady

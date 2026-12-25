@@ -58,10 +58,8 @@ and store it with `mise run secret env.NB_PAT`.
    `/usr/local/sbin/jaritanet-netbird <name>` on the host. The k3s agent waits for
    the address.
 3. Add the address to the `cluster` set in
-   `packages/hetzner/scripts/netbird-routing.sh`, which every node needs. Pulumi
-   installs it on the public hosts. On lady, replace
-   `/usr/local/sbin/jaritanet-mesh-routing` by hand and run it once with no argument:
-   the timer leaves an existing table alone, so the new address would stay blocked. If the
+   `packages/hetzner/scripts/netbird-routing.sh`, which every node needs. The
+   deploy installs it: over SSH on the public hosts, and with a Job on lady. If the
    server is an exit, set `server` in `stack.ts` and add its port to `exitPorts`.
 4. Run `mise run netbird:account up --refresh -s main`, then the checks below.
 
@@ -87,6 +85,11 @@ are open on `wt0`. That unit fails if NetBird's input chain is missing, and
 nothing else reports it.
 
 ## When it is down
+
+If a node's pods are Running and the node Ready, but nothing on other nodes
+reaches them, look for its two rules at priority 104 in `ip rule`. The kubelet
+reports over the API's public address, so neither status depends on the mesh. The
+timer puts missing rules back and `journalctl -u jaritanet-mesh` says when it did.
 
 Get in by [public SSH, or Tailscale for lady](recovery.md#getting-in). A deploy
 does not use the mesh, so repair NetBird with one, or
