@@ -10,5 +10,5 @@
  * Rewritten in place by the version updater; see `.github/tracked-versions.yml`.
  */
 export const VERSIONS = {
-  blit: "sha-bc0d3bc",
+  blit: "sha-e2a41ee",
 } as const;
