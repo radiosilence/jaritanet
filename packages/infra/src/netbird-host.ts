@@ -4,7 +4,6 @@ import type { SshConnection } from "@jaritanet/hetzner";
 import * as command from "@pulumi/command";
 import * as k8s from "@pulumi/kubernetes";
 import type * as pulumi from "@pulumi/pulumi";
-import { BUSYBOX } from "./netbird.ts";
 import { MEDIA_NODE } from "./nodes.ts";
 
 const script = (name: string) =>
@@ -42,6 +41,10 @@ export function stageNetbird(
     { dependsOn: [ready], replaceWith: [server] },
   );
 }
+
+/** By digest, since it runs as root on the host and a tag can be moved. */
+const HOST_SHELL =
+  "docker.io/library/busybox:1.38@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5";
 
 /** Puts the script in place on the host from inside a Job, and runs it. */
 const INSTALL_ROUTING = `nsenter -t 1 -m -u -i -n -- sh -ec '
@@ -90,7 +93,7 @@ export function createMeshRouting(
           .digest("hex")
           .slice(0, 12),
         upgrade: {
-          image: BUSYBOX,
+          image: HOST_SHELL,
           command: ["sh", "-ec"],
           args: [INSTALL_ROUTING],
         },
