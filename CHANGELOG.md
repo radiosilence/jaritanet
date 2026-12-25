@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep the rules that send pod traffic over the mesh when systemd-networkd
+  restarts, and put them back within 30 seconds if they go. An update of libc had
+  cut every site on lady off. lady's copy of the script now comes with the deploy.
 - Let dïther's worker reach R2 by Cloudflare's addresses rather than by name,
   which had cut it off from DNS and so from its queue.
 - Keep the artists' pictures koan serves in their R2 bucket, up to 5 GB of them.

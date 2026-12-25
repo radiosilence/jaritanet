@@ -150,6 +150,9 @@ A few details on each host hold this together
 - NetBird keeps its routes in table 7120. A rule at priority 104 sends cluster
   destinations there, because Cilium's packet marks can equal the one NetBird uses
   to bypass its own rule.
+- systemd-networkd removes rules it did not make each time it starts, which an
+  update of libc causes. NetBird's drop-in tells it not to, so networkd's own user
+  has to be able to read that file. A timer sees to both.
 - An nftables table, `jaritanet_mesh`, limits what a peer may forward through a
   node to the cluster's own addresses.
 - NetBird drops what arrives from a source its policies do not name, and neither

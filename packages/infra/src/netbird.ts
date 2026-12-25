@@ -13,8 +13,8 @@ const dashboard = 8080;
 /** Owns the server's state on the gateway, and nothing else does. */
 export const UID = 8081;
 export const STATE_PATH = "/var/lib/jaritanet/netbird";
-/** Floats, as the metrics package's init containers do: one `chown`. */
-const BUSYBOX = "docker.io/library/busybox:1.38";
+/** Floats, as the metrics package's init containers do: a few lines of shell. */
+export const BUSYBOX = "docker.io/library/busybox:1.38";
 
 const serverKey = z
   .base64()

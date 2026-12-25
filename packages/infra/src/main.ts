@@ -65,7 +65,7 @@ import {
 import { createEdge } from "./edge.ts";
 import { CLOUD_NODE, KOAN_STATE, MEDIA_NODE } from "./nodes.ts";
 import { createEntryNode } from "./entry-node.ts";
-import { stageNetbird } from "./netbird-host.ts";
+import { createMeshRouting, stageNetbird } from "./netbird-host.ts";
 import { createBackup } from "./backup.ts";
 import {
   createNetbird,
@@ -239,7 +239,8 @@ export default async function () {
   // no SSH connection here and would otherwise stay on whatever it was flashed
   // with forever. Gated on the CNI because the controller is an ordinary
   // Deployment and stays Pending without one.
-  createK3sUpgrades(provider, gatewayConf.k3s, [cilium]);
+  const upgrades = createK3sUpgrades(provider, gatewayConf.k3s, [cilium]);
+  createMeshRouting(provider, upgrades);
   // Mark the gateway first. The remote labels depend on their own sites. The
   // transport DaemonSets select on it, and must come after it or have nowhere to
   // schedule. A patch rather than a Node: k3s owns the object, and this owns
