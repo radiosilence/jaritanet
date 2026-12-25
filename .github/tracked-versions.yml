@@ -170,8 +170,11 @@
   package: "@radiosilence/metamuse-pulumi"
   value: "{version}"
 
+# A release is out before its Mac app is notarised, and only then marked the
+# latest. The prefix has the list of releases read instead of that mark.
 - app: dither
   repo: radiosilence/dither
+  tagPrefix: "v"
   manifest: packages/infra/package.json
   package: "@radiosilence/dither-pulumi"
   value: "{version}"
