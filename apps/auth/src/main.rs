@@ -102,7 +102,7 @@ async fn main() -> Result<()> {
     let store = Store::connect(&config.redis_url).await?;
 
     // The only TLS this client speaks is to GitHub, so it trusts only the roots
-    // GitHub chains to rather than a system bundle: a compromised intermediate
+    // GitHub chains to (Sectigo's for github.com, Let's Encrypt's for its API) rather than a system bundle: a compromised intermediate
     // under any other CA cannot impersonate GitHub to the login flow. GitHub
     // changing CA fails every login until roots.pem is replaced.
     let roots = reqwest::Certificate::from_pem_bundle(include_bytes!("../roots.pem"))
