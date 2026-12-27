@@ -104,8 +104,12 @@ needs. The A record, the route and the client registration follow from that. A
 service whose credentials or identity provider are missing is left out rather than
 deployed without them.
 
-The key kōan's apps use for metamuse is the `metamuseKey` stack output. dïther's first
-administrator is made at `/setup`, with the code its log shows while it has no account.
+metamuse is open to anybody at muse.blit.cc, and its log lists each request made there
+until the pod is replaced. Only its `changes` query needs a key, which kōan's apps have:
+the `metamuseKey` stack output.
+
+dïther's first administrator is made at `/setup`, with the code its log shows while it
+has no account.
 
 Hostnames are not secrets, since Certificate Transparency publishes every one.
 

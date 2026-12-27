@@ -763,8 +763,9 @@ export function createServices(ctx: EstateContext) {
   // --- metamuse -------------------------------------------------------------
   // Music metadata gathered from public sources: for the gateway's MCP clients
   // and kōan's server, which reach it in the cluster without a key, and for
-  // kōan's apps, which reach it at its hostname with one. On the VPS: its cache
-  // is small, and it works while the home connection is down.
+  // anybody at its hostname. Only the key gets its list of what has been asked
+  // about there, so kōan's apps have one. On the VPS: its cache is small, and
+  // it works while the home connection is down.
   let metamuseKey: pulumi.Output<string> | undefined;
   if (hostnames.metamuse) {
     metamuseKey = new random.RandomPassword("metamuse-key", {
@@ -782,7 +783,11 @@ export function createServices(ctx: EstateContext) {
           },
           { app: "mcp-gateway" },
         ],
-        published: { hostname: hostnames.metamuse, key: metamuseKey },
+        published: {
+          hostname: hostnames.metamuse,
+          key: metamuseKey,
+          open: true,
+        },
         discogsToken: ctx.discogsToken && pulumi.secret(ctx.discogsToken),
         limits: { cpu: CLOUD_CORES, memory: "256Mi" },
         requests: { cpu: "10m", memory: "64Mi" },
