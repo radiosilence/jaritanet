@@ -50,6 +50,7 @@ import { readFileSync } from "node:fs";
 import { createMetrics, GRAFANA, TEXTFILE_DIR } from "@jaritanet/metrics";
 import { createKoanDemo } from "@jaritanet/koan-demo";
 import { createKoanSite } from "@jaritanet/koan-site";
+import { createPoiSite } from "@jaritanet/poi-site";
 import { createRadiosilenceSite } from "@jaritanet/radiosilence-site";
 import { createSbrSite } from "@jaritanet/sbr-site";
 import { createGroglog } from "@jaritanet/groglog";
@@ -395,6 +396,7 @@ export function createServices(ctx: EstateContext) {
       hostname: hostnames["radiosilence-site"],
     }),
   );
+  add(createPoiSite(provider, "poi-site", { hostname: hostnames["poi-site"] }));
   add(
     createKoanSite(provider, "koan-site", { hostname: hostnames["koan-site"] }),
   );

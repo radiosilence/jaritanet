@@ -437,6 +437,17 @@
   value: "sha-{version}"
   image: "ghcr.io/radiosilence/askamastar-site:sha-{version}"
 
+# The Person of Interest fan site, built in radiosilence.dev's repository. It
+# publishes an image only when poi/ changes there, so what is followed is the
+# image and not the branch.
+- app: poi-site
+  repo: radiosilence/radiosilence.dev
+  imageTag: main
+  file: packages/poi-site/src/versions.ts
+  key: poiSite
+  value: "{version}"
+  image: "ghcr.io/radiosilence/poi-site:{version}"
+
 # Deliberately absent, and each said so where it is pinned, in an `UNTRACKED`
 # const beside the `VERSIONS` the updater does read: redis, in the auth chart
 # (a major tag that carries its own patches). Hydra and its postgres are pinned

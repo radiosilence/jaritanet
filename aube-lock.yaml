@@ -225,6 +225,9 @@ importers:
       '@jaritanet/metrics':
         specifier: workspace:*
         version: link:../metrics
+      '@jaritanet/poi-site':
+        specifier: workspace:*
+        version: link:../poi-site
       '@jaritanet/radiosilence-site':
         specifier: workspace:*
         version: link:../radiosilence-site
@@ -363,6 +366,15 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+
+  packages/poi-site:
+    dependencies:
+      '@jaritanet/k8s':
+        specifier: workspace:*
+        version: link:../k8s
+      '@pulumi/kubernetes':
+        specifier: 4.35.1
+        version: 4.35.1(typescript@7.0.2)
 
   packages/radiosilence-site:
     dependencies:
