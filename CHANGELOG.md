@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Describe restoring the MCP gateway once it and Hydra each have a Postgres user. An
+  older dump gives the tables back to the superuser, and an empty server has neither
+  user, so both need the package's owners Job run again.
 - Send a Telegram message when a pod's memory runs away, a node is not Ready or is
   short of memory, or containers keep failing, and from outside the cluster when
   sympathy stops answering. A leak in koan had taken lady down two hours after the
