@@ -268,8 +268,8 @@ importers:
         specifier: 0.34.4
         version: 0.34.4(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))
       '@radiosilence/koan-pulumi':
-        specifier: 0.88.2
-        version: 0.88.2(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))(zod@4.6.7)
+        specifier: 0.89.0
+        version: 0.89.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))(zod@4.6.7)
       '@radiosilence/koan-relay-pulumi':
         specifier: 0.1.10
         version: 0.1.10(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))(zod@4.6.7)
@@ -937,8 +937,8 @@ packages:
       '@pulumi/kubernetes': ^4
       '@pulumi/pulumi': ^3
 
-  '@radiosilence/koan-pulumi@0.88.2':
-    resolution: {integrity: sha512-NpUmsTntp0BIPfNk+JtpK0VvCOu2u9fyF3atHaQYfPCwBDQ8LVA9MvTnbkIkIOxfjmAYGLv1iMdIXnu0O8pLuA==, tarball: https://npm.pkg.github.com/download/@radiosilence/koan-pulumi/0.88.2/15040133df018983561807895ce06378580eed6a}
+  '@radiosilence/koan-pulumi@0.89.0':
+    resolution: {integrity: sha512-GdNrEC/BV4lmbX078SNOLBj61kbTvt/xP51UhI7M78m1g+PoO84WR/gptArFgPhKTGifXUlZr6elNuGTs4+nMA==, tarball: https://npm.pkg.github.com/download/@radiosilence/koan-pulumi/0.89.0/a7d28590f18bb03be4292c710dcd59bf685b832b}
     peerDependencies:
       '@pulumi/kubernetes': ^4
       '@pulumi/pulumi': ^3
@@ -2308,7 +2308,7 @@ snapshots:
       '@pulumi/kubernetes': 4.35.1(typescript@7.0.2)
       '@pulumi/pulumi': 3.280.0(typescript@7.0.2)
 
-  '@radiosilence/koan-pulumi@0.88.2(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))(zod@4.6.7)':
+  '@radiosilence/koan-pulumi@0.89.0(@pulumi/kubernetes@4.35.1(typescript@7.0.2))(@pulumi/pulumi@3.280.0(typescript@7.0.2))(zod@4.6.7)':
     dependencies:
       '@pulumi/kubernetes': 4.35.1(typescript@7.0.2)
       '@pulumi/pulumi': 3.280.0(typescript@7.0.2)
