@@ -38,7 +38,7 @@ do not know about this deployment:
 | `metrics` | VictoriaMetrics, vmagent, node-exporter, Grafana and its dashboards |
 | `home` | Read-only Samba, and btrfs scrubs and snapshots, on lady |
 | `blit`, `groglog`, `koan-site`, `radiosilence-site`, `sbr-site` | Static sites, each image built by its own repository |
-| `askamastar-site` | askamastar's docs and its example running, the image built by its repository |
+| `askamastar-site`, `poi-site` | Sites that are programs: askamastar's docs with its example running, and a *Person of Interest* fan site. Each image built by its own repository |
 | `netbird` | The NetBird account, a Pulumi project of its own |
 | `update-apps` | The version updater |
 

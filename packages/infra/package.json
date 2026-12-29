@@ -20,6 +20,7 @@
     "@jaritanet/koan-demo": "workspace:*",
     "@jaritanet/koan-site": "workspace:*",
     "@jaritanet/metrics": "workspace:*",
+    "@jaritanet/poi-site": "workspace:*",
     "@jaritanet/radiosilence-site": "workspace:*",
     "@jaritanet/remote": "workspace:*",
     "@jaritanet/sbr-site": "workspace:*",

@@ -113,6 +113,7 @@ export const hostnames: Record<string, string> = {
   metrics: "dash.blit.cc",
   netbird: "bird.blit.cc",
   "photowalker-auth": "photowalker.blit.cc",
+  "poi-site": "poi.radiosilence.dev",
   "radiosilence-site": "radiosilence.dev",
   "sbr-site": "sbr.blit.cc",
   // Deliberately not on blit.cc: FortiGuard rates it "Other Adult Materials",
