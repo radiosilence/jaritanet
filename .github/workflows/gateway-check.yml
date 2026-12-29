@@ -1,0 +1,78 @@
+name: Gateway check
+
+# Notices when sympathy goes away. Every other alert is worked out by the Grafana
+# that runs there (`packages/metrics/src/alerts.ts`), so none can report that. It
+# asks Grafana, since the machine being up is no use to the alerts without it.
+on:
+  schedule:
+    - cron: "3-59/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      test:
+        description: Send both messages, whether or not it answers
+        type: boolean
+        default: false
+
+permissions: {}
+
+# The report waits for the gateway to come back, and the runs behind it wait for
+# the report, so an outage is one message when it starts and one when it ends.
+concurrency:
+  group: gateway-check
+
+env:
+  URL: https://dash.blit.cc/api/health
+
+jobs:
+  check:
+    name: Ask Grafana whether it is up
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      up: ${{ steps.ask.outputs.up }}
+    steps:
+      # For five minutes, which a deploy or an update's reboot is over within.
+      - id: ask
+        name: Ask until it answers
+        run: |
+          up=false
+          while ((SECONDS < 300)); do
+            if curl -fsS -o /dev/null --max-time 10 "$URL"; then
+              up=true
+              break
+            fi
+            sleep 20
+          done
+          echo "up=$up" >>"$GITHUB_OUTPUT"
+
+  # A job of its own, so that the bot's token is read only when there is
+  # something to say.
+  report:
+    name: Report by Telegram
+    needs: check
+    if: needs.check.outputs.up == 'false' || inputs.test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    # The bot's credentials are there already, for `backup-freshness`.
+    environment: backups
+    steps:
+      - name: Say so, and again when it is back
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TEST: ${{ inputs.test && 'Test. ' || '' }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          tell() {
+            printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TOKEN" |
+              curl -fsS --retry 5 -o /dev/null -K - --data-urlencode "chat_id=$CHAT" --data-urlencode "text=$TEST$1"
+          }
+          tell "sympathy, or Grafana on it, has not answered for five minutes. The cluster sends no alerts until it does. $RUN"
+          # Under the six hours a job may run. Past it, the next run says it again.
+          while ((SECONDS < 20000)); do
+            if curl -fsS -o /dev/null --max-time 10 "$URL"; then
+              tell "sympathy answers again."
+              exit
+            fi
+            sleep 60
+          done

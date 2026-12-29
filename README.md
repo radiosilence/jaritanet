@@ -35,7 +35,7 @@ do not know about this deployment:
 | `vpn` | Xray, Hysteria2, unbound, the exits, and the client profiles |
 | `ingress`, `dns` | Traefik and its routes; Cloudflare records and caching |
 | `k8s`, `remote` | Helpers the other packages share |
-| `metrics` | VictoriaMetrics, vmagent, node-exporter, Grafana and its dashboards |
+| `metrics` | VictoriaMetrics, vmagent, node-exporter, Grafana, its dashboards and its alerts |
 | `home` | Read-only Samba, and btrfs scrubs and snapshots, on lady |
 | `blit`, `groglog`, `koan-site`, `radiosilence-site`, `sbr-site` | Static sites, each image built by its own repository |
 | `askamastar-site`, `poi-site` | Sites that are programs: askamastar's docs with its example running, and a *Person of Interest* fan site. Each image built by its own repository |
@@ -168,7 +168,7 @@ field joins the code before the item, and an old one leaves the item before the 
 | `secrets.vpnUsers` | no | VPN users, comma-separated, `+` marking an administrator: `jc+,guest1`. Without it there is one administrator |
 | `secrets.tailnetOauthClientSecret` | no | The Tailscale policy that allows emergency SSH to lady |
 | `secrets.backupRecipient`, `backupAccessKeyId`, `backupSecretAccessKey` | no | [Backups](docs/recovery.md#backups), made by `mise run backups:setup`. All or none, and they need the Telegram bot |
-| `secrets.telegramBotToken`, `telegramChatId` | no | Notices of new profile links, finished downloads, scrub results and failed backups |
+| `secrets.telegramBotToken`, `telegramChatId` | no | Notices of new profile links, finished downloads, scrub results, failed backups and [alerts](docs/architecture.md#alerts) |
 | `secrets.ubuntuProToken` | no | Livepatch |
 | `secrets.slskUsername`, `slskPassword` | no | séanced's Soulseek account. Both or neither |
 | `secrets.discogsToken`, `acoustidClient` | no | séanced's importer; metamuse asks Discogs with the same token |
@@ -188,7 +188,7 @@ reads, and in Actions accepts only a fixed set of arguments.
 | --- | --- | --- |
 | `production` | `OP_SERVICE_ACCOUNT_TOKEN` | `ci-cd`, to deploy and to apply the NetBird account |
 | `preview` | `OP_SERVICE_ACCOUNT_TOKEN` | `ci-cd`, to preview a pull request that reaches the stack |
-| `backups` | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | `backup-freshness` |
+| `backups` | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | `backup-freshness` and `gateway-check` |
 | `update-apps` | `APP_PRIVATE_KEY` | `update-apps`, to push. Generated in the GitHub App's settings and set by hand |
 
 ## Patching

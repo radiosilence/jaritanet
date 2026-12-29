@@ -117,7 +117,7 @@ export type EstateContext = {
   /** Entry nodes for the client profile — the gateway, then every edge. */
   singboxNodes: SingboxNode[];
   users: VpnUser[];
-  /** Shared bot: the profile server, mariastew and the btrfs scrub notify through it. */
+  /** Shared bot: the profile server, mariastew, the btrfs scrub and Grafana's alerts use it. */
   telegram?: { botToken: string; chatId: string };
   /** The Soulseek account slsk logs in with at start. */
   slskAccount?: { username: string; password: string };
@@ -1016,6 +1016,10 @@ export function createServices(ctx: EstateContext) {
         authHostname: ctx.authHostname,
         clientId: "metrics",
         clientSecret: secret,
+        telegram: ctx.telegram && {
+          botToken: pulumi.secret(ctx.telegram.botToken),
+          chatId: ctx.telegram.chatId,
+        },
       });
       routes.push({ service: GRAFANA, hostname: hostnames.metrics });
       clients.push({

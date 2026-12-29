@@ -4,6 +4,7 @@ import * as pulumi from "@pulumi/pulumi";
 import * as random from "@pulumi/random";
 import * as yaml from "yaml";
 import type * as z from "zod";
+import { alertingFile } from "./alerts.ts";
 import {
   DATASOURCE_UID,
   dashboardFiles,
@@ -90,6 +91,8 @@ export function createMetrics(
     authHostname: string;
     clientId: pulumi.Input<string>;
     clientSecret: pulumi.Input<string>;
+    /** Where alerts go. Absent → there are none. */
+    telegram?: { botToken: pulumi.Input<string>; chatId: string };
   },
 ) {
   const conf = MetricsConfSchema.parse(confArgs);
@@ -177,7 +180,7 @@ export function createMetrics(
     { deleteBeforeReplace: true, provider },
   );
 
-  new k8s.core.v1.Service(
+  const store = new k8s.core.v1.Service(
     `${VMSINGLE}-service`,
     {
       metadata: { name: VMSINGLE, namespace },
@@ -525,6 +528,30 @@ export function createMetrics(
     opts,
   );
 
+  // Both named by Pulumi, so a change to either is a new name, which replaces
+  // the pod: Grafana reads its rules and its environment only as it starts.
+  const alerting = grafana.telegram && {
+    rules: new k8s.core.v1.ConfigMap(
+      `${GRAFANA}-alerting`,
+      {
+        metadata: { namespace },
+        data: { "alerting.yaml": alertingFile() },
+      },
+      opts,
+    ),
+    telegram: new k8s.core.v1.Secret(
+      `${GRAFANA}-telegram`,
+      {
+        metadata: { namespace },
+        stringData: {
+          TELEGRAM_BOT_TOKEN: grafana.telegram.botToken,
+          TELEGRAM_CHAT_ID: grafana.telegram.chatId,
+        },
+      },
+      opts,
+    ),
+  };
+
   // Hydra's public API. `generic_oauth` has no discovery field, so the three
   // endpoints are named rather than found — all on the bare `Host()` rule the
   // authorization server already answers, so nothing about routing changes.
@@ -550,6 +577,11 @@ export function createMetrics(
           spec: {
             automountServiceAccountToken: false,
             affinity: nodeByName(conf.storageNode),
+            // CoreDNS can be on any node, the failed one included, and an alert
+            // about that node still has to be worked out and sent. So names come
+            // from this node's own resolver, and the store's from here.
+            dnsPolicy: "Default",
+            hostAliases: [{ ip: store.spec.clusterIP, hostnames: [VMSINGLE] }],
             // The image runs as uid 472 against a directory `DirectoryOrCreate`
             // has just made for root. fsGroup is not the answer: kubelet does
             // not apply it to a hostPath volume.
@@ -574,6 +606,9 @@ export function createMetrics(
                 name: "grafana",
                 image: VERSIONS.grafana,
                 ports: [{ name: "http", containerPort: 3000 }],
+                envFrom: alerting && [
+                  { secretRef: { name: alerting.telegram.metadata.name } },
+                ],
                 env: [
                   // Grafana builds its own `redirect_uri` from this, and the
                   // client registration allows exactly one URI. Left at the
@@ -666,6 +701,15 @@ export function createMetrics(
                     subPath: "dashboards.yaml",
                     readOnly: true,
                   },
+                  ...(alerting
+                    ? [
+                        {
+                          name: "alerting",
+                          mountPath: "/etc/grafana/provisioning/alerting",
+                          readOnly: true,
+                        },
+                      ]
+                    : []),
                   {
                     name: "dashboards",
                     mountPath: DASHBOARD_DIR,
@@ -702,6 +746,14 @@ export function createMetrics(
                 name: "dashboards",
                 configMap: { name: dashboards.metadata.name },
               },
+              ...(alerting
+                ? [
+                    {
+                      name: "alerting",
+                      configMap: { name: alerting.rules.metadata.name },
+                    },
+                  ]
+                : []),
             ],
           },
         },
