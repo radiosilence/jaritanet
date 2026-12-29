@@ -446,14 +446,15 @@ summed per pod has to exclude `container=""`, which reports the same usage again
 ### Alerts
 
 Grafana sends a Telegram message when a pod uses far more memory than it usually
-does, a node is not Ready or is short of memory, or containers keep failing. The
+does, a node is not Ready, stops sending metrics or is short of memory, or containers
+keep failing. The
 rules and their thresholds are in `packages/metrics/src/alerts.ts`. Grafana is
 already running beside the store and can send to Telegram itself, where vmalert would
 need an Alertmanager as well. Rules provisioned from a file cannot be edited in
 Grafana, but can be silenced there.
 
-A rule reports when its metric disappears, since several of the names are ones
-Kubernetes may change in a minor release.
+A rule also reports when its metric is gone from every node, since Kubernetes may
+rename several of them in a minor release.
 
 Grafana resolves names through sympathy's own resolver and not CoreDNS, which may be
 on the node that failed. Everything else it needs is on sympathy, so it cannot report

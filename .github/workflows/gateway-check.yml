@@ -70,8 +70,7 @@ jobs:
           tell "sympathy, or Grafana on it, has not answered for five minutes. The cluster sends no alerts until it does. $RUN"
           # Under the six hours a job may run. Past it, the next run says it again.
           while ((SECONDS < 20000)); do
-            if curl -fsS -o /dev/null --max-time 10 "$URL"; then
-              tell "sympathy answers again."
+            if curl -fsS -o /dev/null --max-time 10 "$URL" && tell "sympathy answers again."; then
               exit
             fi
             sleep 60

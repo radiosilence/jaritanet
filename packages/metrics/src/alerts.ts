@@ -11,10 +11,15 @@ export const WORKLOAD = `(.+?)(-${HASH}{6,10}|-[0-9]{8,})?-${HASH}{5}`;
 
 const POD_MEMORY = `label_replace(sum by (namespace, node, pod) (container_memory_working_set_bytes{${REAL_CONTAINER}}), "workload", "$1", "pod", "${WORKLOAD}")`;
 
-/** What a workload's largest pod stayed under for 95% of the last week. */
-const USUAL_MEMORY = `quantile_over_time(0.95, (max by (namespace, workload) (${POD_MEMORY}))[7d:5m])`;
+/**
+ * What a workload's largest pod stayed under for 95% of a week. The week ended a
+ * day ago, or a leak left alone would become what is usual within hours.
+ */
+const USUAL_MEMORY = `quantile_over_time(0.95, (max by (namespace, workload) (${POD_MEMORY}))[7d:5m] offset 1d)`;
 
-const UNHEALTHY_NODES = "max(node_collector_unhealthy_nodes_in_zone)";
+/** Seconds since each kubelet's last sample, which is due every 30. */
+const SILENCE = 'min by (node) (lag(up{job="kubelet"}[7d]))';
+const SILENT_NODES = `sum(node_collector_zone_size) - count(${SILENCE} <= 45)`;
 
 const TERMINATED = "kubelet_terminated_containers_total";
 const FAILED = 'container_type="container",exit_code!="0",reason!="Unknown"';
@@ -38,32 +43,37 @@ type Rule = {
 /**
  * What is worth a message. The thresholds were replayed over the metrics from
  * November and December 2026, where normal use stays under them.
+ *
+ * Grafana keeps a rule that leaves the file, and goes on sending it. One that is
+ * removed, or given another uid, has to be named under `deleteRules`.
  */
 export const RULES: Rule[] = [
   {
     // Against the workload's own past and not its limit, which is high where a
     // burst is expected. Pods of one workload share a past, so a deploy does not
-    // start it again. Below 256 MiB, three times usual is not yet a runaway.
+    // start it again, and a workload has none on its first day. Nothing under
+    // 768 MiB counts: a pod whose limit is lower is stopped by that.
     uid: "jaritanet-pod-memory",
     title: "Pod memory far above usual",
-    expr: `${POD_MEMORY} / on (namespace, workload) group_left () clamp_min(${USUAL_MEMORY}, 256Mi)`,
-    threshold: { type: "gt", value: 3 },
+    expr: `${POD_MEMORY} / on (namespace, workload) group_left () clamp_min(${USUAL_MEMORY}, 192Mi)`,
+    threshold: { type: "gt", value: 4 },
     for: "10m",
     summary:
       '{{ $labels.pod }} on {{ $labels.node }} has used {{ printf "%.1f" $values.A.Value }} times its usual memory for ten minutes.',
   },
   {
-    // The node controller counts nodes and does not name them. So the count is
-    // one alert, and each node whose kubelet has gone quiet meanwhile is another
-    // in the same message. A failing node can go on sending metrics for a while,
-    // and is not named until it stops.
-    uid: "jaritanet-node-not-ready",
-    title: "Node not Ready",
-    expr: `${UNHEALTHY_NODES} or (min by (node) (lag(up{job="kubelet"}[7d])) > bool 45) * on () group_left () (${UNHEALTHY_NODES} > bool 0)`,
+    // The node controller counts the nodes that are not Ready and does not name
+    // them. So the count is one alert, and each node whose kubelet has gone quiet
+    // is another in the same message. That is worth one while the node is Ready
+    // too, since the other rules cannot see it. A node deleted from the cluster
+    // is not in the controller's total, so removing one sends nothing.
+    uid: "jaritanet-node-away",
+    title: "Node away",
+    expr: `sum(node_collector_unhealthy_nodes_in_zone) or (${SILENCE} > bool 45) * on () group_left () (${SILENT_NODES} > bool 0)`,
     threshold: { type: "gt", value: 0 },
     for: "5m",
     summary:
-      "{{ if $labels.node }}{{ $labels.node }} has stopped reporting.{{ else }}Nodes not Ready for five minutes: {{ $values.A.Value }}.{{ end }}",
+      "{{ if $labels.node }}{{ $labels.node }} has sent no metrics for five minutes.{{ else }}Nodes not Ready for five minutes: {{ $values.A.Value }}.{{ end }}",
   },
   {
     uid: "jaritanet-node-memory",
@@ -77,15 +87,16 @@ export const RULES: Rule[] = [
   {
     // The kubelet's own count, because a container that dies between two scrapes
     // is in no other metric. It names the node and not the pod. `Unknown` is
-    // what a reboot leaves behind. A crash loop reaches eight in a quarter of an
-    // hour; reboots and busy days of deploys have reached five.
+    // what a reboot leaves behind. A crash loop reaches ten in half an hour, and
+    // one that runs a quarter of an hour each time does within three. Reboots and
+    // busy days of deploys have reached seven.
     uid: "jaritanet-containers-failing",
     title: "Containers keep failing",
-    expr: `sum by (node) (increase(${TERMINATED}{${FAILED}}[1h])) or 0 * sum by (node) (increase(${TERMINATED}[1h]))`,
-    threshold: { type: "gt", value: 7 },
+    expr: `sum by (node) (increase(${TERMINATED}{${FAILED}}[3h])) or 0 * sum by (node) (increase(${TERMINATED}[3h]))`,
+    threshold: { type: "gt", value: 9 },
     for: "5m",
     summary:
-      "Containers on {{ $labels.node }} have failed {{ $values.A.Value }} times in an hour. `kubectl get pods -A -o wide` shows which.",
+      "Containers on {{ $labels.node }} have failed {{ $values.A.Value }} times in three hours. `kubectl get pods -A -o wide` shows which.",
   },
 ];
 

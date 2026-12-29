@@ -91,7 +91,7 @@ export function createMetrics(
     authHostname: string;
     clientId: pulumi.Input<string>;
     clientSecret: pulumi.Input<string>;
-    /** Where alerts go. Absent → there are none. */
+    /** Where alerts go. Absent → none are set up. */
     telegram?: { botToken: pulumi.Input<string>; chatId: string };
   },
 ) {
