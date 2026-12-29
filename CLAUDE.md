@@ -44,9 +44,9 @@ they need the workspace's TypeScript, which then lives in a package with its tes
 - `mise run lima:node` - join a throwaway VM to the cluster as an agent. The NetBird account's run fails while the cluster has a node it does not declare
 - `mise run netbird:check-bootstrap`, `netbird:probe`, `netbird:check-mesh`, `netbird:check-policy`, `k3s:check-gateway` - check the mesh
 
-Tests run in vitest on Node, because Pulumi needs Node's v8. Type checking must pass
-before a commit; the hooks in `hk.pkl` run it with oxlint, oxfmt and, for staged Rust, `cargo fmt`
-and clippy.
+Tests run in vitest on Node, because Pulumi needs Node's v8. The hooks in `hk.pkl` run
+oxlint, oxfmt and, for Rust, rustfmt on the staged files before a commit. Type checking and clippy
+are left to CI, so that a commit does not wait on a build.
 
 aube is the package manager. Its one exact version is in `mise.toml` and every
 `endevco/aube-action` step passes the same one, because versions write the lockfile

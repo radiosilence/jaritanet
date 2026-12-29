@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Leave the type check and clippy to CI. The git hooks ran both before a commit, which
+  waited on a build.
 - Describe restoring the MCP gateway once it and Hydra each have a Postgres user. The
   dump is loaded as the gateway's user, since loading one as the superuser runs
   whatever was planted in it as the superuser. An empty server has neither user, so
