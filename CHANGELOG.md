@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Send a Telegram message when a pod's memory runs away, a node is not Ready or is
+  short of memory, or containers keep failing, and from outside the cluster when
+  sympathy stops answering. A leak in koan had taken lady down two hours after the
+  metrics first showed it, and nobody was told.
 - Let cameras that upload to Frame.io send their photos to dïther instead: port 53
   opens for dïther's name server, and Traefik passes `api.frame.io` through to it.
 - Take a dïther release as soon as it is out. The updater followed GitHub's latest

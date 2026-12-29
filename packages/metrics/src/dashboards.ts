@@ -261,7 +261,7 @@ const USED_PERCENT = () =>
  * appears twice, and anything summed by pod counts it twice. Measured here: 55
  * series where there are 30 containers.
  */
-const REAL_CONTAINER = 'pod!="",container!=""';
+export const REAL_CONTAINER = 'pod!="",container!=""';
 
 const MEMORY_HEADROOM = `container_memory_working_set_bytes{${REAL_CONTAINER}} / (container_spec_memory_limit_bytes{${REAL_CONTAINER}} > 0)`;
 

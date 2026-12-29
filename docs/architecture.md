@@ -443,6 +443,27 @@ Disk throughput is labelled by device name, which changes when the drives are
 plugged in differently. Panels use the mount point where one exists. Anything
 summed per pod has to exclude `container=""`, which reports the same usage again.
 
+### Alerts
+
+Grafana sends a Telegram message when a pod uses far more memory than it usually
+does, a node is not Ready, stops sending metrics or is short of memory, or containers
+keep failing. The
+rules and their thresholds are in `packages/metrics/src/alerts.ts`. Grafana is
+already running beside the store and can send to Telegram itself, where vmalert would
+need an Alertmanager as well. Rules provisioned from a file cannot be edited in
+Grafana, but can be silenced there.
+
+A rule also reports when its metric is gone from every node, since Kubernetes may
+rename several of them in a minor release.
+
+Grafana resolves names through sympathy's own resolver and not CoreDNS, which may be
+on the node that failed. Everything else it needs is on sympathy, so it cannot report
+that sympathy is down. The `gateway-check` workflow does that from GitHub, by asking
+Grafana whether it is up. It is late by however long GitHub delays its schedule.
+
+To check that messages arrive, run `gateway-check` by hand with `test` set, and use
+*Test* on the `telegram` contact point in Grafana.
+
 ## Media storage
 
 `/mnt/kontent` on lady is one btrfs filesystem in RAID1 across its external drives.
