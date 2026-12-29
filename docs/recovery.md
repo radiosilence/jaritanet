@@ -144,22 +144,69 @@ of the bucket's `state/dither.db.gz`.
 
 ## The MCP gateway
 
-With Postgres running, stop the gateway, load the dump and start it again:
+The gateway and Hydra share one Postgres. From the first release of
+`@radiosilence/mcp-gateway-pulumi` that contains
+[radiosilence/mcp-gateway#189](https://github.com/radiosilence/mcp-gateway/pull/189),
+each signs in as a user named after its database, `mcp_gateway` or `hydra`, and owns
+the tables in it. Earlier packages, 0.23.2 among them, sign both in as the superuser
+`mcpgw` and have no owners Job: there, leave out step 2 and load the dump as `mcpgw`,
+the only user.
+
+The owners Job makes the two users and gives each its database and tables. A deploy
+runs it again only when its script or a password changes, so after a lost volume run a
+copy of it:
 
 ```sh
-kubectl scale -n jaritanet deployment/mcp-gateway --replicas=0
-sed '/^SET transaction_timeout/d' restore/mcp_gateway.sql |
-  kubectl exec -i -n jaritanet deployment/mcp-gateway-postgres -- psql -q -U mcpgw -d mcp_gateway -v ON_ERROR_STOP=1 --single-transaction
-kubectl scale -n jaritanet deployment/mcp-gateway --replicas=2
+job=$(kubectl get jobs -n jaritanet -o json |
+  jq '.items | map(select(.metadata.name | startswith("mcp-gateway-postgres-owners"))) | first
+    | {apiVersion: "batch/v1", kind: "Job", metadata: {generateName: "postgres-owners-again-"}, spec}
+    | del(.spec.selector) | .spec.template.metadata = {labels: {app: "mcp-gateway-postgres-owners"}}' |
+  kubectl create -n jaritanet -f - -o name)
+kubectl wait -n jaritanet --for=condition=complete "$job" --timeout=2m
 ```
 
-The `sed` removes a setting that Postgres 16 does not know, written by the newer
-pg_dump.
+With Postgres running:
+
+1. Stop the gateway:
+
+   ```sh
+   kubectl scale -n jaritanet deployment/mcp-gateway --replicas=0
+   ```
+
+2. If Postgres lost its volume, run the owners Job. The new server has both databases,
+   empty, and neither user, and the next step and Hydra each sign in as one.
+3. Load the dump, as `mcp_gateway`:
+
+   ```sh
+   sed -e '/^SET transaction_timeout = 0;$/d' -e '/^ALTER [^"]* OWNER TO mcpgw;$/d' restore/mcp_gateway.sql |
+     kubectl exec -i -n jaritanet deployment/mcp-gateway-postgres -- psql -q -U mcp_gateway -d mcp_gateway -v ON_ERROR_STOP=1 --single-transaction
+   ```
+
+   Where `mcp_gateway` exists, never load it as `mcpgw`. Loading a dump runs functions
+   that it defines, such as one in a `CHECK` constraint, and whoever had taken over
+   the gateway's user could have planted one, which would then run as the superuser.
+
+   The first pattern removes a setting that Postgres 16 does not know, written by the
+   newer pg_dump. The second removes the lines that give the tables to `mcpgw`. A dump
+   from before the gateway had its own user has them, and only a superuser can run
+   them; without them the tables are `mcp_gateway`'s. Both match whole lines with no
+   quoted name in them, since removing the end of a quoted name would have psql run
+   what follows it.
+
+   A load that fails changes nothing. Do not fall back to `mcpgw`: the gateway's
+   tables need no further rights, so a permission error points to something the gateway
+   did not make, such as an extension. Anything planted that does load keeps the
+   gateway's rights, so after a break-in use a copy from before it.
+4. Start the gateway:
+
+   ```sh
+   kubectl scale -n jaritanet deployment/mcp-gateway --replicas=2
+   ```
 
 Hydra's database is not backed up. If Postgres lost its volume, sign-in stays down
 everywhere until Hydra's tables and clients are made again. The Job that makes the
-tables runs once, so run a copy of it, then restart Hydra, and then `auth`, which
-registers the clients as it starts:
+tables signs in as `hydra`, so it needs step 2 first. It also runs once, so run a copy
+of it, then restart Hydra, and then `auth`, which registers the clients as it starts:
 
 ```sh
 kubectl get jobs -n jaritanet -o json |

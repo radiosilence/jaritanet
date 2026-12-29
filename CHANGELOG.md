@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Describe restoring the MCP gateway once it and Hydra each have a Postgres user. The
+  dump is loaded as the gateway's user, since loading one as the superuser runs
+  whatever was planted in it as the superuser. An empty server has neither user, so
+  the package's owners Job is run first.
 - Send a Telegram message when a pod's memory runs away, a node is not Ready or is
   short of memory, or containers keep failing, and from outside the cluster when
   sympathy stops answering. A leak in koan had taken lady down two hours after the
