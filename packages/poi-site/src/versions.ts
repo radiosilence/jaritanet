@@ -5,5 +5,5 @@
  * Rewritten in place by the version updater; see `.github/tracked-versions.yml`.
  */
 export const VERSIONS = {
-  poiSite: "855d7f9a40bc641d6b70761863a3849baea43c0c",
+  poiSite: "39740d3436bb78a77137f4279446db5930bfd58f",
 } as const;
