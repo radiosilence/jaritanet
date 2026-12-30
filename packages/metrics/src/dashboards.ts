@@ -76,20 +76,39 @@ type Stat = {
 const STAT_HEIGHT = 4;
 
 /**
- * A list rather than a number: one row per series, showing only the labels in
+ * A list rather than a number: one row per series, showing only the fields in
  * `columns`. For answers that are names — which folders are damaged — where a
  * count would say how many and leave the reader to go and find out which.
  */
 type Table = {
   title: string;
   description?: string;
-  expr: string;
-  columns: string[];
+  unit?: string;
+  /** Rows with the same labels are joined, each query adding its own value. */
+  exprs: string[];
+  /**
+   * Field to heading. A field is a label, or a query's value: `Value` when
+   * there is one query, `Value #A`, `Value #B` and so on when there are more.
+   */
+  columns: Record<string, string>;
+  /** The heading to rank by, largest first. */
+  sortBy?: string;
   /** Shown in place of an empty table, so empty reads as good news. */
   noValue: string;
 };
 
 const TABLE_HEIGHT = 6;
+
+/**
+ * A picker at the top of the page. `current` is what the page opens on; a list
+ * allows several at once, which a query has to match with `=~`.
+ */
+type Variable = {
+  name: string;
+  label: string;
+  query: string;
+  current: string | string[];
+};
 
 /**
  * Two panels per row, eight rows high, in declaration order, under a row of
@@ -106,6 +125,7 @@ function dashboard(
   panels: Panel[],
   stats: Stat[] = [],
   tables: Table[] = [],
+  variables: Variable[] = [],
 ) {
   const statsHeight = stats.length ? STAT_HEIGHT : 0;
   const top = statsHeight + tables.length * TABLE_HEIGHT;
@@ -117,6 +137,20 @@ function dashboard(
     schemaVersion: 41,
     refresh: "1m",
     time: { from: "now-24h", to: "now" },
+    templating: {
+      list: variables.map((variable) => ({
+        type: "query",
+        name: variable.name,
+        label: variable.label,
+        datasource: { type: "prometheus", uid: DATASOURCE_UID },
+        query: variable.query,
+        // On load, so a disk or a node that has gone is not offered.
+        refresh: 1,
+        sort: 1,
+        multi: Array.isArray(variable.current),
+        current: { text: variable.current, value: variable.current },
+      })),
+    },
     panels: [
       ...stats.map((stat, i) => ({
         type: "stat",
@@ -174,16 +208,32 @@ function dashboard(
           y: statsHeight + i * TABLE_HEIGHT,
         },
         datasource: { type: "prometheus", uid: DATASOURCE_UID },
-        fieldConfig: { defaults: { noValue: table.noValue }, overrides: [] },
-        options: { showHeader: true },
-        targets: [
-          { expr: table.expr, instant: true, format: "table", refId: "A" },
-        ],
+        fieldConfig: {
+          defaults: {
+            noValue: table.noValue,
+            ...(table.unit && { unit: table.unit }),
+          },
+          overrides: [],
+        },
+        options: {
+          showHeader: true,
+          ...(table.sortBy && {
+            sortBy: [{ displayName: table.sortBy, desc: true }],
+          }),
+        },
+        targets: table.exprs.map((expr, n) => ({
+          expr,
+          instant: true,
+          format: "table",
+          refId: String.fromCharCode(65 + n),
+        })),
         transformations: [
           {
             id: "filterFieldsByName",
-            options: { include: { names: table.columns } },
+            options: { include: { names: Object.keys(table.columns) } },
           },
+          { id: "merge", options: {} },
+          { id: "organize", options: { renameByName: table.columns } },
         ],
       })),
       ...panels.map((panel, i) => ({
@@ -333,6 +383,180 @@ const disks = dashboard("jaritanet-disks", "Disks", [
     ],
   },
 ]);
+
+/** The disks chosen at the top of the page. cAdvisor names a disk by its path. */
+const CHOSEN_DISKS = 'node="$node",device=~"/dev/$disk"';
+
+const appIo = (metric: string) =>
+  `container_fs_${metric}{${REAL_CONTAINER},${CHOSEN_DISKS}}`;
+
+/**
+ * Everything a disk did, whoever asked. The root cgroup's figures are the
+ * disk's own counters, the ones node-exporter reports, but they arrive in the
+ * same scrape as the containers', so in bytes the two can be subtracted.
+ */
+const diskIo = (metric: string) =>
+  `container_fs_${metric}{id="/",${CHOSEN_DISKS}}`;
+
+const ratePerApp = (metric: string) =>
+  `sum by (container) (rate(${appIo(metric)}[$__rate_interval]))`;
+
+const bytesPerApp = (metric: string) =>
+  `sum by (container) (increase(${appIo(metric)}[$__range]))`;
+
+/** Never below zero: the containers are read a few seconds apart. */
+const unaccounted = (metric: string) => {
+  const total = `sum by (device) (rate(${diskIo(metric)}[30m]))`;
+  return `clamp_min(${total} - sum by (device) (rate(${appIo(metric)}[30m])) or ${total}, 0)`;
+};
+
+const MERGED_REQUESTS_CAVEAT =
+  "An app's operations are counted before the kernel merges adjacent ones, and the disk total after, so a sequential job such as the scrub shows several times more than the disk performed.";
+
+const MIRRORED_WRITES_CAVEAT =
+  "RAID1 writes every block to both drives, and written bytes are counted on both. The kernel does not always charge the second copy to the app, so with both drives chosen an app shows between one and two times what it wrote.";
+
+/**
+ * Which app is making a node's disks busy. The Disks dashboard says that a disk
+ * is busy; this one says who is asking, from cAdvisor's count of each
+ * container's IO.
+ *
+ * It opens on lady's two hard drives, which hold /mnt/kontent and can be heard.
+ * An app is a container name, since a pod's name changes with every deploy.
+ * Reads the page cache answers never reach a disk and are not here.
+ */
+const diskIoByApp = dashboard(
+  "jaritanet-disk-io",
+  "Disk IO by app",
+  [
+    {
+      title: "Read operations by app",
+      busy: true,
+      unit: "iops",
+      description: `On a hard drive these matter more than bytes: each one can be a seek, and seeks are what is heard. ${MERGED_REQUESTS_CAVEAT}`,
+      targets: [
+        [`sum(rate(${diskIo("reads_total")}[$__rate_interval]))`, "disk total"],
+        [ratePerApp("reads_total"), "{{container}}"],
+      ],
+    },
+    {
+      title: "Write operations by app",
+      busy: true,
+      unit: "iops",
+      description: `A disk total above the apps is writing charged to none of them, such as the filesystem's own metadata, and it goes on while they are idle. ${MERGED_REQUESTS_CAVEAT}`,
+      targets: [
+        [
+          `sum(rate(${diskIo("writes_total")}[$__rate_interval]))`,
+          "disk total",
+        ],
+        [ratePerApp("writes_total"), "{{container}}"],
+      ],
+    },
+    {
+      title: "Read throughput by app",
+      busy: true,
+      unit: "Bps",
+      description: "RAID1 reads one copy, so these bytes are counted once.",
+      targets: [[ratePerApp("reads_bytes_total"), "{{container}}"]],
+    },
+    {
+      title: "Write throughput by app",
+      busy: true,
+      unit: "Bps",
+      description: MIRRORED_WRITES_CAVEAT,
+      targets: [[ratePerApp("writes_bytes_total"), "{{container}}"]],
+    },
+    {
+      title: "Utilisation",
+      unit: "percentunit",
+      description: `Share of wall-clock time the device spent servicing IO. ${DEVICE_LABEL_CAVEAT}`,
+      targets: [
+        [
+          'rate(node_disk_io_time_seconds_total{node="$node",device=~"$disk"}[$__rate_interval])',
+          "{{device}}",
+        ],
+      ],
+    },
+    {
+      title: "IO pressure",
+      unit: "percentunit",
+      description:
+        "Share of time tasks were held up by IO: at least one of them, or all of them at once. The kernel counts this for the whole node, so it covers every disk and not only the chosen ones.",
+      targets: [
+        [
+          'rate(node_pressure_io_waiting_seconds_total{node="$node"}[$__rate_interval])',
+          "some waiting",
+        ],
+        [
+          'rate(node_pressure_io_stalled_seconds_total{node="$node"}[$__rate_interval])',
+          "all stalled",
+        ],
+      ],
+    },
+    {
+      title: "séanced's reads and its uploads",
+      unit: "Bps",
+      description:
+        "A file is read from disk as it is uploaded, so the two lines run together. Reads above the uploads are other work, mostly importing albums.",
+      targets: [
+        [
+          `sum(rate(container_fs_reads_bytes_total{container="seanced",${CHOSEN_DISKS}}[$__rate_interval]))`,
+          "read from disk",
+        ],
+        [
+          'sum(rate(slsk_uploaded_bytes_total{node="$node"}[$__rate_interval]))',
+          "uploaded",
+        ],
+      ],
+    },
+    {
+      title: "Throughput no app accounts for",
+      unit: "Bps",
+      description: `Each disk's total less every container's share: the filesystem's own metadata, anything run on the host outside the cluster, and second copies of RAID1 writes that were not charged to their app. Averaged over 30 minutes, because the containers are not all read at the same moment. In bytes only, since operations are counted differently for a disk and an app. ${DEVICE_LABEL_CAVEAT}`,
+      targets: [
+        [unaccounted("writes_bytes_total"), "{{device}} written"],
+        [unaccounted("reads_bytes_total"), "{{device}} read"],
+      ],
+    },
+  ],
+  [],
+  [
+    {
+      title: "Bytes by app",
+      description: `Over the selected time range, on the chosen disks. ${MIRRORED_WRITES_CAVEAT}`,
+      unit: "bytes",
+      exprs: [
+        bytesPerApp("reads_bytes_total"),
+        bytesPerApp("writes_bytes_total"),
+        `${bytesPerApp("reads_bytes_total")} + ${bytesPerApp("writes_bytes_total")}`,
+      ],
+      columns: {
+        container: "App",
+        "Value #A": "Read",
+        "Value #B": "Written",
+        "Value #C": "Total",
+      },
+      sortBy: "Total",
+      noValue: "No app used these disks",
+    },
+  ],
+  [
+    {
+      name: "node",
+      label: "Node",
+      query: "label_values(node_disk_io_time_seconds_total, node)",
+      current: "lady",
+    },
+    {
+      name: "disk",
+      label: "Disk",
+      // Optical drives are the virtual machines' empty ones.
+      query:
+        'label_values(node_disk_io_time_seconds_total{node="$node",device!~"sr.*"}, device)',
+      current: ["sda", "sdb"],
+    },
+  ],
+);
 
 const nodes = dashboard("jaritanet-nodes", "Nodes", [
   {
@@ -993,8 +1217,8 @@ const storage = dashboard(
       title: "Damaged folders",
       description:
         "Folders holding a file the last scrub found bad on every copy. Fetch each one again; restoring from a snapshot will not help, because a snapshot shares the damaged blocks.",
-      expr: "btrfs_scrub_damaged_folder",
-      columns: ["folder"],
+      exprs: ["btrfs_scrub_damaged_folder"],
+      columns: { folder: "Folder" },
       noValue: "Nothing damaged at the last scrub",
     },
   ],
@@ -1092,9 +1316,15 @@ const pushRelay = dashboard(
 /** Filename → dashboard JSON, as Grafana's file provisioner wants it. */
 export function dashboardFiles() {
   return Object.fromEntries(
-    [overview, disks, nodes, edge, soulseek, storage, pushRelay].map((d) => [
-      `${d.uid}.json`,
-      JSON.stringify(d, null, 2),
-    ]),
+    [
+      overview,
+      disks,
+      diskIoByApp,
+      nodes,
+      edge,
+      soulseek,
+      storage,
+      pushRelay,
+    ].map((d) => [`${d.uid}.json`, JSON.stringify(d, null, 2)]),
   );
 }

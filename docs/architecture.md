@@ -443,6 +443,13 @@ Disk throughput is labelled by device name, which changes when the drives are
 plugged in differently. Panels use the mount point where one exists. Anything
 summed per pod has to exclude `container=""`, which reports the same usage again.
 
+The *Disk IO by app* dashboard says which app is making a disk busy, and opens on
+lady's two hard drives. Compare an app with its disk in bytes and never in
+operations: the kernel counts an app's before it merges adjacent requests and the
+disk's after, and the monthly scrub differs by about ten times. Written bytes are
+counted on both RAID1 drives, but the second copy is not always charged to the app
+that wrote it. What is not appears under *Throughput no app accounts for*.
+
 ### Alerts
 
 Grafana sends a Telegram message when a pod uses far more memory than it usually
