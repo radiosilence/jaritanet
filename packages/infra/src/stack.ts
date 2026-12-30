@@ -127,9 +127,10 @@ export const hostnames: Record<string, string> = {
 
 /**
  * Projects served by GitHub Pages from their own repositories, each at
- * `<name>.radiosilence.dev`. This makes the DNS records alone: the repository's
- * Pages settings name the same domain, which is what has GitHub issue its
- * certificate and redirect `radiosilence.github.io/<name>/` to it.
+ * `<name>.radiosilence.dev`. The name is the repository's, except that `bench` is
+ * radiosilence/park-bench-simulator. This makes the DNS records alone: the
+ * repository's Pages settings name the same domain, which is what has GitHub issue
+ * its certificate and redirect `radiosilence.github.io/<repository>/` to it.
  *
  * Remove a name here before its Pages site is taken down. A record left pointing
  * at GitHub lets any other account serve a site at that name.
@@ -139,6 +140,7 @@ export const hostnames: Record<string, string> = {
  * from there.
  */
 export const pagesSites = [
+  "bench",
   "bpp-sun",
   "gentlemen",
   "rickyisms",
