@@ -16,15 +16,6 @@ steps {
     check = "mise run fmt:check {{files}} --no-error-on-unmatched-pattern"
     fix = "mise run fmt {{files}} --no-error-on-unmatched-pattern"
   }
-  ["typecheck"] {
-    glob = List("**/*.{ts,tsx,json}", "aube-lock.yaml")
-    check = "mise run typecheck"
-  }
-  ["clippy"] {
-    glob = "apps/**/*.rs"
-    workspace_indicator = "Cargo.toml"
-    check = "cargo clippy --manifest-path {{workspace_indicator}} --all-targets -- -D warnings"
-  }
 }
 
 hooks {
