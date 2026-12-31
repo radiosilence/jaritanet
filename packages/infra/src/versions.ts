@@ -19,7 +19,7 @@
 export const VERSIONS = {
   netbird: "docker.io/netbirdio/netbird-server:0.85.2",
   netbirdDashboard: "docker.io/netbirdio/dashboard:v2.104.0-rootless",
-  backup: "ghcr.io/radiosilence/jaritanet-backup:1.2.0",
+  backup: "ghcr.io/radiosilence/jaritanet-backup:1.3.0",
   k3s: "v1.36.8+k3s1",
   cilium: "1.20.6",
   koan: "064952f5e06a7e6784e44f1de9434433d647a80e",
