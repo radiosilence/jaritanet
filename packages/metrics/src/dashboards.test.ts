@@ -32,6 +32,23 @@ describe("dashboardFiles", () => {
   });
 
   /**
+   * node-exporter calls a btrfs drive `device`. A label it does not have is no
+   * error: grouping by it adds the drives together, and a legend leaves it out.
+   */
+  it("tells btrfs drives apart by the label node-exporter gives them", () => {
+    const targets = panels
+      .flatMap((p): { expr: string; legendFormat: string }[] => p.targets)
+      .filter((t) => t.expr.includes("node_btrfs_device_"));
+    expect(targets.length).toBeGreaterThan(0);
+    for (const { expr, legendFormat } of targets) {
+      expect(legendFormat, expr).toContain("{{device}}");
+      for (const [, labels] of expr.matchAll(/by \(([^)]*)\)/g)) {
+        expect(labels.split(", "), expr).toContain("device");
+      }
+    }
+  });
+
+  /**
    * `sdb` is whichever external was enumerated second this boot. A panel keyed
    * on it graphs a different disk after a replug and raises nothing — so where
    * a mountpoint exists it is used, and where one does not the panel says so.
@@ -39,7 +56,11 @@ describe("dashboardFiles", () => {
    */
   it("admits it when a panel is keyed on a kernel device name", () => {
     const keyedOnDevice = dashboards
-      .filter((d) => ["jaritanet-disks", "jaritanet-disk-io"].includes(d.uid))
+      .filter((d) =>
+        ["jaritanet-disks", "jaritanet-disk-io", "jaritanet-storage"].includes(
+          d.uid,
+        ),
+      )
       .flatMap((d) => d.panels);
     for (const panel of keyedOnDevice) {
       const byDevice =

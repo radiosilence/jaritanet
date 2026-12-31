@@ -211,18 +211,15 @@ k3s kubectl get --raw /readyz >/dev/null`,
   );
 
   // A read of its own, triggered on the machine rather than on the installer's
-  // command line. Pulumi replaces a provider whose configuration changed, and
-  // every resource created through it goes with it — Cilium, Services,
-  // IngressRoutes, PersistentVolumes. Taking the kubeconfig from the
-  // installer's stdout put every edit to the install command on that path,
-  // however unrelated, so an ordinary flag change was indistinguishable from a
-  // cluster rebuild and only visible to someone reading the preview closely.
+  // command line. Everything in the cluster is created through a provider that
+  // takes this kubeconfig, so an edit to the install command must not look like
+  // new credentials.
   //
   // The server is the trigger because a new server is what mints new
   // credentials: the installer preserves /var/lib/rancher/k3s, so the cluster
   // CA survives any number of reinstalls on the same box. Anything that rotates
-  // it out of band — an uninstall, `k3s certificate rotate-ca` — is a bump of
-  // the tag, and the cascade that follows is then the real thing.
+  // it out of band, such as `k3s certificate rotate-ca`, is a bump of the tag.
+  // The provider's `clusterIdentifier` makes that an update in place.
   const read = new command.remote.Command(
     "k3s-kubeconfig",
     {

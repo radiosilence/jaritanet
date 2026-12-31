@@ -4,9 +4,36 @@
 
 - Read the cluster's kubeconfig without printing it. A remote command's output goes to
   the deploy's log unless its logging is off.
+- Refuse SSH passwords on sympathy, as on kratt. Nothing in the stack said so, and
+  Hetzner's console can give root a password at any time. The command failed on Ubuntu
+  26.04, whose OpenSSH prints `PermitRootLogin` by another name. When it fails it now
+  puts back the file it replaced, and it no longer hides a failed reload.
+- Describe closing the Kubernetes API in an emergency, and the ways into sympathy
+  through Hetzner.
+- Expire Pulumi's copies of past states after 14 days, and write one copy per deploy
+  instead of two. They had reached 950 MB of the 10 GB that R2 gives away. Run
+  `mise run pulumi:bootstrap` once to set the expiry on the existing bucket.
+- Let kōan keep 1 GB of artists' pictures in R2 instead of 5 GB, for the same reason.
+- Make a private R2 bucket, `agent-backups`, and a key that reaches only it, for restic
+  to back up agent data from a Mac. The stack's `agentBackup*` outputs hold what it
+  signs in with.
+- Identify the Kubernetes provider by the server it runs on. New certificate authorities
+  for the cluster would have replaced the provider and with it everything in the
+  cluster, volumes included. They now update it in place.
 - Give an agent's installer its join token and node password on standard input, and
   read the join token without printing it. A remote command's output goes to the
   deploy's log, and one that fails quotes its whole script there.
+- Agree a post-quantum key between every two NetBird clients that support it, so
+  mesh traffic recorded today cannot be decrypted by a later quantum computer. Only
+  clients with a setting of their own did, which the servers' script turns on.
+- Accept a koan backup that has `auth/server.key`, which the next koan keeps its
+  secrets in, and refuse one whose key is missing, damaged or not the one its database
+  was sealed under. The check wanted the Ed25519 key, which a new server does not have.
+- Copy a service again before reporting that its backup failed the check, since koan can
+  be given new keys between its database being copied and its keys.
+- Tell the two hard drives apart on the Storage dashboard. Its panels used a label
+  that node-exporter does not have, so both drives had the same name and their errors
+  were added together.
 - Deploy while a satellite node is down, and stop at once, naming the node, while a
   core one is. The metrics DaemonSets wanted a pod on kratt while it was off, so every
   deploy waited ten minutes for it and failed. A node is core unless `stack.ts` marks

@@ -1130,17 +1130,15 @@ const storage = dashboard(
       title: "Unallocated per disk",
       unit: "bytes",
       description: `Space btrfs has not yet given to any chunk, per disk. RAID1 needs room on two disks for every new chunk, so the second-emptiest disk is the real limit. ${DEVICE_LABEL_CAVEAT}`,
-      targets: [
-        ["node_btrfs_device_unused_bytes", "{{node}} {{btrfs_dev_device}}"],
-      ],
+      targets: [["node_btrfs_device_unused_bytes", "{{node}} {{device}}"]],
     },
     {
       title: "Disk errors",
       description: `Read, write, flush, corruption and generation errors btrfs has counted per disk since the counters were last reset. They only go up; any step is worth a look, and a climbing one is a cable or a disk on its way out. ${DEVICE_LABEL_CAVEAT}`,
       targets: [
         [
-          "sum by (node, btrfs_dev_device, type) (node_btrfs_device_errors_total)",
-          "{{node}} {{btrfs_dev_device}} {{type}}",
+          "sum by (node, device, type) (node_btrfs_device_errors_total)",
+          "{{node}} {{device}} {{type}}",
         ],
       ],
     },
@@ -1172,8 +1170,8 @@ const storage = dashboard(
       title: "Disk errors",
       description: `Worst disk's btrfs error count. ${DEVICE_LABEL_CAVEAT}`,
       target: [
-        "topk(1, sum by (node, btrfs_dev_device) (node_btrfs_device_errors_total))",
-        "{{btrfs_dev_device}}",
+        "topk(1, sum by (node, device) (node_btrfs_device_errors_total))",
+        "{{device}}",
       ],
       thresholds: [1, 10],
     },

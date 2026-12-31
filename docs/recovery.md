@@ -29,6 +29,82 @@ things. SSH is for when k3s does not start.
 A box that does not come up on a new kernel can be started on the previous one
 from Hetzner's console: the GRUB menu waits five seconds.
 
+### Through Hetzner
+
+These reach sympathy when its SSH does not answer, and need nothing from the cluster
+or NetBird. Each needs a login to Hetzner's console, or `env.HCLOUD_TOKEN` from the
+`pulumi` item for the API call named with it. None has been tried on sympathy.
+
+| Way in | API call | What it needs |
+| --- | --- | --- |
+| Change the firewall | `set_rules` | sshd running, since it only lets connections through |
+| Web console | `request_console` | A root password. Hetzner sets none on a server created with an SSH key, and neither does this repository, so reset it first |
+| Reset the root password | `reset_password` | Linux running with the QEMU guest agent, which has not been checked. The password works at the web console only, since SSH refuses passwords |
+| Rescue mode | `enable_rescue`, then `reset` | A reboot, so everything on the server is down meanwhile. It works when Linux does not boot. Log in at the web console with the password it shows, or over SSH if the firewall lets port 22 through, and mount the disk |
+
+## Closing the Kubernetes API
+
+Port 6443 on sympathy is public, because CI deploys through it and the agents join
+through it. Close it when a flaw is announced that needs no credentials, until k3s is
+patched. None of this has been tried.
+
+In Hetzner's console, open Firewalls, then the one named `gateway-…`, and find the
+inbound rule "k3s API server". Replace "Any IPv4" and "Any IPv6" with kratt's
+`185.194.53.190/32` and lady's public address, and save. Do not delete the rule: Cilium
+on both nodes reaches the API through it.
+
+The same from a machine on lady's network, with the VPN off so that `$IP` is lady's
+address:
+
+```sh
+export HCLOUD_TOKEN=$(op read op://JARITANET/pulumi/env/HCLOUD_TOKEN)
+FW=$(hcloud firewall list -o noheader -o columns=name | grep '^gateway-')
+IP=$(curl -4 -s https://ip.blit.cc | jq -r .ip)
+echo "$FW $IP"
+hcloud firewall add-rule "$FW" --direction in --protocol tcp --port 6443 \
+  --source-ips 185.194.53.190/32 --source-ips "$IP/32" --description emergency
+hcloud firewall delete-rule "$FW" --direction in --protocol tcp --port 6443 \
+  --source-ips 0.0.0.0/0 --source-ips ::/0 --description "k3s API server"
+```
+
+Hetzner keeps connections that are already open. If someone may be in, run
+`systemctl restart k3s` on sympathy as well, which cuts them and leaves pods running.
+
+Deploys, previews and the NetBird Account job fail while it is closed. So does
+`kubectl` from anywhere but lady's network; use `k3s kubectl` over SSH, or the mesh:
+
+```sh
+kubectl --server https://10.91.5.143:6443 --tls-server-name 10.99.0.1 get nodes
+```
+
+The websites, the VPN, NetBird, running pods, backups, kratt and lady carry on. If
+lady's address changes, she loses the API until the rule has the new one: what runs
+there keeps its traffic, but new pods and policy changes do not work properly.
+
+CI cannot reopen the port. It has no way to the cluster, so it stops before it changes
+anything. Do not run it with
+[`deleteUnreachable`](../README.md#deploying), which drops the cluster's resources from
+the state. A deploy with `--refresh` from a machine that still reaches the API does
+reopen it, unless it is given
+`--exclude 'urn:pulumi:main::jaritanet::hcloud:index/firewall:Firewall::gateway'`.
+
+To patch k3s meanwhile, change the version in the upgrade Plans on sympathy, and put
+the same one in `versions.ts` before CI deploys again:
+
+```sh
+k3s kubectl -n system-upgrade patch plan k3s-server k3s-agent --type merge \
+  -p '{"spec":{"version":"<version>+k3s1"}}'
+```
+
+To undo it, put "Any IPv4" and "Any IPv6" back as the rule's sources, then re-run the
+failed run. After the commands above, which replace the rule, add it again and leave
+the `emergency` one for the next deploy to remove:
+
+```sh
+hcloud firewall add-rule "$FW" --direction in --protocol tcp --port 6443 \
+  --source-ips 0.0.0.0/0 --source-ips ::/0 --description "k3s API server"
+```
+
 ## A deploy that died
 
 Never cancel a running deploy. CI writes the state once, when the deploy ends. A
@@ -46,7 +122,29 @@ The refresh cannot find what was created. A resource with a fixed name fails to
 create again, while an auto-named one, a `random` value or a command runs again
 without complaint, leaving a duplicate, a new value or a repeated side effect.
 
-Every update's checkpoint is kept under `.pulumi/history/` in the state bucket.
+The state after each update is kept for 14 days under `.pulumi/history/jaritanet/` in
+the state bucket, and `pulumi stack history` goes back as far. The current state, in
+`.pulumi/stacks/jaritanet/`, never expires. Nor does the `.bak` beside it, which holds
+the state before the last write and is the only past one left after 14 days without a
+deploy. `mise run pulumi:bootstrap` sets the expiry.
+
+To go back to an older state, with no deploy running, import one of those checkpoints.
+Its name holds the time of the update, in nanoseconds. `CLOUDFLARE_ACCOUNT_ID` has to be
+set as under [Backups](#backups).
+
+```sh
+umask 077
+mise run pulumi -- stack export -s main --file "$PWD/current.json"
+cf r2 objects list --bucket-name jaritanet-state --prefix .pulumi/history/jaritanet/main/
+cf r2 objects get .pulumi/history/jaritanet/main/main-<time>.checkpoint.json.gz --bucket-name jaritanet-state |
+  gunzip > older.json
+mise run pulumi -- stack import -s main --file "$PWD/older.json"
+mise run pulumi -- preview --refresh -s main
+```
+
+This changes what Pulumi remembers and nothing that it made. What was created after that
+update is missing from the older state, so import or delete it as after a deploy that
+died. Importing `current.json` undoes the step. Delete both files afterwards.
 
 ## A core node is down
 
@@ -107,9 +205,10 @@ op read "op://Personal/jaritanet backup key/password" | age -d -i - copy.age | t
 
 The copies hold password hashes and keys, so delete them afterwards. What each
 service seals in its database opens only with its key in the stack's state, which is
-in the `jaritanet-state` bucket.
+in the `jaritanet-state` bucket. koan's key is in its copy instead.
 
-To put a SQLite database back, outside a deploy:
+To put a SQLite database back, outside a deploy, except koan's, whose key has to go
+back [with it](#koan) before koan starts:
 
 1. Stop the service with `kubectl scale -n jaritanet deployment/<service> --replicas=0`
    and wait for its pod to go.
@@ -122,6 +221,19 @@ To put a SQLite database back, outside a deploy:
 | koan | `/var/lib/koan/koan.db` on lady |
 | dïther | `/var/lib/dither/state/dither.db` on sympathy |
 | séanced | `/var/lib/slsk/data/slsk.db` on lady |
+
+### Agent data from a Mac
+
+`agent-backups` is a [restic](https://restic.net) repository written from a Mac, not by
+the cluster. The stack makes the bucket and a key for its objects, and gives them as the
+outputs `agentBackupBucket`, `agentBackupEndpoint`, `agentBackupAccessKeyId` and
+`agentBackupSecretAccessKey`. The repository's password is only in 1Password, and
+without it no backup there can be read.
+
+The bucket has no lock, so whoever holds the key can delete the backups. R2 counts a
+lock's days from an object's upload, and restic keeps using the packs it uploaded
+first, so a lock would expire on the data that every later snapshot needs. Meanwhile
+restic would spend up to 15 minutes retrying each locked file it tried to prune.
 
 ## NetBird
 
@@ -146,9 +258,44 @@ item's history before deploying over an existing mesh.
 
 ## koan
 
-Put `auth`, `config.toml` and `config.local.toml` back with the database, whichever
-exist, moving the old ones aside first. For a trial restore anywhere else, leave out
-`auth/`: its key signs tokens the real server accepts.
+koan's keys are in its `auth` directory: in `server.key`, or in `ed25519.pem` alone in
+a copy from before koan had the other. The app passwords and authenticator apps in its
+database open only with the key they were sealed under. The key has to belong to the
+database, so take both from one copy. To restore, outside a deploy:
+
+1. Stop koan with `kubectl scale -n jaritanet deployment/koan --replicas=0` and wait for
+   its pod to go.
+2. In `/var/lib/koan` on lady, move aside `koan.db`, its `-wal` and `-shm`, `auth`,
+   `config.toml` and `config.local.toml`, whichever exist.
+3. Move in everything from the copy, and nothing from what was moved aside. koan would
+   use an old `server.key` rather than the PEM in the copy.
+4. As root, give the files to koan's user and close the keys to everyone else:
+
+   ```sh
+   chown -R 1000:1000 /var/lib/koan
+   chmod -R u=rwX,go= /var/lib/koan/auth
+   ```
+
+5. Scale back to 1. A koan that has a `server.key` does not start on one that is not its
+   database's.
+
+For a trial restore anywhere else, leave out `auth`, whose key makes tokens that the real
+server accepts, and run `koan auth regenerate-keys` before the first start. koan may not
+start with the key missing.
+
+When the backup finds a key missing, damaged or not the database's, it uploads nothing
+until that is put right. Leave koan running meanwhile, since it still has its keys and
+may not start again without them. Move `auth` aside, put back the one from the newest
+copy with the owner and modes above, and run the backup again. Its key is not the
+database's if `koan auth regenerate-keys` has run since that copy.
+
+A backup that passes shows that the key belongs to the database only when the database
+has a verifier, the row in `koan_auth_sealing` that koan compares its key with. A server
+that has not been upgraded to a koan with `server.key` has none.
+
+Nothing else stands in for the right key. Another `ed25519.pem`, or a key koan makes
+itself, opens none of what was sealed. If the right one is lost, `koan auth regenerate-keys`
+makes new keys, deletes every app password and turns off every authenticator app.
 
 ## dïther
 

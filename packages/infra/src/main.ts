@@ -97,6 +97,9 @@ export default async function () {
   // fetched again.
   const koanPictures = createBucket("koan-pictures");
   const ditherBucket = createBucket("jaritanet-dither");
+  // A Mac's restic repository. Its password is not known here, and nothing in the
+  // cluster uses the bucket.
+  const agentBackups = createBucket("agent-backups");
 
   // sing-box nodes for the edges. The gateway and the entry nodes are prepended
   // once their transports are known, so the gateway leads the picker.
@@ -206,10 +209,12 @@ export default async function () {
   // creates the server produces this kubeconfig — no secret round-trip, and
   // nothing for a human to rotate.
   //
-  // A changed kubeconfig replaces this provider and every resource created
-  // through it, so what the value is allowed to depend on is load-bearing:
-  // @jaritanet/hetzner reads it off the box keyed on the server, not on the
-  // installer that happens to run alongside it.
+  // Replacing this provider replaces every resource created through it. With an
+  // identifier it is replaced only when that changes, so the cluster is the server
+  // it runs on, and a new kubeconfig for the same server updates the provider in
+  // place. Without one, a kubeconfig with another certificate authority counts as
+  // another cluster. The identifier has to be in the state before that happens: a
+  // deploy that adds it and changes the kubeconfig together still replaces.
   const kubeconfig = gw.k3s.kubeconfig;
   const satellites = entryNodes
     .filter((node) => node.satellite)
@@ -218,7 +223,7 @@ export default async function () {
 
   const provider = new k8s.Provider(
     "provider",
-    { kubeconfig, namespace: NAMESPACE },
+    { clusterIdentifier: gw.server.id, kubeconfig, namespace: NAMESPACE },
     {
       customTimeouts: {
         create: "5m",
@@ -767,6 +772,11 @@ exit 1`,
     // What kōan's apps are given with metamuse's address, in their settings:
     //   pulumi stack output metamuseKey --show-secrets
     metamuseKey,
+    // What restic on the Mac signs in to R2 with. The id is half of the credential.
+    agentBackupBucket: agentBackups.bucket,
+    agentBackupEndpoint: agentBackups.endpoint,
+    agentBackupAccessKeyId: pulumi.secret(agentBackups.accessKeyId),
+    agentBackupSecretAccessKey: agentBackups.secretAccessKey,
     // Per-user credentials and share URLs are delivered as individual sing-box
     // profiles (see createProfileServer), so only the shared, non-secret
     // REALITY params are surfaced as stack outputs.
