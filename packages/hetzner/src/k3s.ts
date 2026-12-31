@@ -228,6 +228,8 @@ k3s kubectl get --raw /readyz >/dev/null`,
     {
       connection,
       create: "cat /etc/rancher/k3s/k3s.yaml",
+      // A secret output is encrypted in state, and still printed as it is read.
+      logging: "none",
       triggers: [server.id, "kubeconfig-v1"],
     },
     {

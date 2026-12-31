@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read the cluster's kubeconfig without printing it. A remote command's output goes to
+  the deploy's log unless its logging is off.
 - Give an agent's installer its join token and node password on standard input, and
   read the join token without printing it. A remote command's output goes to the
   deploy's log, and one that fails quotes its whole script there.
