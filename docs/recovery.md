@@ -247,10 +247,18 @@ newest copy is too old, or when the bucket nears the 10 GB that R2 gives away. T
 bucket refuses to delete or overwrite an object for 30 days and expires it at 35.
 `mise run backups:setup` makes or repairs the bucket, the key and the credentials.
 
+A copy holds only what cannot be derived or fetched again, which comes to about 3 MB a
+night for all five services and 105 MB in the bucket. Each one is complete, so it needs
+no other copy, and whoever holds the bucket's key can delete none of the last 30 days'.
+The most that can be lost is what changed since the last run, up to a day. An
+incremental repository would store less, but it needs a password in the job that opens
+every backup, where age needs only a public key, and it has to be able to delete, which
+rules out [the lock](#agent-data-from-a-mac).
+
 | CronJob | Holds | Leaves out |
 | --- | --- | --- |
-| `netbird-backup` | Peers, policies and accounts | |
-| `koan-backup` | Accounts, keys, playlists and play history | Covers, which koan fetches again, and the music |
+| `netbird-backup` | Peers, policies, accounts and the record of changes | The geolocation databases, which NetBird downloads |
+| `koan-backup` | Accounts, keys, settings, playlists, play history, favourites, ratings and shares, and the tracks, albums and artists they name | The rest of the index, which [a scan](#koan) makes; covers, pictures and what koan looked up about the music; sign-ins; and the music |
 | `dither-backup` | Accounts, albums and the record of each image | The images, which are in the `jaritanet-dither` bucket and nowhere else |
 | `seanced-backup` | Bans, buddies, messages, open wishes, interests, rooms and the profile | History, statistics and logs, the library index, and the Soulseek login, which comes from the stack |
 | `mcp-gateway-backup` | Saved MCP logins | Sessions, and Hydra's database |
@@ -327,6 +335,11 @@ before it stops the server and keeps the previous directory beside the new one.
 Afterwards sign in and check the peers and policies. If the restored mesh fails,
 stop the Deployment and move the previous directory back before starting it.
 
+A copy has no geolocation databases, so the restore keeps those of the directory it
+replaces. With none there, the server downloads them from `pkgs.netbird.io` as it
+starts, and does not start if it cannot. `NB_DISABLE_GEOLOCATION=true` in its
+environment starts it without them.
+
 If `NETBIRD_*` fields are missing from the `pulumi` item, restore them from the
 item's history before deploying over an existing mesh.
 
@@ -350,8 +363,31 @@ database, so take both from one copy. To restore, outside a deploy:
    chmod -R u=rwX,go= /var/lib/koan/auth
    ```
 
-5. Scale back to 1. A koan that has a `server.key` does not start on one that is not its
+5. Check that the music is mounted at `/mnt/kontent/music`.
+6. Scale back to 1. A koan that has a `server.key` does not start on one that is not its
    database's.
+
+koan scans the music as it starts. Until that ends, the library holds only the tracks
+that a playlist, a play or a favourite names, and search finds nothing. The copy keeps
+those tracks' rows, because everything people made refers to a track by its row's
+number. The scan finds each file by its path, or by its tags if it has moved, and adds
+the rest of the library around them. A file that is gone takes its plays and its places
+in playlists with it, as on the live server, but koan removes nothing when much of the
+library is missing.
+
+Leave the `covers` directory where it is. koan files covers by an album's number, so it
+drops them all when it starts on a copy and makes them again. It cannot tell the second
+time the same copy is restored, so then delete what is in `covers` first.
+
+After a restore everyone signs in again, except with an API key or an app password.
+Tracks that nothing named get new identifiers, so the apps fetch the library's index
+again, and koan looks up pictures and notes on artists and albums again over the
+following days.
+
+`packages/infra/src/backup.koan.core.test.ts` restores a copy of made-up data into the
+koan that is deployed and starts it. It also fails, saying what to decide, when a new
+koan has a table or a column of the index that the copy does not know of. Until
+`apps/backup` follows, copies of that koan may not restore in full.
 
 For a trial restore anywhere else, leave out `auth`, whose key makes tokens that the real
 server accepts, and run `koan auth regenerate-keys` before the first start. koan may not
