@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Tell the two hard drives apart on the Storage dashboard. Its panels used a label
+  that node-exporter does not have, so both drives had the same name and their errors
+  were added together.
 - Deploy while a satellite node is down, and stop at once, naming the node, while a
   core one is. The metrics DaemonSets wanted a pod on kratt while it was off, so every
   deploy waited ten minutes for it and failed. A node is core unless `stack.ts` marks
