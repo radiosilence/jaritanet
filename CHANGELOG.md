@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Make a private R2 bucket, `agent-backups`, and a key that reaches only it, for restic
+  to back up agent data from a Mac. The stack's `agentBackup*` outputs hold what it
+  signs in with.
 - Identify the Kubernetes provider by the server it runs on. New certificate authorities
   for the cluster would have replaced the provider and with it everything in the
   cluster, volumes included. They now update it in place.
