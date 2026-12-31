@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Identify the Kubernetes provider by the server it runs on. New certificate authorities
+  for the cluster would have replaced the provider and with it everything in the
+  cluster, volumes included. They now update it in place.
 - Give an agent's installer its join token and node password on standard input, and
   read the join token without printing it. A remote command's output goes to the
   deploy's log, and one that fails quotes its whole script there.
