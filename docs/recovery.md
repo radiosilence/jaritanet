@@ -77,8 +77,8 @@ here. The public rule goes only once the new one is in place:
   echo "public rule removed" || echo "STOPPED: 6443 is still public"
 ```
 
-Either way, check that the port is closed. `delete-rule` fails if the live rule differs
-from the one named in any way; remove that one in the console.
+Either way, check that the port is closed. If the emergency rule is listed and the
+public one is still there, remove the public one in the console.
 
 ```sh
 hcloud firewall describe "$FW"
