@@ -37,7 +37,7 @@
     "@radiosilence/koan-pulumi": "0.89.1",
     "@radiosilence/koan-relay-pulumi": "0.1.10",
     "@radiosilence/mariastew-pulumi": "0.12.9",
-    "@radiosilence/mcp-gateway-pulumi": "0.23.3",
+    "@radiosilence/mcp-gateway-pulumi": "0.24.0",
     "@radiosilence/metamuse-pulumi": "0.12.1",
     "@radiosilence/photowalker-auth-pulumi": "0.1.1",
     "@radiosilence/seanced-pulumi": "0.52.8",
