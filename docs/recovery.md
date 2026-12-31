@@ -48,6 +48,23 @@ without complaint, leaving a duplicate, a new value or a repeated side effect.
 
 Every update's checkpoint is kept under `.pulumi/history/` in the state bucket.
 
+## A core node is down
+
+A deploy refuses to start while a [core node](architecture.md#core-and-satellite-nodes)
+is not Ready or the cluster does not answer for a minute or two, and changes
+nothing. Once the node is back, re-run the failed run, or let the next push cover it.
+
+If the repair is itself a deploy, run it by hand from a clean, current `main`. That
+includes finishing the first deploy of a new gateway that stopped before Cilium was
+installed, since a node without it is never Ready:
+
+```sh
+CORE_NODES_DOWN=warn mise run pulumi -- up --refresh -s main
+```
+
+It still waits for whatever is pinned to the missing node, and fails on that at the
+end. If the cluster does not answer at all, `--refresh` fails too, so leave it out.
+
 ## Backups
 
 A CronJob for each service below copies what could not be made again to the
