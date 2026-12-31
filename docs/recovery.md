@@ -107,9 +107,10 @@ op read "op://Personal/jaritanet backup key/password" | age -d -i - copy.age | t
 
 The copies hold password hashes and keys, so delete them afterwards. What each
 service seals in its database opens only with its key in the stack's state, which is
-in the `jaritanet-state` bucket.
+in the `jaritanet-state` bucket. koan's key is in its copy instead.
 
-To put a SQLite database back, outside a deploy:
+To put a SQLite database back, outside a deploy, except koan's, whose key has to go
+back [with it](#koan) before koan starts:
 
 1. Stop the service with `kubectl scale -n jaritanet deployment/<service> --replicas=0`
    and wait for its pod to go.
@@ -146,9 +147,44 @@ item's history before deploying over an existing mesh.
 
 ## koan
 
-Put `auth`, `config.toml` and `config.local.toml` back with the database, whichever
-exist, moving the old ones aside first. For a trial restore anywhere else, leave out
-`auth/`: its key signs tokens the real server accepts.
+koan's keys are in its `auth` directory: in `server.key`, or in `ed25519.pem` alone in
+a copy from before koan had the other. The app passwords and authenticator apps in its
+database open only with the key they were sealed under. The key has to belong to the
+database, so take both from one copy. To restore, outside a deploy:
+
+1. Stop koan with `kubectl scale -n jaritanet deployment/koan --replicas=0` and wait for
+   its pod to go.
+2. In `/var/lib/koan` on lady, move aside `koan.db`, its `-wal` and `-shm`, `auth`,
+   `config.toml` and `config.local.toml`, whichever exist.
+3. Move in everything from the copy, and nothing from what was moved aside. koan would
+   use an old `server.key` rather than the PEM in the copy.
+4. As root, give the files to koan's user and close the keys to everyone else:
+
+   ```sh
+   chown -R 1000:1000 /var/lib/koan
+   chmod -R u=rwX,go= /var/lib/koan/auth
+   ```
+
+5. Scale back to 1. A koan that has a `server.key` does not start on one that is not its
+   database's.
+
+For a trial restore anywhere else, leave out `auth`, whose key makes tokens that the real
+server accepts, and run `koan auth regenerate-keys` before the first start. koan may not
+start with the key missing.
+
+When the backup finds a key missing, damaged or not the database's, it uploads nothing
+until that is put right. Leave koan running meanwhile, since it still has its keys and
+may not start again without them. Move `auth` aside, put back the one from the newest
+copy with the owner and modes above, and run the backup again. Its key is not the
+database's if `koan auth regenerate-keys` has run since that copy.
+
+A backup that passes shows that the key belongs to the database only when the database
+has a verifier, the row in `koan_auth_sealing` that koan compares its key with. A server
+that has not been upgraded to a koan with `server.key` has none.
+
+Nothing else stands in for the right key. Another `ed25519.pem`, or a key koan makes
+itself, opens none of what was sealed. If the right one is lost, `koan auth regenerate-keys`
+makes new keys, deletes every app password and turns off every authenticator app.
 
 ## dïther
 
