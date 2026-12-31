@@ -51,8 +51,8 @@ export const VPN_ENTRY_LABEL = "jaritanet.radiosilence.dev/vpn-entry";
  * The taint reserving a node for the VPN. An entry node exists to be an entry,
  * and an untainted 2 GB box with nothing requested on it is exactly where the
  * scheduler puts an unconstrained pod (nodes.ts tells how Hydra ended up on
- * the home box). The transports, exits and the cluster's own DaemonSets
- * tolerate it; nothing else does.
+ * the home box). The transports, exits, metrics collectors and the cluster's own
+ * DaemonSets tolerate it; nothing else does.
  */
 export const VPN_RESERVED_TAINT = "jaritanet.radiosilence.dev/vpn-only";
 
@@ -249,6 +249,7 @@ export const entryNodes = z.array(EntryNodeConfSchema).parse([
     ipv6: "2a04:6f00:4::71",
     country: "EE",
     installed: "2026-11-30",
+    satellite: true,
     reality: {
       altPorts: REALITY_ALT_PORTS,
       xhttpRealityPort: XHTTP_REALITY_PORT,
