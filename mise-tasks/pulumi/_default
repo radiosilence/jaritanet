@@ -89,5 +89,8 @@ fi
 # A checkpoint is written in full after every step of an update and copied into
 # the stack's history once per update; compressed, each is a sixth the size.
 export PULUMI_DIY_BACKEND_GZIP=true
+# After an update Pulumi copies the new state to `.pulumi/history/` and again to
+# `.pulumi/backups/`. One is enough.
+export PULUMI_DIY_BACKEND_DISABLE_CHECKPOINT_BACKUPS=true
 
 exec pulumi "$@"

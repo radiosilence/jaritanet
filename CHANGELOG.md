@@ -8,6 +8,10 @@
   puts back the file it replaced, and it no longer hides a failed reload.
 - Describe closing the Kubernetes API in an emergency, and the ways into sympathy
   through Hetzner.
+- Expire Pulumi's copies of past states after 14 days, and write one copy per deploy
+  instead of two. They had reached 950 MB of the 10 GB that R2 gives away. Run
+  `mise run pulumi:bootstrap` once to set the expiry on the existing bucket.
+- Let kōan keep 1 GB of artists' pictures in R2 instead of 5 GB, for the same reason.
 - Make a private R2 bucket, `agent-backups`, and a key that reaches only it, for restic
   to back up agent data from a Mac. The stack's `agentBackup*` outputs hold what it
   signs in with.

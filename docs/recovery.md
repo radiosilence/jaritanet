@@ -122,7 +122,29 @@ The refresh cannot find what was created. A resource with a fixed name fails to
 create again, while an auto-named one, a `random` value or a command runs again
 without complaint, leaving a duplicate, a new value or a repeated side effect.
 
-Every update's checkpoint is kept under `.pulumi/history/` in the state bucket.
+The state after each update is kept for 14 days under `.pulumi/history/jaritanet/` in
+the state bucket, and `pulumi stack history` goes back as far. The current state, in
+`.pulumi/stacks/jaritanet/`, never expires. Nor does the `.bak` beside it, which holds
+the state before the last write and is the only past one left after 14 days without a
+deploy. `mise run pulumi:bootstrap` sets the expiry.
+
+To go back to an older state, with no deploy running, import one of those checkpoints.
+Its name holds the time of the update, in nanoseconds. `CLOUDFLARE_ACCOUNT_ID` has to be
+set as under [Backups](#backups).
+
+```sh
+umask 077
+mise run pulumi -- stack export -s main --file "$PWD/current.json"
+cf r2 objects list --bucket-name jaritanet-state --prefix .pulumi/history/jaritanet/main/
+cf r2 objects get .pulumi/history/jaritanet/main/main-<time>.checkpoint.json.gz --bucket-name jaritanet-state |
+  gunzip > older.json
+mise run pulumi -- stack import -s main --file "$PWD/older.json"
+mise run pulumi -- preview --refresh -s main
+```
+
+This changes what Pulumi remembers and nothing that it made. What was created after that
+update is missing from the older state, so import or delete it as after a deploy that
+died. Importing `current.json` undoes the step. Delete both files afterwards.
 
 ## A core node is down
 
