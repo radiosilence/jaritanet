@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Give an agent's installer its join token and node password on standard input, and
+  read the join token without printing it. A remote command's output goes to the
+  deploy's log, and one that fails quotes its whole script there.
 - Agree a post-quantum key between every two NetBird clients that support it, so
   mesh traffic recorded today cannot be decrypted by a later quantum computer. Only
   clients with a setting of their own did, which the servers' script turns on.
