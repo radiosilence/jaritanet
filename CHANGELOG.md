@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Agree a post-quantum key between every two NetBird clients that support it, so
+  mesh traffic recorded today cannot be decrypted by a later quantum computer. Only
+  clients with a setting of their own did, which the servers' script turns on.
 - Accept a koan backup that has `auth/server.key`, which the next koan keeps its
   secrets in, and refuse one whose key is missing, damaged or not the one its database
   was sealed under. The check wanted the Ed25519 key, which a new server does not have.
