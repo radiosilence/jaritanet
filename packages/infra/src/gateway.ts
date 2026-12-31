@@ -4,6 +4,7 @@ import {
   createAutomaticPatching,
   createJournalLimit,
   createK3s,
+  createKeyOnlySsh,
   createMainlineKernel,
   createNetworkHardening,
   createNetworkTuning,
@@ -148,9 +149,10 @@ export function createGateway(
     metricsDir: TEXTFILE_DIR,
   });
 
-  if (adminSshKey) {
-    createAdminSshAccess("gateway", connection, server, adminSshKey);
-  }
+  const adminSsh = adminSshKey
+    ? [createAdminSshAccess("gateway", connection, server, adminSshKey)]
+    : [];
+  createKeyOnlySsh("gateway", connection, server, adminSsh);
 
   const apiHost = server.ipv4Address;
   const k3s = createK3s(connection, server, gateway.k3s, apiHost, clusterName);

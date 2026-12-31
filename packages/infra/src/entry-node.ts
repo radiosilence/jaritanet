@@ -50,7 +50,6 @@ export function createEntryNode(
     node.installed,
     opts.dependsOn,
   );
-  createKeyOnlySsh(name, connection, server);
   const firewall = createHostFirewall(name, connection, server, {
     tcp: [
       ...(node.site ? [80] : []),
@@ -80,9 +79,10 @@ export function createEntryNode(
   // No Ubuntu Pro: the box may be Debian, and a seat is not worth spending on
   // a machine this stack does not own.
   createAutomaticPatching(name, connection, server);
-  if (opts.adminSshKey) {
-    createAdminSshAccess(name, connection, server, opts.adminSshKey);
-  }
+  const adminSsh = opts.adminSshKey
+    ? [createAdminSshAccess(name, connection, server, opts.adminSshKey)]
+    : [];
+  createKeyOnlySsh(name, connection, server, adminSsh);
 
   // A box that was an edge before it was a node still runs the edge's systemd
   // transports, which hold :443 and the hy2 ports the DaemonSets need. Stopped
