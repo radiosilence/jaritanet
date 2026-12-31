@@ -52,6 +52,24 @@ the state bucket, and `pulumi stack history` goes back as far. The current state
 the state before the last write and is the only past one left after 14 days without a
 deploy. `mise run pulumi:bootstrap` sets the expiry.
 
+To go back to an older state, with no deploy running, import one of those checkpoints.
+Its name holds the time of the update, in nanoseconds. `CLOUDFLARE_ACCOUNT_ID` has to be
+set as under [Backups](#backups).
+
+```sh
+umask 077
+mise run pulumi -- stack export -s main --file "$PWD/current.json"
+cf r2 objects list --bucket-name jaritanet-state --prefix .pulumi/history/jaritanet/main/
+cf r2 objects get .pulumi/history/jaritanet/main/main-<time>.checkpoint.json.gz --bucket-name jaritanet-state |
+  gunzip > older.json
+mise run pulumi -- stack import -s main --file "$PWD/older.json"
+mise run pulumi -- preview --refresh -s main
+```
+
+This changes what Pulumi remembers and nothing that it made. What was created after that
+update is missing from the older state, so import or delete it as after a deploy that
+died. Importing `current.json` undoes the step. Delete both files afterwards.
+
 ## A core node is down
 
 A deploy refuses to start while a [core node](architecture.md#core-and-satellite-nodes)
@@ -127,6 +145,19 @@ back [with it](#koan) before koan starts:
 | koan | `/var/lib/koan/koan.db` on lady |
 | dïther | `/var/lib/dither/state/dither.db` on sympathy |
 | séanced | `/var/lib/slsk/data/slsk.db` on lady |
+
+### Agent data from a Mac
+
+`agent-backups` is a [restic](https://restic.net) repository written from a Mac, not by
+the cluster. The stack makes the bucket and a key for its objects, and gives them as the
+outputs `agentBackupBucket`, `agentBackupEndpoint`, `agentBackupAccessKeyId` and
+`agentBackupSecretAccessKey`. The repository's password is only in 1Password, and
+without it no backup there can be read.
+
+The bucket has no lock, so whoever holds the key can delete the backups. R2 counts a
+lock's days from an object's upload, and restic keeps using the packs it uploaded
+first, so a lock would expire on the data that every later snapshot needs. Meanwhile
+restic would spend up to 15 minutes retrying each locked file it tried to prune.
 
 ## NetBird
 

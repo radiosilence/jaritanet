@@ -35,6 +35,8 @@ const PROTECTED = new Set([
 
   // dïther's images, which are nowhere else.
   "cloudflare:index/r2Bucket:R2Bucket::jaritanet-dither",
+  // Backups of what was only on a Mac.
+  "cloudflare:index/r2Bucket:R2Bucket::agent-backups",
 
   // Keys that stored data is encrypted with, and the password that database
   // was created with.

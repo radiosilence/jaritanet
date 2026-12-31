@@ -2,7 +2,9 @@
 #MISE description="Make or repair what Pulumi needs before it can run: the state bucket and its token, the 1Password vault, CI's service account, and the GitHub environments"
 #
 # Each step looks before it makes anything, so a second run changes nothing and
-# a run that stopped partway finishes the job.
+# a run that stopped partway finishes the job. The exception is the bucket's
+# expiry: every run replaces all of the bucket's lifecycle rules, so one added by
+# hand is lost.
 #
 # - The JARITANET vault, and in it the `pulumi` item `mise run pulumi` reads.
 # - `PULUMI_CONFIG_PASSPHRASE`, generated once and never replaced: the secrets
