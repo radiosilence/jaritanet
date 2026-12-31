@@ -2,7 +2,7 @@ import * as pulumi from "@pulumi/pulumi";
 import { expect, it } from "vitest";
 import { createHostCommand } from "./host-command.ts";
 
-it("replaces the command when its script or input changes, since an update runs neither", async () => {
+it("replaces the command when its script, input or a trigger changes, since an update runs nothing", async () => {
   await pulumi.runtime.setMocks({
     call: (args) => args.inputs,
     newResource: ({ inputs, name }) => ({ id: name, state: inputs }),
@@ -30,7 +30,12 @@ it("replaces the command when its script or input changes, since an update runs 
       ],
     },
   );
-  expect(options.replaceOnChanges).toEqual(["create", "stdin"]);
+  // The provider's own class adds the triggers. The connection is not among them.
+  expect(options.replaceOnChanges?.toSorted()).toEqual([
+    "create",
+    "stdin",
+    "triggers[*]",
+  ]);
   expect(props).toMatchObject({
     create: "apt-get update",
     update: "cat >/dev/null",
