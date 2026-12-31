@@ -383,7 +383,10 @@ export async function takeSnapshot({ copy, validate }: Service, pause = 5000) {
   };
   try {
     return await attempt();
-  } catch {
+  } catch (error) {
+    // As text, since the error of a failed command also holds what it had written,
+    // which can be the copy.
+    console.error(`Copying again: ${error}`);
     await setTimeout(pause);
     return attempt();
   }

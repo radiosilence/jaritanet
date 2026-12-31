@@ -175,8 +175,12 @@ start with the key missing.
 When the backup finds a key missing, damaged or not the database's, it uploads nothing
 until that is put right. Leave koan running meanwhile, since it still has its keys and
 may not start again without them. Move `auth` aside, put back the one from the newest
-copy with the owner and modes above, and run the backup again to check that it belongs
-to the database. It does not if `koan auth regenerate-keys` has run since that copy.
+copy with the owner and modes above, and run the backup again. Its key is not the
+database's if `koan auth regenerate-keys` has run since that copy.
+
+A backup that passes shows that the key belongs to the database only when the database
+has a verifier, the row in `koan_auth_sealing` that koan compares its key with. A server
+that has not been upgraded to a koan with `server.key` has none.
 
 Nothing else stands in for the right key. Another `ed25519.pem`, or a key koan makes
 itself, opens none of what was sealed. If the right one is lost, `koan auth regenerate-keys`

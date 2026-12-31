@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import {
   createHash,
   generateKeyPairSync,
@@ -17,6 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { format } from "node:util";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   copyKoan,
@@ -35,7 +37,10 @@ beforeEach(() => {
   mkdirSync(from);
   mkdirSync(to);
 });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+  vi.restoreAllMocks();
+  rmSync(root, { recursive: true, force: true });
+});
 
 const pemOf = ({ privateKey }: { privateKey: KeyObject }) =>
   privateKey.export({ type: "pkcs8", format: "pem" }).toString();
@@ -231,19 +236,47 @@ const copyDuring = (races: number) => {
   return copy;
 };
 
+const mockLog = () => vi.spyOn(console, "error").mockImplementation(() => {});
+
 it("copies again when the keys changed during the copy", async () => {
+  const log = mockLog();
   const copy = copyDuring(1);
   const snapshot = await takeSnapshot({ copy, validate: validateKoan }, 0);
   expect(copy).toHaveBeenCalledTimes(2);
+  expect(log.mock.calls).toEqual([
+    ["Copying again: Error: koan's server.key is not its database's"],
+  ]);
   expect(() => validateKoan(snapshot)).not.toThrow();
 });
 
 it("fails when a second copy does not match either", async () => {
+  mockLog();
   const copy = copyDuring(2);
   await expect(
     takeSnapshot({ copy, validate: validateKoan }, 0),
   ).rejects.toThrow(/^koan's server\.key is not its database's$/);
   expect(copy).toHaveBeenCalledTimes(2);
+});
+
+it("logs why a first copy failed, and not what its command had written", async () => {
+  const log = mockLog();
+  const copy = vi.fn(() => {
+    if (copy.mock.calls.length > 1) return;
+    execFileSync("sh", ["-c", "cat; echo reason >&2; exit 1"], {
+      input: "contents",
+      encoding: "utf8",
+      stdio: "pipe",
+    });
+  });
+  await takeSnapshot({ copy, validate: () => {} }, 0);
+  const lines = log.mock.calls.map((line) => format(...line));
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toMatch(
+    /^Copying again: Error: Command failed: .*\nreason\n$/,
+  );
+  expect(lines[0]).not.toContain("contents");
+  const [logged = 0] = log.mock.invocationCallOrder;
+  expect(logged).toBeLessThan(copy.mock.invocationCallOrder[1] ?? 0);
 });
 
 it("copies server.key as private as it was", async () => {
