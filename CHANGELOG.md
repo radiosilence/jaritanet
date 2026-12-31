@@ -12,7 +12,8 @@
   26.04, whose OpenSSH prints `PermitRootLogin` by another name. When it fails it now
   puts back the file it replaced, and it no longer hides a failed reload.
 - Describe closing the Kubernetes API in an emergency, and the ways into sympathy
-  through Hetzner.
+  through Hetzner. The commands leave the public rule alone unless the one that admits
+  kratt and lady is in place, and do not depend on a service that sympathy runs.
 - Expire Pulumi's copies of past states after 14 days, and write one copy per deploy
   instead of two. They had reached 950 MB of the 10 GB that R2 gives away. Run
   `mise run pulumi:bootstrap` once to set the expiry on the existing bucket.
