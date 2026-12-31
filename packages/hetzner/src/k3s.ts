@@ -225,6 +225,10 @@ k3s kubectl get --raw /readyz >/dev/null`,
     {
       connection,
       create: "cat /etc/rancher/k3s/k3s.yaml",
+      // A secret output is encrypted in state, and still printed as it is read.
+      // A session that breaks after the output prints it even so, in its error:
+      // check the log of a failed read for credentials.
+      logging: "none",
       triggers: [server.id, "kubeconfig-v1"],
     },
     {
@@ -232,6 +236,12 @@ k3s kubectl get --raw /readyz >/dev/null`,
       // Cluster-admin client certificate and key. Pulumi persists every
       // resource output to state, so without this it is stored in the clear.
       additionalSecretOutputs: ["stdout"],
+      // Neither changes what is read, so an edit to one waits for the next read
+      // rather than cause it. Any other edit replaces the command, which takes
+      // both from here: an update would take them from the state, and print the
+      // kubeconfig if it was last read without `logging`.
+      ignoreChanges: ["connection", "logging"],
+      replaceOnChanges: ["*"],
     },
   );
 

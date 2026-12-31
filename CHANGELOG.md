@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Read the cluster's kubeconfig without printing it. A remote command's output goes to
+  the deploy's log unless its logging is off. This does not read it again: it holds from
+  the next time something does. A read whose connection breaks after the output still
+  prints it, in its error.
+- Describe what to do after k3s is uninstalled or its server is rebuilt from Hetzner's
+  console. None of the commands that set k3s up run again by themselves.
 - Back up only what cannot be derived or fetched again: about 3 MB a night instead of
   84 MB, so 105 MB in the bucket instead of the 2.9 GB it was heading for. koan's copy
   leaves out what a scan makes and NetBird's its geolocation databases. koan has to scan

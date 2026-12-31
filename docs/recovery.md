@@ -192,6 +192,52 @@ CORE_NODES_DOWN=warn mise run pulumi -- up --refresh -s main
 It still waits for whatever is pinned to the missing node, and fails on that at the
 end. If the cluster does not answer at all, `--refresh` fails too, so leave it out.
 
+## A new cluster on the same server
+
+An uninstall of k3s and a rebuild from Hetzner's console both keep the server's id, so
+Pulumi sees no change. The commands that set k3s up do not run again by themselves,
+nor do the agents' joins, and every deploy fails because the old cluster does not
+answer.
+
+1. Bump the tag of `k3s-kubeconfig` in `packages/hetzner/src/k3s.ts` and merge it. CI's
+   deploy of it fails and changes nothing.
+2. After a rebuild, run `systemctl stop k3s-agent netbird` on kratt and lady. NetBird's
+   store went with the disk, and [no peer may connect](#netbird) until it is restored.
+3. From a clean, current `main`, run the set-up commands again in the deploy that drops
+   the old cluster's resources from the state. It leaves out kratt's join, and fails at
+   the end on what is pinned to lady:
+
+   ```sh
+   command=urn:pulumi:main::jaritanet::command:remote:Command
+   CORE_NODES_DOWN=warn PULUMI_K8S_DELETE_UNREACHABLE=true \
+     mise run pulumi -- up --refresh -s main \
+     --replace "${command}::k3s-node-config" \
+     --replace "${command}::k3s-install" \
+     --replace "${command}::k3s-agent-token" \
+     --exclude "${command}::kratt-k3s-agent" --exclude-dependents
+   ```
+
+   After a rebuild, replace every other command that configures sympathy too, which
+   `mise run pulumi -- stack -s main --show-urns` lists.
+4. Restore the data. An uninstall takes only [the MCP gateway's Postgres](#the-mcp-gateway),
+   whose volume is in k3s's own directory. A rebuild takes everything on sympathy:
+   restore [NetBird](#netbird) first, run `systemctl start netbird` on kratt and lady,
+   and then restore [the rest](#backups).
+5. Save the new [server token](#the-clusters-two-tokens).
+6. On lady, put the token from `/var/lib/rancher/k3s/server/agent-token` on sympathy
+   into `/etc/systemd/system/k3s-agent.service.env`, and restart `k3s-agent`.
+7. Merge nothing that deploys until lady is Ready, then re-run the deploy in CI. Before
+   lady has joined, nothing refuses it. The deploy joins kratt, whose token has changed,
+   and finishes what waited for either node.
+
+All of step 3 belongs in one deploy. With the new tag but not
+`PULUMI_K8S_DELETE_UNREACHABLE` it fails, or without `--refresh` reports success and
+leaves the cluster empty. Never set that variable while the old cluster still runs: its
+resources would leave the state and stay in the cluster.
+
+Steps 3 and 7 were tried after an uninstall on a throwaway server, with a stand-in for
+kratt's join. The rest has not been tried.
+
 ## Backups
 
 A CronJob for each service below copies what could not be made again to the
