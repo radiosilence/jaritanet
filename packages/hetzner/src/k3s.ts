@@ -234,6 +234,12 @@ k3s kubectl get --raw /readyz >/dev/null`,
       // Cluster-admin client certificate and key. Pulumi persists every
       // resource output to state, so without this it is stored in the clear.
       additionalSecretOutputs: ["stdout"],
+      // Neither changes what is read, so an edit to one waits for the next read
+      // rather than cause it. That read has to be a replacement, which takes both
+      // from here: an update would take them from the state, and print the
+      // kubeconfig if it was last read without `logging`.
+      ignoreChanges: ["connection", "logging"],
+      replaceOnChanges: ["create"],
     },
   );
 

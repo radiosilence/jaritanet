@@ -163,6 +163,39 @@ CORE_NODES_DOWN=warn mise run pulumi -- up --refresh -s main
 It still waits for whatever is pinned to the missing node, and fails on that at the
 end. If the cluster does not answer at all, `--refresh` fails too, so leave it out.
 
+## A new cluster on the same server
+
+An uninstall of k3s and a rebuild from Hetzner's console both keep the server's id, so
+Pulumi sees no change. The commands that set k3s up do not run again by themselves,
+nor do the agents' joins, and every deploy fails because the old cluster does not
+answer.
+
+1. Bump the tag of `k3s-kubeconfig` in `packages/hetzner/src/k3s.ts` and merge it. CI's
+   deploy of it fails and changes nothing.
+2. From a clean, current `main`, run those commands again in the deploy that drops the
+   old cluster's resources from the state:
+
+   ```sh
+   command=urn:pulumi:main::jaritanet::command:remote:Command
+   CORE_NODES_DOWN=warn PULUMI_K8S_DELETE_UNREACHABLE=true \
+     mise run pulumi -- up --refresh -s main \
+     --replace "${command}::k3s-node-config" \
+     --replace "${command}::k3s-install" \
+     --replace "${command}::k3s-agent-token" \
+     --replace "${command}::kratt-k3s-agent"
+   ```
+
+   After a rebuild, add every other command that configures sympathy, which
+   `mise run pulumi -- stack -s main --show-urns` lists.
+3. On lady, put the token from `/var/lib/rancher/k3s/server/agent-token` on sympathy
+   into `/etc/systemd/system/k3s-agent.service.env`, and restart `k3s-agent`.
+
+All of step 2 belongs in one deploy. With the new tag but not
+`PULUMI_K8S_DELETE_UNREACHABLE` it fails, or without `--refresh` reports success and
+leaves the cluster empty. Never set that variable while the old cluster still runs: its
+resources would leave the state and stay in the cluster. This was tried on a throwaway
+server with one set-up command and no agents.
+
 ## Backups
 
 A CronJob for each service below copies what could not be made again to the

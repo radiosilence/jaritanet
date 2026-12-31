@@ -3,7 +3,10 @@
 ## Unreleased
 
 - Read the cluster's kubeconfig without printing it. A remote command's output goes to
-  the deploy's log unless its logging is off.
+  the deploy's log unless its logging is off. This does not read it again: it holds from
+  the next time something does.
+- Describe what to do after k3s is uninstalled or its server is rebuilt from Hetzner's
+  console. None of the commands that set k3s up run again by themselves.
 - Refuse SSH passwords on sympathy, as on kratt. Nothing in the stack said so, and
   Hetzner's console can give root a password at any time. The command failed on Ubuntu
   26.04, whose OpenSSH prints `PermitRootLogin` by another name. When it fails it now
