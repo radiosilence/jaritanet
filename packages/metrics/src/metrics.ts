@@ -98,6 +98,22 @@ export function createMetrics(
   const conf = MetricsConfSchema.parse(confArgs);
   const opts = { provider };
 
+  // Named rather than `Exists` for any taint, which covers the taints of a node
+  // that is down: Kubernetes would then still want a pod there and a deploy would
+  // wait for it. Kubernetes itself keeps a DaemonSet's running pods on such a node.
+  const tolerations = conf.nodeTaints.map((key) => ({
+    key,
+    operator: "Exists",
+  }));
+
+  // The pod on a node that is down cannot finish terminating and counts as
+  // unavailable all the while, so a limit no higher than the number of such nodes
+  // would hold the update back everywhere.
+  const updateStrategy = {
+    type: "RollingUpdate",
+    rollingUpdate: { maxUnavailable: conf.nodesDown + 1, maxSurge: 0 },
+  };
+
   // --- Storage -------------------------------------------------------------
   // Recreate, not RollingUpdate: two replicas cannot share one data directory,
   // and the replacement would sit Pending on a volume the outgoing pod holds.
@@ -222,6 +238,7 @@ export function createMetrics(
       metadata: { name: NODE_EXPORTER, namespace },
       spec: {
         selector: { matchLabels: { app: NODE_EXPORTER } },
+        updateStrategy,
         template: {
           metadata: { labels: { app: NODE_EXPORTER } },
           spec: {
@@ -231,10 +248,9 @@ export function createMetrics(
             hostNetwork: true,
             dnsPolicy: "ClusterFirstWithHostNet",
             automountServiceAccountToken: false,
-            // Every node, including one that arrives tainted later. A machine
-            // with no exporter is a machine with no history, which is the
-            // failure this exists to end.
-            tolerations: [{ operator: "Exists" }],
+            // Every node that is up. A machine with no exporter is a machine
+            // with no history, which is the failure this exists to end.
+            tolerations,
             containers: [
               {
                 name: "node-exporter",
@@ -362,6 +378,7 @@ export function createMetrics(
       metadata: { name: VMAGENT, namespace },
       spec: {
         selector: { matchLabels: { app: VMAGENT } },
+        updateStrategy,
         template: {
           metadata: {
             labels: { app: VMAGENT },
@@ -385,7 +402,7 @@ export function createMetrics(
             // Wherever node-exporter runs, since each agent scrapes only its
             // own node: a tainted node without one keeps an exporter nobody
             // reads.
-            tolerations: [{ operator: "Exists" }],
+            tolerations,
             containers: [
               {
                 name: "vmagent",
