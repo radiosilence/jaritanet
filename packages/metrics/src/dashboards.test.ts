@@ -35,15 +35,19 @@ describe("dashboardFiles", () => {
    * `sdb` is whichever external was enumerated second this boot. A panel keyed
    * on it graphs a different disk after a replug and raises nothing — so where
    * a mountpoint exists it is used, and where one does not the panel says so.
+   * A graph names its series in the legend, and a table its rows in a column.
    */
   it("admits it when a panel is keyed on a kernel device name", () => {
     const keyedOnDevice = dashboards
       .filter((d) => ["jaritanet-disks", "jaritanet-disk-io"].includes(d.uid))
       .flatMap((d) => d.panels);
     for (const panel of keyedOnDevice) {
-      const byDevice = panel.targets.some((t: { legendFormat: string }) =>
-        t.legendFormat.includes("{{device}}"),
-      );
+      const byDevice =
+        panel.type === "table"
+          ? panel.transformations[0].options.include.names.includes("device")
+          : panel.targets.some((t: { legendFormat: string }) =>
+              t.legendFormat.includes("{{device}}"),
+            );
       if (byDevice)
         expect(panel.description, panel.title).toMatch(/enumeration/);
     }
