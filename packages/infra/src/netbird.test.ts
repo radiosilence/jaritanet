@@ -136,9 +136,7 @@ it("copies koan's database in use, its keys and settings, and nothing else", asy
     mkdirSync(dir);
   const db = new DatabaseSync(join(from, "koan.db"));
   try {
-    db.exec(
-      "PRAGMA journal_mode = WAL; CREATE TABLE users(id); CREATE TABLE api_keys(device_key)",
-    );
+    db.exec("PRAGMA journal_mode = WAL; CREATE TABLE users(id)");
     writeFileSync(join(from, "auth", ".gitignore"), "*");
     writeFileSync(
       join(from, "auth", "ed25519.pem"),

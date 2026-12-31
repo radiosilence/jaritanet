@@ -3,8 +3,10 @@
 ## Unreleased
 
 - Accept a koan backup that has `auth/server.key`, which the next koan keeps its
-  secrets in, and refuse one where that file is damaged or known to be lost. The check
-  wanted the Ed25519 key, which a new server does not have.
+  secrets in, and refuse one whose key is missing, damaged or not the one its database
+  was sealed under. The check wanted the Ed25519 key, which a new server does not have.
+- Copy a service again before reporting that its backup failed the check, since koan can
+  be given new keys between its database being copied and its keys.
 - Add a Grafana dashboard that shows which app is making a node's disks busy, opening
   on lady's hard drives. The others showed only that a disk was busy.
 - Describe restoring the MCP gateway once it and Hydra each have a Postgres user. The

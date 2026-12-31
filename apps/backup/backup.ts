@@ -6,7 +6,7 @@
  * Imports nothing outside Node, since the image holds only this file.
  */
 import { execFileSync } from "node:child_process";
-import { createPrivateKey } from "node:crypto";
+import { createHash, createPrivateKey, hkdfSync } from "node:crypto";
 import {
   copyFileSync,
   cpSync,
@@ -232,42 +232,93 @@ export const validateSnapshot = (input: Buffer) =>
   });
 
 /**
- * What koan writes to `server.key`: a secret for tokens and one for sealing, of 32
- * bytes or more. The last newline is required because koan would use a sealing
- * secret that was cut short, and open nothing with it.
+ * Whether `pem` is an Ed25519 private key that koan would take. The PEM koan made
+ * holds the public key after the private one, and koan refuses a pair that does not
+ * match, which Node reads without complaint.
  */
-const KOAN_KEYS =
-  /^tokens (?:[\da-fA-F]{2}){32,}\r?\nsealing (?:[\da-fA-F]{2}){32,}\r?\n\s*$/;
+function isEd25519(pem: Buffer) {
+  try {
+    const { crv, x } = createPrivateKey(pem).export({ format: "jwk" });
+    const body = pem.toString("latin1").split("-----")[2] ?? "";
+    const der = Buffer.from(body, "base64");
+    // The fifth byte is the version, which is 0 for a private key alone.
+    const paired =
+      der[4] === 0 || der.toString("base64url", der.length - 32) === x;
+    return crv === "Ed25519" && paired;
+  } catch {
+    return false;
+  }
+}
 
 /**
- * Throws unless the archive holds an intact database with a user, and the keys koan
- * would use. Without them it makes new ones, which can open nothing sealed before.
+ * koan's `server.key`, which koan takes only as it writes it: two secrets that are
+ * not all zeros, and the SHA-256 of their lines.
+ */
+const SERVER_KEY =
+  /^(tokens (?!0{64})[\da-f]{64}\nsealing (?!0{64})((?:[\da-f]{2}){32,})\n)sha256 ([\da-f]{64})\n$/;
+
+/**
+ * The secret in a `server.key` that seals what koan's database holds, or nothing if
+ * koan would refuse the file. It is 32 bytes, or the PEM of a server that had one.
+ */
+function sealingSecret(file: Buffer) {
+  const [, secrets = "", hex = "", digest] =
+    SERVER_KEY.exec(file.toString("latin1")) ?? [];
+  if (createHash("sha256").update(secrets).digest("hex") !== digest) return;
+  const secret = Buffer.from(hex, "hex");
+  if (secret.length === 32 || isEd25519(secret)) return secret;
+}
+
+/** What koan's database holds to know its sealing secret by, once koan has put it there. */
+function koanVerifier(path: string) {
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    const table =
+      "SELECT 1 FROM sqlite_schema WHERE name = 'koan_auth_sealing'";
+    if (!db.prepare(table).get()) return;
+    return db.prepare("SELECT verifier FROM koan_auth_sealing").get()?.verifier;
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Throws unless the archive holds an intact database with a user, and the key that
+ * opens what the database holds sealed.
  *
- * Those are in `server.key` if it exists, whatever else does. A server from before
- * that file has only `ed25519.pem`, which stays when it is upgraded, so an upgraded
- * server that lost `server.key` has the same files. The database tells them apart
- * once a device has registered a key longer than an Ed25519 one, 44 characters in
- * base64, since only a server with a `server.key` accepts those.
+ * That key is in `server.key` if there is one. A server from before that file has
+ * `ed25519.pem` alone. An upgraded one keeps the PEM, and makes a lost `server.key`
+ * from it again, but only if its database was sealed under that PEM. A database with
+ * no verifier is from before `server.key`, or was copied while koan was getting new
+ * keys, when nothing in it is sealed.
  */
 export const validateKoan = (input: Buffer) =>
   inspect(input, (dir) => {
-    const db = join(dir, "koan.db");
-    if (!checkDatabase(db, "SELECT 1 FROM users"))
+    const path = join(dir, "koan.db");
+    if (!checkDatabase(path, "SELECT 1 FROM users"))
       throw new Error("koan's database has no users");
+    const verifier = koanVerifier(path);
+    const opens = (secret: Buffer) =>
+      verifier === undefined ||
+      verifier ===
+        Buffer.from(
+          hkdfSync("sha256", secret, "koan", "sealing key check v1", 32),
+        ).toString("hex");
     const key = join(dir, "auth", "server.key");
     const pem = join(dir, "auth", "ed25519.pem");
     if (existsSync(key)) {
-      if (!KOAN_KEYS.test(readFileSync(key, "utf8")))
-        throw new Error("koan's server.key is empty or damaged");
+      const secret = sealingSecret(readFileSync(key));
+      if (!secret) throw new Error("koan's server.key is damaged");
+      if (!opens(secret))
+        throw new Error("koan's server.key is not its database's");
       return;
     }
     if (!existsSync(pem))
       throw new Error("koan has neither a server.key nor an ed25519.pem");
-    createPrivateKey(readFileSync(pem));
-    if (
-      checkDatabase(db, "SELECT 1 FROM api_keys WHERE length(device_key) > 44")
-    )
-      throw new Error("koan was upgraded, but its server.key is missing");
+    const secret = readFileSync(pem);
+    if (!isEd25519(secret))
+      throw new Error("koan's ed25519.pem is not an Ed25519 private key");
+    if (!opens(secret)) throw new Error("koan's server.key is missing");
   });
 
 /** Throws unless the archive holds an intact database with a user. */
@@ -308,13 +359,37 @@ const env = (name: string) => {
   return value;
 };
 
-const services = new Map<
-  string,
-  {
-    copy: (dir: string) => void | Promise<void>;
-    validate: (snapshot: Buffer) => unknown;
+type Service = {
+  copy: (dir: string) => void | Promise<void>;
+  validate: (snapshot: Buffer) => unknown;
+};
+
+/**
+ * Packs a copy that passes the service's check. One that fails is made again, once,
+ * since the server can change files that belong together after one is copied and
+ * before the other is, as koan does its database and key when it is given new keys.
+ */
+export async function takeSnapshot({ copy, validate }: Service, pause = 5000) {
+  const attempt = async () => {
+    const dir = mkdtempSync(join(tmpdir(), "state-"));
+    try {
+      await copy(dir);
+      const snapshot = pack(dir);
+      validate(snapshot);
+      return snapshot;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  try {
+    return await attempt();
+  } catch {
+    await setTimeout(pause);
+    return attempt();
   }
->([
+}
+
+const services = new Map<string, Service>([
   [
     "netbird",
     {
@@ -341,12 +416,8 @@ async function run() {
   const name = env("SERVICE");
   const service = services.get(name);
   if (!service) throw new Error(`Unknown service ${name}`);
-  const work = mkdtempSync(join(tmpdir(), "backup-"));
-  const state = mkdtempSync(join(work, "state-"));
-  await service.copy(state);
-  const snapshot = pack(state);
-  service.validate(snapshot);
-  const file = join(work, "snapshot.age");
+  const snapshot = await takeSnapshot(service);
+  const file = join(mkdtempSync(join(tmpdir(), "backup-")), "snapshot.age");
   encrypt(snapshot, env("BACKUP_RECIPIENT"), file);
   const object = `${name}/${new Date().toISOString().replace(/[-:]|\.\d+/g, "")}.tar.gz.age`;
   // As configuration on stdin, since other processes can read arguments. The

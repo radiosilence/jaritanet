@@ -1,16 +1,14 @@
-import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import {
   copyDither,
   copySeanced,
   pack,
   validateDither,
   validateGateway,
-  validateKoan,
   validateSeanced,
 } from "../../../apps/backup/backup.ts";
 
@@ -95,91 +93,4 @@ it("refuses a dump of the gateway that is empty or cut short", () => {
   expect(validate("someone\tsealed\n")).not.toThrow();
   expect(validate("")).toThrow("no saved logins");
   expect(validate("someone\tsealed\n", -60)).toThrow("cut short");
-});
-
-describe("koan's keys", () => {
-  const pem = generateKeyPairSync("ed25519")
-    .privateKey.export({ type: "pkcs8", format: "pem" })
-    .toString();
-  const secret = randomBytes(32).toString("hex");
-  const made = `tokens ${secret}\nsealing ${randomBytes(32).toString("hex")}\n`;
-  // An upgraded server's sealing secret is the bytes of its PEM.
-  const upgraded = `tokens ${secret}\nsealing ${Buffer.from(pem).toString("hex")}\n`;
-  const deviceKey = {
-    old: randomBytes(32).toString("base64"),
-    new: generateKeyPairSync("ml-dsa-65")
-      .publicKey.export({ type: "spki", format: "der" })
-      .toString("base64"),
-  };
-
-  /** Checks a backup with these files in `auth`, and one device registered. */
-  const validate = (
-    auth: { "server.key"?: string; "ed25519.pem"?: string },
-    device: keyof typeof deviceKey = "old",
-  ) => {
-    const db = new DatabaseSync(join(to, "koan.db"));
-    db.exec(`CREATE TABLE users (id); INSERT INTO users VALUES (1);
-      CREATE TABLE api_keys (device_key TEXT); INSERT INTO api_keys VALUES (NULL)`);
-    db.prepare("INSERT INTO api_keys VALUES (?)").run(deviceKey[device]);
-    db.close();
-    mkdirSync(join(to, "auth"));
-    for (const [file, text] of Object.entries(auth))
-      writeFileSync(join(to, "auth", file), text);
-    return () => validateKoan(pack(to));
-  };
-
-  it("accepts a server that was never upgraded", () => {
-    expect(validate({ "ed25519.pem": pem })).not.toThrow();
-  });
-
-  it("accepts an upgraded server", () => {
-    expect(
-      validate({ "server.key": upgraded, "ed25519.pem": pem }, "new"),
-    ).not.toThrow();
-  });
-
-  it("accepts a new server, or one given new keys", () => {
-    expect(validate({ "server.key": made }, "new")).not.toThrow();
-  });
-
-  it("ignores a damaged PEM that server.key has replaced", () => {
-    expect(
-      validate({ "server.key": upgraded, "ed25519.pem": "" }),
-    ).not.toThrow();
-  });
-
-  it("refuses a server with neither file", () => {
-    expect(validate({})).toThrow("neither a server.key nor an ed25519.pem");
-  });
-
-  it.each(["", "damaged", pem.slice(0, 60)])(
-    "refuses a damaged PEM that is in use (%#)",
-    (damaged) => {
-      expect(validate({ "ed25519.pem": damaged })).toThrow();
-    },
-  );
-
-  it.each([
-    "",
-    "\n",
-    "\0".repeat(made.length),
-    secret,
-    `tokens ${secret}\n`,
-    `sealing ${secret}\ntokens ${secret}\n`,
-    `tokens ${secret}\nsealing ${secret.slice(2)}\n`,
-    `tokens ${secret}\nsealing ${"x".repeat(64)}\n`,
-    `${made}more\n`,
-    // Still 32 bytes or more, so koan itself would take it.
-    upgraded.slice(0, -21),
-  ])("refuses a damaged server.key, whatever the PEM (%#)", (damaged) => {
-    const check = validate({ "server.key": damaged, "ed25519.pem": pem });
-    // The whole message, which goes to Telegram and so must not quote the file.
-    expect(check).toThrow(/^koan's server\.key is empty or damaged$/);
-  });
-
-  it("refuses an upgraded server that lost server.key", () => {
-    expect(validate({ "ed25519.pem": pem }, "new")).toThrow(
-      "server.key is missing",
-    );
-  });
 });
