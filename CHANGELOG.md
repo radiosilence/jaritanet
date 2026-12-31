@@ -7,6 +7,9 @@
   was sealed under. The check wanted the Ed25519 key, which a new server does not have.
 - Copy a service again before reporting that its backup failed the check, since koan can
   be given new keys between its database being copied and its keys.
+- Tell the two hard drives apart on the Storage dashboard. Its panels used a label
+  that node-exporter does not have, so both drives had the same name and their errors
+  were added together.
 - Deploy while a satellite node is down, and stop at once, naming the node, while a
   core one is. The metrics DaemonSets wanted a pod on kratt while it was off, so every
   deploy waited ten minutes for it and failed. A node is core unless `stack.ts` marks
