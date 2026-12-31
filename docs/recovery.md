@@ -29,6 +29,82 @@ things. SSH is for when k3s does not start.
 A box that does not come up on a new kernel can be started on the previous one
 from Hetzner's console: the GRUB menu waits five seconds.
 
+### Through Hetzner
+
+These reach sympathy when its SSH does not answer, and need nothing from the cluster
+or NetBird. Each needs a login to Hetzner's console, or `env.HCLOUD_TOKEN` from the
+`pulumi` item for the API call named with it. None has been tried on sympathy.
+
+| Way in | API call | What it needs |
+| --- | --- | --- |
+| Change the firewall | `set_rules` | sshd running, since it only lets connections through |
+| Web console | `request_console` | A root password. Hetzner sets none on a server created with an SSH key, and neither does this repository, so reset it first |
+| Reset the root password | `reset_password` | Linux running with the QEMU guest agent, which has not been checked. The password works at the web console only, since SSH refuses passwords |
+| Rescue mode | `enable_rescue`, then `reset` | A reboot, so everything on the server is down meanwhile. It works when Linux does not boot. Log in at the web console with the password it shows, or over SSH if the firewall lets port 22 through, and mount the disk |
+
+## Closing the Kubernetes API
+
+Port 6443 on sympathy is public, because CI deploys through it and the agents join
+through it. Close it when a flaw is announced that needs no credentials, until k3s is
+patched. None of this has been tried.
+
+In Hetzner's console, open Firewalls, then the one named `gateway-…`, and find the
+inbound rule "k3s API server". Replace "Any IPv4" and "Any IPv6" with kratt's
+`185.194.53.190/32` and lady's public address, and save. Do not delete the rule: Cilium
+on both nodes reaches the API through it.
+
+The same from a machine on lady's network, with the VPN off so that `$IP` is lady's
+address:
+
+```sh
+export HCLOUD_TOKEN=$(op read op://JARITANET/pulumi/env/HCLOUD_TOKEN)
+FW=$(hcloud firewall list -o noheader -o columns=name | grep '^gateway-')
+IP=$(curl -4 -s https://ip.blit.cc | jq -r .ip)
+echo "$FW $IP"
+hcloud firewall add-rule "$FW" --direction in --protocol tcp --port 6443 \
+  --source-ips 185.194.53.190/32 --source-ips "$IP/32" --description emergency
+hcloud firewall delete-rule "$FW" --direction in --protocol tcp --port 6443 \
+  --source-ips 0.0.0.0/0 --source-ips ::/0 --description "k3s API server"
+```
+
+Hetzner keeps connections that are already open. If someone may be in, run
+`systemctl restart k3s` on sympathy as well, which cuts them and leaves pods running.
+
+Deploys, previews and the NetBird Account job fail while it is closed. So does
+`kubectl` from anywhere but lady's network; use `k3s kubectl` over SSH, or the mesh:
+
+```sh
+kubectl --server https://10.91.5.143:6443 --tls-server-name 10.99.0.1 get nodes
+```
+
+The websites, the VPN, NetBird, running pods, backups, kratt and lady carry on. If
+lady's address changes, she loses the API until the rule has the new one: what runs
+there keeps its traffic, but new pods and policy changes do not work properly.
+
+CI cannot reopen the port. It has no way to the cluster, so it stops before it changes
+anything. Do not run it with
+[`deleteUnreachable`](../README.md#deploying), which drops the cluster's resources from
+the state. A deploy with `--refresh` from a machine that still reaches the API does
+reopen it, unless it is given
+`--exclude 'urn:pulumi:main::jaritanet::hcloud:index/firewall:Firewall::gateway'`.
+
+To patch k3s meanwhile, change the version in the upgrade Plans on sympathy, and put
+the same one in `versions.ts` before CI deploys again:
+
+```sh
+k3s kubectl -n system-upgrade patch plan k3s-server k3s-agent --type merge \
+  -p '{"spec":{"version":"<version>+k3s1"}}'
+```
+
+To undo it, put "Any IPv4" and "Any IPv6" back as the rule's sources, then re-run the
+failed run. After the commands above, which replace the rule, add it again and leave
+the `emergency` one for the next deploy to remove:
+
+```sh
+hcloud firewall add-rule "$FW" --direction in --protocol tcp --port 6443 \
+  --source-ips 0.0.0.0/0 --source-ips ::/0 --description "k3s API server"
+```
+
 ## A deploy that died
 
 Never cancel a running deploy. CI writes the state once, when the deploy ends. A

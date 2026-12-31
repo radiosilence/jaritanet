@@ -898,20 +898,25 @@ fi`,
 }
 
 /**
- * Key-only SSH for a box whose provider image may allow passwords. Hetzner's
- * images do not once a key is supplied; other providers' often set a root
- * password and leave password login on.
+ * Key-only SSH, whatever the provider's image allows. Hetzner's refuse passwords
+ * once a key is supplied, but its console can give root a password at any time;
+ * other providers' often set one and leave password login on.
  *
  * sshd keeps the first value it obtains for each keyword and reads drop-ins in
  * name order, so this sorts before cloud-init's `50-cloud-init.conf`, where
  * `PasswordAuthentication yes` usually comes from. The resolved values are
  * asserted, as in createAdminSshAccess, so a directive that loses to another
- * fails the deploy instead of reading as applied.
+ * fails the deploy instead of reading as applied. A failure at any step puts back
+ * the drop-in that was there before, or none, and sshd is only ever reloaded.
+ *
+ * Pass `dependsOn` the command that installs the administrator's key, so that
+ * passwords are never refused before both keys are in place.
  */
 export function createKeyOnlySsh(
   name: string,
   connection: SshConnection,
   server: pulumi.CustomResource,
+  dependsOn: pulumi.Resource[] = [],
 ) {
   const dropIn = "/etc/ssh/sshd_config.d/10-jaritanet-key-only.conf";
   return new command.remote.Command(
@@ -919,31 +924,35 @@ export function createKeyOnlySsh(
     {
       connection,
       create: `set -euo pipefail
+# sshd reads only *.conf, so it never reads the copy.
+rm -f ${dropIn}.before
+if [ -e ${dropIn} ]; then cp -p ${dropIn} ${dropIn}.before; fi
+roll_back() {
+  if [ -e ${dropIn}.before ]; then mv -f ${dropIn}.before ${dropIn}; else rm -f ${dropIn}; fi
+  echo "key-only SSH was not applied; rolled back" >&2
+}
+trap roll_back EXIT
 cat > ${dropIn} << 'EOF'
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin prohibit-password
 EOF
-if ! sshd -t; then
-  rm -f ${dropIn}
-  echo "sshd rejected the key-only drop-in; rolled back" >&2
-  exit 1
-fi
-resolved=$(sshd -T)
-for want in "passwordauthentication no" "kbdinteractiveauthentication no" "permitrootlogin without-password"; do
+sshd -t
+# Before 10.1, OpenSSH prints prohibit-password as without-password.
+resolved=$(sshd -T | sed 's/^permitrootlogin without-password$/permitrootlogin prohibit-password/')
+for want in "passwordauthentication no" "kbdinteractiveauthentication no" "permitrootlogin prohibit-password"; do
   case "$resolved" in
     *"$want"*) ;;
-    *)
-      rm -f ${dropIn}
-      echo "sshd did not resolve '$want'; rolled back" >&2
-      exit 1
-      ;;
+    *) echo "sshd did not resolve '$want'" >&2; exit 1 ;;
   esac
 done
-systemctl is-active --quiet ssh.service && systemctl reload ssh.service || true`,
+# Not running, it reads the drop-in when its socket next starts it.
+if systemctl is-active --quiet ssh.service; then systemctl reload ssh.service; fi
+trap - EXIT
+rm -f ${dropIn}.before`,
       triggers: serverTriggers(server, "key-only-ssh-v1"),
     },
-    { dependsOn: [server] },
+    { dependsOn: [server, ...dependsOn] },
   );
 }
 

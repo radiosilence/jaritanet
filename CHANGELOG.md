@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Refuse SSH passwords on sympathy, as on kratt. Nothing in the stack said so, and
+  Hetzner's console can give root a password at any time. The command failed on Ubuntu
+  26.04, whose OpenSSH prints `PermitRootLogin` by another name. When it fails it now
+  puts back the file it replaced, and it no longer hides a failed reload.
+- Describe closing the Kubernetes API in an emergency, and the ways into sympathy
+  through Hetzner.
 - Identify the Kubernetes provider by the server it runs on. New certificate authorities
   for the cluster would have replaced the provider and with it everything in the
   cluster, volumes included. They now update it in place.
