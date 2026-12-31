@@ -139,7 +139,8 @@ it("reads the kubeconfig without printing it, whatever makes it read again", asy
   // An update would take the ignored arguments from the state.
   expect(reads[0]?.opts).toMatchObject({
     ignoreChanges: ["connection", "logging"],
-    replaceOnChanges: ["create"],
+    // The command's own class adds the triggers.
+    replaceOnChanges: ["*", "triggers[*]"],
   });
 });
 

@@ -227,6 +227,8 @@ k3s kubectl get --raw /readyz >/dev/null`,
       connection,
       create: "cat /etc/rancher/k3s/k3s.yaml",
       // A secret output is encrypted in state, and still printed as it is read.
+      // A session that breaks after the output prints it even so, in its error:
+      // check the log of a failed read for credentials.
       logging: "none",
       triggers: [server.id, "kubeconfig-v1"],
     },
@@ -236,11 +238,11 @@ k3s kubectl get --raw /readyz >/dev/null`,
       // resource output to state, so without this it is stored in the clear.
       additionalSecretOutputs: ["stdout"],
       // Neither changes what is read, so an edit to one waits for the next read
-      // rather than cause it. That read has to be a replacement, which takes both
-      // from here: an update would take them from the state, and print the
+      // rather than cause it. Any other edit replaces the command, which takes
+      // both from here: an update would take them from the state, and print the
       // kubeconfig if it was last read without `logging`.
       ignoreChanges: ["connection", "logging"],
-      replaceOnChanges: ["create"],
+      replaceOnChanges: ["*"],
     },
   );
 
@@ -297,10 +299,10 @@ export function readK3sAgentToken(
     {
       dependsOn: [install],
       additionalSecretOutputs: ["stdout"],
-      // As for the kubeconfig: a new connection waits for the next read, which is
-      // a replacement so that it uses it.
+      // As for the kubeconfig: a new connection waits for the next read, and any
+      // other edit replaces the command, so that the read is over that connection.
       ignoreChanges: ["connection"],
-      replaceOnChanges: ["create"],
+      replaceOnChanges: ["*"],
     },
   ).stdout.apply((t) => t.trim());
 }

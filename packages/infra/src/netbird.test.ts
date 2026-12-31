@@ -9,16 +9,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
-  copyKoan,
   copyState,
   encrypt,
   pack,
-  validateKoan,
   validateSnapshot,
 } from "../../../apps/backup/backup.ts";
 import { NetbirdCredentials, serverConfig, ownerGuard } from "./netbird.ts";
 import { execFileSync } from "node:child_process";
-import { generateKeyPairSync } from "node:crypto";
 import { expect, it } from "vitest";
 
 const denied = (path: string) =>
@@ -97,16 +94,14 @@ it("copies databases in use and restores them from the encrypted archive", async
       "CREATE TABLE accounts(id); INSERT INTO accounts VALUES (1); CREATE TABLE peers(id INTEGER); INSERT INTO peers VALUES (1)",
     );
     new DatabaseSync(join(from, "idp.db")).exec("CREATE TABLE users(id)");
-    writeFileSync(join(from, "GeoLite2-City.mmdb"), "geo");
+    // Downloaded again, and most of the directory's size.
+    for (const name of ["GeoLite2-City_20260101.mmdb", "geonames_20260101.db"])
+      writeFileSync(join(from, name), "geolocation");
     // An open transaction leaves a journal beside the database and is not
     // part of the copy.
     db.exec("BEGIN IMMEDIATE; INSERT INTO peers VALUES (2)");
     await copyState(from, to);
-    expect(readdirSync(to).toSorted()).toEqual([
-      "GeoLite2-City.mmdb",
-      "idp.db",
-      "store.db",
-    ]);
+    expect(readdirSync(to).toSorted()).toEqual(["idp.db", "store.db"]);
     const copy = new DatabaseSync(join(to, "store.db"));
     expect(copy.prepare("SELECT id FROM peers").all()).toEqual([{ id: 1 }]);
     copy.close();
@@ -124,54 +119,6 @@ it("copies databases in use and restores them from the encrypted archive", async
     await expect(copyState(from, to)).rejects.toThrow();
   } finally {
     db.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-it("copies koan's database in use, its keys and settings, and nothing else", async () => {
-  const root = mkdtempSync(join(tmpdir(), "koan-test-"));
-  const from = join(root, "from");
-  const to = join(root, "to");
-  for (const dir of [from, to, join(from, "auth"), join(from, "covers")])
-    mkdirSync(dir);
-  const db = new DatabaseSync(join(from, "koan.db"));
-  try {
-    db.exec("PRAGMA journal_mode = WAL; CREATE TABLE users(id)");
-    writeFileSync(join(from, "auth", ".gitignore"), "*");
-    writeFileSync(
-      join(from, "auth", "ed25519.pem"),
-      generateKeyPairSync("ed25519").privateKey.export({
-        type: "pkcs8",
-        format: "pem",
-      }),
-    );
-    writeFileSync(join(from, "config.local.toml"), "settings");
-    writeFileSync(join(from, "covers", "1.jpg"), "cover");
-    await copyKoan(from, to);
-    expect(() => validateKoan(pack(to))).toThrow("no users");
-    // Still in the write-ahead log, which a copy of the file would miss.
-    db.exec("INSERT INTO users VALUES (1)");
-    await copyKoan(from, to);
-    validateKoan(pack(to));
-    expect(readdirSync(to).toSorted()).toEqual([
-      "auth",
-      "config.local.toml",
-      "koan.db",
-    ]);
-    rmSync(join(to, "auth", "ed25519.pem"));
-    expect(() => validateKoan(pack(to))).toThrow("ed25519.pem");
-
-    // Stopped, with its log gone, and a setting changed since.
-    db.close();
-    writeFileSync(join(from, "config.toml"), "setting");
-    rmSync(join(from, "config.local.toml"));
-    rmSync(to, { recursive: true });
-    mkdirSync(to);
-    await copyKoan(from, to);
-    validateKoan(pack(to));
-    expect(readdirSync(to)).toContain("config.toml");
-  } finally {
-    if (db.isOpen) db.close();
     rmSync(root, { recursive: true, force: true });
   }
 });
