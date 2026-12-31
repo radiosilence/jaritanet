@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Expire Pulumi's copies of past states after 14 days, and write one copy per deploy
+  instead of two. They had reached 950 MB of the 10 GB that R2 gives away. Run
+  `mise run pulumi:bootstrap` once to set the expiry on the existing bucket.
+- Let kōan keep 1 GB of artists' pictures in R2 instead of 5 GB, for the same reason.
 - Give an agent's installer its join token and node password on standard input, and
   read the join token without printing it. A remote command's output goes to the
   deploy's log, and one that fails quotes its whole script there.

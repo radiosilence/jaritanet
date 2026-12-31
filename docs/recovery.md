@@ -46,7 +46,11 @@ The refresh cannot find what was created. A resource with a fixed name fails to
 create again, while an auto-named one, a `random` value or a command runs again
 without complaint, leaving a duplicate, a new value or a repeated side effect.
 
-Every update's checkpoint is kept under `.pulumi/history/` in the state bucket.
+The state after each update is kept for 14 days under `.pulumi/history/jaritanet/` in
+the state bucket, and `pulumi stack history` goes back as far. The current state, in
+`.pulumi/stacks/jaritanet/`, never expires. Nor does the `.bak` beside it, which holds
+the state before the last write and is the only past one left after 14 days without a
+deploy. `mise run pulumi:bootstrap` sets the expiry.
 
 ## A core node is down
 
