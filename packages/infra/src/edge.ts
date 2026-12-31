@@ -49,12 +49,10 @@ export function createEdge(
     proToken && !edge.host ? pulumi.secret(proToken) : undefined,
   );
 
-  if (adminSshKey) {
-    createAdminSshAccess(name, connection, server, adminSshKey);
-  }
+  createAdminSshAccess(name, connection, server, adminSshKey);
 
   const reachable = { ...hosts, addresses: [...hosts.addresses, ...addresses] };
-  const opts = { name, dependsOn: [server], replaceWith: [server] };
+  const opts = { name, server };
 
   const hysteria = createHysteriaSystemd(
     connection,

@@ -36,6 +36,7 @@ export function createGatewayAddress(
     "gateway-node-address",
     {
       connection,
+      server,
       create: `${remotePreamble}
 cat >/usr/local/sbin/jaritanet-address <<'SCRIPT'
 ${configureGatewayAddress(address)}
@@ -58,6 +59,6 @@ systemctl enable jaritanet-address.service
 systemctl restart jaritanet-address.service`,
       triggers: [address],
     },
-    { dependsOn: [server], replaceWith: [server] },
+    { dependsOn: [server] },
   );
 }

@@ -79,10 +79,9 @@ export function createEntryNode(
   // No Ubuntu Pro: the box may be Debian, and a seat is not worth spending on
   // a machine this stack does not own.
   createAutomaticPatching(name, connection, server);
-  const adminSsh = opts.adminSshKey
-    ? [createAdminSshAccess(name, connection, server, opts.adminSshKey)]
-    : [];
-  createKeyOnlySsh(name, connection, server, adminSsh);
+  createKeyOnlySsh(name, connection, server, [
+    createAdminSshAccess(name, connection, server, opts.adminSshKey),
+  ]);
 
   // A box that was an edge before it was a node still runs the edge's systemd
   // transports, which hold :443 and the hy2 ports the DaemonSets need. Stopped
@@ -92,6 +91,7 @@ export function createEntryNode(
     `${name}-retire-systemd-transports`,
     {
       connection,
+      server,
       create: `set -euo pipefail
 units="xray.service hysteria-server.service $(systemctl list-units --all --plain --no-legend 'hysteria-server@*' | awk '{print $1}')"
 for unit in $units; do
@@ -105,7 +105,7 @@ for unit in $units; do
 done`,
       triggers: ["retire-v1"],
     },
-    { dependsOn: [server], replaceWith: [server] },
+    { dependsOn: [server] },
   );
 
   const mesh = stageNetbird(name, connection, server, firewall, true);

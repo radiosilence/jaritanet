@@ -33,10 +33,11 @@ export function stageNetbird(
     `${name}-netbird-client`,
     {
       connection,
+      server,
       create: install,
       triggers: [server.id],
     },
-    { dependsOn: [ready], replaceWith: [server] },
+    { dependsOn: [ready] },
   );
 }
 

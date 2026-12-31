@@ -37,7 +37,7 @@ export function createXraySystemd(
   xray: z.infer<typeof XrayConfSchema>,
   users: VpnUser[],
   hosts: Hosts,
-  { name = "", dependsOn = [], replaceWith = [] }: SystemdOpts = {},
+  { name = "", server }: SystemdOpts,
 ) {
   const p = resourcePrefix(name);
   const shortId = new random.RandomId(`${p}xray-short-id`, { byteLength: 8 });
@@ -74,6 +74,7 @@ export function createXraySystemd(
     `${p}xray-install`,
     {
       connection,
+      server,
       create: pulumi.interpolate`${remotePreamble}
 export DEBIAN_FRONTEND=noninteractive
 XRAY_VERSION=${XRAY_VERSION}
@@ -91,7 +92,7 @@ if [ ! -f /usr/local/etc/xray/private.key ]; then
 fi`,
       triggers: [`v${XRAY_VERSION}`],
     },
-    { dependsOn, replaceWith },
+    { dependsOn: [server] },
   );
 
   // Read back the minted public key so clients can be configured.
@@ -111,6 +112,7 @@ fi`,
     `${p}xray-config`,
     {
       connection,
+      server,
       create: pulumi.interpolate`${remotePreamble}
 PRIV=$(cat /usr/local/etc/xray/private.key)
 cat > /usr/local/etc/xray/config.json << XRAY_EOF
@@ -159,7 +161,7 @@ systemctl restart xray`,
         publicKey.stdout,
       ],
     },
-    { dependsOn: [publicKey], replaceWith },
+    { dependsOn: [publicKey] },
   );
 
   return {

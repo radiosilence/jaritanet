@@ -149,10 +149,9 @@ export function createGateway(
     metricsDir: TEXTFILE_DIR,
   });
 
-  const adminSsh = adminSshKey
-    ? [createAdminSshAccess("gateway", connection, server, adminSshKey)]
-    : [];
-  createKeyOnlySsh("gateway", connection, server, adminSsh);
+  createKeyOnlySsh("gateway", connection, server, [
+    createAdminSshAccess("gateway", connection, server, adminSshKey),
+  ]);
 
   const apiHost = server.ipv4Address;
   const k3s = createK3s(connection, server, gateway.k3s, apiHost, clusterName);

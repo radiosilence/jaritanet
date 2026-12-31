@@ -25,21 +25,9 @@ export const inboundRule = (
  * Triggers for a command that configures a server, alongside whatever else it
  * depends on.
  *
- * `dependsOn` only orders; it does not make a replaced server re-run anything.
- * A command triggered solely by its own config keeps its recorded success when
- * the box underneath it is rebuilt, so the new box comes up unconfigured while
- * the stack reports no drift — the worst shape a failure can take, because
- * nothing asks to be fixed. The 26.04 rebuild landed exactly there: patching
- * re-ran only because its token happened to change in the same update, and the
- * admin key and the network sysctls were never installed at all. A server's id
- * changes on replacement, so including it ties the command to the box it
- * actually configured.
- *
- * The other commands that configure a box (k3s, the NetBird client, the `-systemd`
- * transports, the VPN entry label) are tied to it with the `replaceWith`
- * resource option instead, which has the same effect on a rebuild. The three
- * commands here keep the id trigger because moving them would change their
- * triggers and re-run them on the next deploy, for no change in behaviour.
+ * `createHostCommand` ties every command to its server's id already. The commands
+ * here also have the id among their triggers, and keep it because removing it
+ * would run each of them again on the live servers.
  */
 const serverTriggers = (
   server: pulumi.CustomResource,
@@ -66,14 +54,14 @@ const serverTriggers = (
  * before anything is reloaded and the drop-in is removed if it fails, so a bad
  * config fails this command rather than the daemon.
  *
- * A new key overwrites the old one. A box that leaves the stack keeps the file,
- * since a host command has no `delete`.
+ * A new key overwrites the old one, and without a key the access is removed. A box
+ * that leaves the stack keeps the file, since a host command has no `delete`.
  */
 export function createAdminSshAccess(
   name: string,
   connection: SshConnection,
   server: pulumi.CustomResource,
-  publicKey: string,
+  publicKey?: string,
 ) {
   const dropIn = "/etc/ssh/sshd_config.d/60-jaritanet-admin.conf";
   const keyFile = "/etc/ssh/admin_authorized_keys";
@@ -88,7 +76,9 @@ export function createAdminSshAccess(
     `${name}-admin-ssh`,
     {
       connection,
-      create: `set -euo pipefail
+      server,
+      create: publicKey
+        ? `set -euo pipefail
 install -m 0600 -o root -g root /dev/null ${keyFile}
 cat > ${keyFile} << 'KEY_EOF'
 ${publicKey}
@@ -118,8 +108,12 @@ case "$resolved" in
     exit 1
     ;;
 esac
+${reload}`
+        : `set -euo pipefail
+rm -f ${dropIn} ${keyFile}
+sshd -t
 ${reload}`,
-      triggers: serverTriggers(server, publicKey, "admin-ssh-v2"),
+      triggers: serverTriggers(server, publicKey ?? "none", "admin-ssh-v2"),
     },
     { dependsOn: [server] },
   );
@@ -192,6 +186,7 @@ export function createAutomaticPatching(
     `${name}-automatic-patching`,
     {
       connection,
+      server,
       // The preamble earns its place here in particular: `pro attach` shells
       // out to apt, and this command depends only on the server, so on a
       // freshly created box it races cloud-init and the dpkg lock both. Under
@@ -332,6 +327,7 @@ export function createNetworkTuning(
     `${name}-network-tuning`,
     {
       connection,
+      server,
       create: `set -euo pipefail
 cat > /etc/sysctl.d/99-network-tuning.conf << 'EOF'
 net.core.default_qdisc = fq
@@ -372,6 +368,7 @@ export function createNetworkHardening(
     `${name}-network-hardening`,
     {
       connection,
+      server,
       create: `set -euo pipefail
 cat > /etc/sysctl.d/99-no-mptcp.conf << 'EOF'
 net.mptcp.enabled = 0
@@ -412,6 +409,7 @@ export function createAppArmorStackingWorkaround(
     `${name}-apparmor-stacking`,
     {
       connection,
+      server,
       create: `set -euo pipefail
 cat > /etc/sysctl.d/99-apparmor-unconfined.conf << 'EOF'
 -kernel.apparmor_restrict_unprivileged_unconfined = 0
@@ -732,6 +730,7 @@ export function createMainlineKernel(
     `${name}-mainline-kernel`,
     {
       connection,
+      server,
       create: `${remotePreamble}
 
 command -v gpg >/dev/null || {
@@ -823,6 +822,7 @@ export function createJournalLimit(
     `${name}-journal-limit`,
     {
       connection,
+      server,
       create: `set -euo pipefail
 mkdir -p /etc/systemd/journald.conf.d
 cat > /etc/systemd/journald.conf.d/50-size.conf << 'EOF'
@@ -917,6 +917,7 @@ export function createKeyOnlySsh(
     `${name}-key-only-ssh`,
     {
       connection,
+      server,
       create: `set -euo pipefail
 # sshd reads only *.conf, so it never reads the copy.
 rm -f ${dropIn}.before
@@ -988,6 +989,7 @@ export function createHostFirewall(
     `${name}-host-firewall`,
     {
       connection,
+      server,
       create: `${remotePreamble}
 command -v ufw >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y ufw
 ufw --force reset >/dev/null
@@ -1059,6 +1061,7 @@ table inet jaritanet_hop {
     `${name}-udp-port-hop`,
     {
       connection,
+      server,
       create: hop
         ? `${remotePreamble}
 command -v nft >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nftables

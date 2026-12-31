@@ -434,6 +434,7 @@ export default async function () {
         "gateway-ingress-ready",
         {
           connection: gw.connection,
+          server: gw.server,
           create: `set -eu
 # Probe only the local TLS handoff. ACME and public DNS may not exist yet.
 for i in $(seq 1 120); do
@@ -445,10 +446,7 @@ done
 echo "Gateway HTTPS did not answer on loopback" >&2
 exit 1`,
         },
-        {
-          dependsOn: [netbird, ...transportDeps],
-          replaceWith: [gw.server],
-        },
+        { dependsOn: [netbird, ...transportDeps] },
       )
     : netbird;
   stageNetbird(gatewayConf.name, gw.connection, gw.server, ingress, false);

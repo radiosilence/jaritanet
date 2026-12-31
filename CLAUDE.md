@@ -65,7 +65,7 @@ together, and an app that moves to its own repository takes its chart with it.
 primitives. A package describes a component, its image pin and its volumes, and does
 not know its own address. Only `packages/infra`,
 `packages/netbird` and `packages/update-apps` know what jaritanet is, and nothing
-imports `infra`.
+imports `infra` but `tools/netbird/state.ts`, for the servers' host keys.
 
 `packages/netbird` and `packages/update-apps` are not part of the deploy. The first
 is a Pulumi project of its own because it needs the management API that
@@ -105,12 +105,12 @@ Deploying:
 - The text of a `command.remote.Command` is an input. Editing it, or a script it
   embeds, runs it again on the host, and `k3s-node-config` and `k3s-install` restart
   k3s on the only server.
-- Make a command that changes a host with `createHostCommand`. A new host key then
-  runs nothing again, and it takes no `delete` script, which Pulumi would run with the
-  host key in the state, one that a reinstalled box no longer has.
-- A command that configures a box needs `replaceWith: [server]` or the server's id as
-  a trigger. `dependsOn` alone leaves a rebuilt box unconfigured while the stack
-  reports no drift.
+- Make a command that configures a box with `createHostCommand`. A new server runs it
+  again and a new host key does not. It takes no `delete` script, which Pulumi would
+  run with the host key in the state, one that a reinstalled box no longer has.
+- Any other command on a box needs the server's id as a trigger. `dependsOn` alone, or
+  `replaceWith` when the deploy that replaced the server failed, leaves a rebuilt box
+  unconfigured while the stack reports no drift.
 - Open every remote command that installs packages with `remotePreamble`, which waits
   for cloud-init and the dpkg lock.
 - `packages/infra/src/protect.ts` lists what a deploy refuses to replace or delete.

@@ -59,8 +59,7 @@ cat /etc/ssh/ssh_host_ed25519_key.pub
 
 Read it over a connection that is already trusted: SSH from a machine that knew the
 server before, or the provider's console. A key fetched from the network, as
-`ssh-keyscan` does, proves nothing until its fingerprint matches the one cloud-init
-prints on the console when a new server first boots:
+`ssh-keyscan` does, proves nothing until its fingerprint matches one read that way:
 
 ```sh
 ssh-keyscan -t ed25519 <address> | ssh-keygen -lf -
@@ -68,14 +67,14 @@ ssh-keyscan -t ed25519 <address> | ssh-keygen -lf -
 
 What to do when a key changes:
 
-- **sympathy is replaced.** The deploy makes the new server and stops at its first
-  connection. Read the new key from Hetzner's console, replace the line and deploy
-  again, which carries on from there.
+- **sympathy is replaced**, or made again after it was lost. The deploy makes the new
+  server and stops at its first connection. Read the new key as described below,
+  replace the line and deploy again, which runs every command that configures it.
 - **An entry node is reinstalled.** Replace its line and change `installed` in the
   same deploy.
 - **A key is replaced by another of its type.** Deploys stop from the moment sshd
-  loads the new key until the line is replaced. The deploy after that repeats its reads
-  and checks, and configures nothing again.
+  loads the new key until the line is replaced. The deploy after that repeats its
+  checks and configures nothing again.
 - **A server moves to another type of key**, such as a post-quantum one. Let the
   server hold both, and add the new line under the old one. Move it to the top once
   Pulumi's command provider supports the type, and deploy. Then remove the old line,
@@ -83,9 +82,19 @@ What to do when a key changes:
 - **A new Hetzner edge** has no key until it exists. Copy another server's line under
   its name, and continue as for sympathy once the deploy has made it and stopped.
 
-`k3s-kubeconfig`, a read on sympathy, does not pin the key, so that the provider keeps
-the kubeconfig the state has. `k3s-kubeconfig-check` compares its certificate
-authority with the server's over a pinned connection before the provider is used.
+No way to read the key of a new sympathy has been tried. In the order to try them:
+
+1. cloud-init prints the fingerprints on the console when a server first boots. Whether
+   Hetzner's web console shows them has not been checked.
+2. Boot [rescue mode](#through-hetzner), mount the disk and read the file under
+   `etc/ssh` on it. Nothing runs on the new server yet, so the restart does no harm.
+3. Run `ssh-keyscan` from two networks, such as at home and on kratt, and take the key
+   if both print the same one. This is weaker, since someone close to the server can
+   answer both. Until the line is replaced, no deploy reaches the server.
+
+`k3s-kubeconfig` and `k3s-agent-token` are read once, and a new key does not read them
+again: their next read checks it. `k3s-kubeconfig-check` compares the kubeconfig's
+certificate authority with the server's in between, before the provider is used.
 
 ## Closing the Kubernetes API
 
@@ -244,8 +253,9 @@ Pulumi sees no change. The commands that set k3s up do not run again by themselv
 nor do the agents' joins, and every deploy fails because the old cluster does not
 answer.
 
-1. Bump the tag of `k3s-kubeconfig` in `packages/hetzner/src/k3s.ts` and merge it. CI's
-   deploy of it fails and changes nothing.
+1. Bump the tag of `k3s-kubeconfig` in `packages/hetzner/src/k3s.ts` and merge it, with
+   the server's new [host key](#host-keys) after a rebuild. CI's deploy of it fails and
+   changes nothing.
 2. From a clean, current `main`, run those commands again in the deploy that drops the
    old cluster's resources from the state:
 

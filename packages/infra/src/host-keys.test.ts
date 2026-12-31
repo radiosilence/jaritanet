@@ -87,6 +87,8 @@ const Command = z.object({
 
 describe("the commands a deploy runs over SSH", () => {
   const commands = new Map<string, z.infer<typeof Command>>();
+  /** What a changed connection does not run, or even update. */
+  const readOnce = new Set<string>();
 
   beforeAll(async () => {
     await pulumi.runtime.setMocks({
@@ -107,6 +109,10 @@ describe("the commands a deploy runs over SSH", () => {
       },
     });
     await pulumi.runtime.runInPulumiStack(async () => {
+      pulumi.runtime.registerStackTransformation(({ name, opts }) => {
+        if (opts.ignoreChanges?.includes("connection")) readOnce.add(name);
+        return undefined;
+      });
       const gateway = createGateway(
         GatewayConfSchema.parse({
           hostKey: "gateway key",
@@ -166,16 +172,13 @@ describe("the commands a deploy runs over SSH", () => {
   const named = (test: (command: z.infer<typeof Command>) => boolean) =>
     [...commands].flatMap(([name, c]) => (test(c) ? [name] : [])).toSorted();
 
-  it("pin their own server's key, but for one read on the gateway", () => {
-    expect(named((c) => !c.connection.hostKey)).toEqual(["k3s-kubeconfig"]);
+  it("pin their own server's key", () => {
+    expect(named((c) => !c.connection.hostKey)).toEqual([]);
     for (const [server, prefix] of [
       ["node", /^node-/],
       ["edge", /^edge-/],
       ["box", /^box-/],
-      [
-        "gateway",
-        /^(gateway-|k3s-(agent-token|node|install|kubeconfig-check))/,
-      ],
+      ["gateway", /^(gateway|k3s)-/],
     ] as const) {
       const keys = [...commands]
         .filter(([name]) => prefix.test(name))
@@ -184,16 +187,16 @@ describe("the commands a deploy runs over SSH", () => {
     }
   });
 
-  it("run nothing when only the key changes, but for reads and checks", () => {
-    const rerun = named(
-      (c) =>
-        c.connection.hostKey !== undefined && c.update !== "cat >/dev/null",
-    );
-    expect(rerun).toEqual([
+  it("run nothing when only the key changes, but for checks and an edge's public key", () => {
+    expect([...readOnce].toSorted()).toEqual([
+      "k3s-agent-token",
+      "k3s-kubeconfig",
+    ]);
+    const rerun = named((c) => c.update !== "cat >/dev/null");
+    expect(rerun.filter((name) => !readOnce.has(name))).toEqual([
       "box-box",
       "box-xray-public-key",
       "edge-xray-public-key",
-      "k3s-agent-token",
       "k3s-kubeconfig-check",
       "node-box",
     ]);
