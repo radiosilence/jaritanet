@@ -42,7 +42,7 @@
     "@radiosilence/photowalker-auth-pulumi": "0.1.1",
     "@radiosilence/seanced-pulumi": "0.52.6",
     "@radiosilence/transmet-pulumi": "0.3.4",
-    "@radiosilence/tubele-pulumi": "0.1.8",
+    "@radiosilence/tubele-pulumi": "0.1.9",
     "yaml": "2.9.1",
     "zod": "4.6.7"
   }
