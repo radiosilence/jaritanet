@@ -79,12 +79,19 @@ its NetBird address as `node-ip` and so needs it before k3s starts.
 
 ### The kubeconfig
 
-Pulumi replaces a Kubernetes provider whose configuration changed, and every
-resource made through it goes too: Cilium, the Services, the volumes. The
-kubeconfig is therefore read by a command of its own, triggered by the server and
-not by the installer, so editing the install command cannot look like a new
-cluster. Two changes still replace the provider, and in both the credentials have
-moved: a new server, and a new `apiHost`.
+Pulumi replaces a Kubernetes provider when it takes a change in its configuration
+for another cluster, and every resource made through it goes too: Cilium, the
+Services, the volumes. The provider's `clusterIdentifier` is the server's id, so only
+a new server replaces it. New certificate authorities or a new `apiHost` update it in
+place. The kubeconfig is read by a command of its own, triggered by the server and
+not by the installer, so editing the install command does not touch the provider.
+
+A new cluster on the same server, such as after an uninstall of k3s, therefore looks
+unchanged to Pulumi. Bump the kubeconfig command's tag and deploy with
+[`deleteUnreachable`](../README.md#deploying): with the tag alone the deploy fails, or
+without `--refresh` succeeds and leaves the cluster empty. A rebuild from Hetzner's
+console keeps the server's id too, and then none of the commands that set the box up
+run again.
 
 ### Upgrades
 
