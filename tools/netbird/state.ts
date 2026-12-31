@@ -85,6 +85,11 @@ if (!object) {
       sleep 1
     done
     test -z "$pods"
+    # A copy has no geolocation databases. With these the server starts without
+    # downloading them, which it otherwise has to.
+    if ! ls "$stage"/data/GeoLite2-City_* >/dev/null 2>&1; then
+      find netbird -maxdepth 1 "(" -name "GeoLite2-City_*.mmdb" -o -name "geonames_*.db" ")" -exec cp -p {} "$stage/data/" ";"
+    fi
     previous=$(mktemp -d netbird.previous.XXXXXXXX)
     mv netbird "$previous/data"
     if ! mv "$stage/data" netbird; then mv "$previous/data" netbird; exit 1; fi
