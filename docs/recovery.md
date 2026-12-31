@@ -133,6 +133,15 @@ Put `auth`, `config.toml` and `config.local.toml` back with the database, whiche
 exist, moving the old ones aside first. For a trial restore anywhere else, leave out
 `auth/`: its key signs tokens the real server accepts.
 
+koan's keys are in `auth/server.key`, or in `auth/ed25519.pem` alone in a copy from
+before koan had the other. Replace the directory as a whole: koan uses a `server.key`
+left beside a restored PEM, and that may not open the app passwords and authenticator
+apps in the restored database.
+
+If the backup fails because `server.key` is missing, put back the one from the newest
+copy. Without one, koan makes another from the PEM when it restarts, which ends access
+tokens and invites, and every MCP client has to be connected again.
+
 ## dïther
 
 dïther keeps a copy of its database in its bucket, and at start replaces its own with

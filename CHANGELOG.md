@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Accept a koan backup that has `auth/server.key`, which the next koan keeps its
+  secrets in, and refuse one where that file is damaged or known to be lost. The check
+  wanted the Ed25519 key, which a new server does not have.
 - Add a Grafana dashboard that shows which app is making a node's disks busy, opening
   on lady's hard drives. The others showed only that a disk was busy.
 - Describe restoring the MCP gateway once it and Hydra each have a Postgres user. The

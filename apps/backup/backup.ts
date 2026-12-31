@@ -231,13 +231,43 @@ export const validateSnapshot = (input: Buffer) =>
     return id;
   });
 
-/** Throws unless the archive holds an intact database with a user, and koan's key. */
+/**
+ * What koan writes to `server.key`: a secret for tokens and one for sealing, of 32
+ * bytes or more. The last newline is required because koan would use a sealing
+ * secret that was cut short, and open nothing with it.
+ */
+const KOAN_KEYS =
+  /^tokens (?:[\da-fA-F]{2}){32,}\r?\nsealing (?:[\da-fA-F]{2}){32,}\r?\n\s*$/;
+
+/**
+ * Throws unless the archive holds an intact database with a user, and the keys koan
+ * would use. Without them it makes new ones, which can open nothing sealed before.
+ *
+ * Those are in `server.key` if it exists, whatever else does. A server from before
+ * that file has only `ed25519.pem`, which stays when it is upgraded, so an upgraded
+ * server that lost `server.key` has the same files. The database tells them apart
+ * once a device has registered a key longer than an Ed25519 one, 44 characters in
+ * base64, since only a server with a `server.key` accepts those.
+ */
 export const validateKoan = (input: Buffer) =>
   inspect(input, (dir) => {
-    if (!checkDatabase(join(dir, "koan.db"), "SELECT 1 FROM users"))
+    const db = join(dir, "koan.db");
+    if (!checkDatabase(db, "SELECT 1 FROM users"))
       throw new Error("koan's database has no users");
-    // Without it koan makes a new one, which can open nothing sealed before.
-    createPrivateKey(readFileSync(join(dir, "auth", "ed25519.pem")));
+    const key = join(dir, "auth", "server.key");
+    const pem = join(dir, "auth", "ed25519.pem");
+    if (existsSync(key)) {
+      if (!KOAN_KEYS.test(readFileSync(key, "utf8")))
+        throw new Error("koan's server.key is empty or damaged");
+      return;
+    }
+    if (!existsSync(pem))
+      throw new Error("koan has neither a server.key nor an ed25519.pem");
+    createPrivateKey(readFileSync(pem));
+    if (
+      checkDatabase(db, "SELECT 1 FROM api_keys WHERE length(device_key) > 44")
+    )
+      throw new Error("koan was upgraded, but its server.key is missing");
   });
 
 /** Throws unless the archive holds an intact database with a user. */
