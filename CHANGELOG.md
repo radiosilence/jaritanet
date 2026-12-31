@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Back up only what cannot be derived or fetched again: about 3 MB a night instead of
+  84 MB, so 105 MB in the bucket instead of the 2.9 GB it was heading for. koan's copy
+  leaves out what a scan makes and NetBird's its geolocation databases. koan has to scan
+  after a restore, and everyone signs in to it again.
 - Refuse SSH passwords on sympathy, as on kratt. Nothing in the stack said so, and
   Hetzner's console can give root a password at any time. The command failed on Ubuntu
   26.04, whose OpenSSH prints `PermitRootLogin` by another name. When it fails it now

@@ -39,13 +39,17 @@ async function copyDatabase(from: string | URL, to: string) {
   }
 }
 
+/** The maps from address to place that NetBird downloads when it starts without them. */
+const GEOLOCATION = /^(GeoLite2-City|geonames)_\d+\.(mmdb|db)$/;
+
 /**
- * Copies NetBird's directory, which is flat. Two of its databases can be moments
- * apart. A subdirectory is an error rather than an omission.
+ * Copies NetBird's directory, which is flat, without its geolocation databases. Two
+ * of the others can be moments apart. A subdirectory is an error rather than an
+ * omission.
  */
 export async function copyState(from: string, to: string) {
   for (const file of readdirSync(from)) {
-    if (/-(journal|wal|shm)$/.test(file)) continue;
+    if (/-(journal|wal|shm)$/.test(file) || GEOLOCATION.test(file)) continue;
     if (!file.endsWith(".db")) {
       copyFileSync(join(from, file), join(to, file));
       continue;
@@ -93,12 +97,137 @@ async function copyLive(
 }
 
 /**
- * Copies the part of koan's directory that it cannot make again: its database,
- * its keys and its settings, whose files exist only once something has been set.
- * The covers beside them are fetched again, and are most of its size.
+ * koan's tables that a scan or a fetch fills again, that queue messages to devices,
+ * or that hold sign-ins, which a restore ends. A table of koan's that is neither
+ * here nor in `KOAN_INDEX` is copied whole, so a new one is backed up until someone
+ * finds that it can be left out.
+ */
+const KOAN_DERIVED = new Set([
+  "album_info",
+  "art_evictions",
+  "artist_info",
+  "cover_files",
+  "gathered",
+  "gathered_eras",
+  "kept_pictures",
+  "library_changes",
+  "link_outbox",
+  "lyrics_cache",
+  "metamuse_position",
+  "refresh_tokens",
+  "scan_cache",
+  "unnamed_pictures",
+]);
+
+/** koan's index of the music, and the rows of it that a copy keeps. */
+const KOAN_INDEX = {
+  artists: "id IN temp.kept_artists",
+  albums: "id IN temp.kept_albums",
+  tracks: "id IN temp.kept_tracks",
+  local_files: "track_id IN temp.kept_tracks",
+  remote_entries: "track_id IN temp.kept_tracks",
+  track_credits: "track_id IN temp.kept_tracks",
+  album_credits: "album_id IN temp.kept_albums",
+};
+
+/**
+ * Copies koan's database without what koan makes again, into one it can start on.
+ *
+ * Playlists, plays, favourites, ratings and shares name a track, album or artist by
+ * its row's number, which a scan into an empty database would give to another. So
+ * the rows they name are kept, and a scan finds each file at its path, or by its
+ * tags if it has moved, and keeps its number. koan deletes an album or an artist
+ * with no track, and its favourite with it, so each one named keeps a track.
+ *
+ * A file whose time has not changed is not read again, and the search index is
+ * filled as files are read, so the files' times are left out.
+ */
+function copyLibrary(from: URL, to: string) {
+  const db = new DatabaseSync(to, { enableForeignKeyConstraints: false });
+  const strings = (sql: string, ...values: string[]) =>
+    db
+      .prepare(sql)
+      .all(...values)
+      .map((row) => String(Object.values(row)[0]));
+  const create = (types: string) => {
+    for (const sql of strings(
+      `SELECT sql FROM live.sqlite_schema
+       WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND ${types}
+         AND name NOT IN (SELECT name FROM pragma_table_list
+           WHERE schema = 'live' AND type = 'shadow')`,
+    ))
+      db.exec(sql);
+  };
+  try {
+    db.prepare("ATTACH ? AS live").run(from.href);
+    db.exec("BEGIN");
+    create("type = 'table'");
+    const whole = strings(
+      `SELECT name FROM pragma_table_list WHERE schema = 'live'
+         AND type = 'table' AND name NOT LIKE 'sqlite_%'`,
+    ).filter((name) => !KOAN_DERIVED.has(name) && !(name in KOAN_INDEX));
+    for (const table of whole)
+      db.exec(`INSERT INTO main."${table}" SELECT * FROM live."${table}"`);
+
+    const keep = (kind: string, column: string, rows: string) =>
+      db.exec(`INSERT OR IGNORE INTO temp.kept_${kind}
+        SELECT ${column} FROM ${rows} ${rows.includes("WHERE") ? "AND" : "WHERE"} ${column} IS NOT NULL`);
+    for (const kind of ["tracks", "albums", "artists"]) {
+      db.exec(`CREATE TEMP TABLE kept_${kind} (id INTEGER PRIMARY KEY)`);
+      for (const table of whole)
+        for (const column of strings(
+          `SELECT "from" FROM pragma_foreign_key_list(?, 'live') WHERE "table" = ?`,
+          table,
+          kind,
+        ))
+          keep(kind, column, `live."${table}"`);
+    }
+    keep("tracks", "start_track_id", "live.shares");
+    keep("albums", "subject_id", "live.shares WHERE kind = 'album'");
+    keep("artists", "subject_id", "live.shares WHERE kind = 'artist'");
+
+    db.exec(`INSERT OR IGNORE INTO temp.kept_tracks
+      SELECT min(id) FROM live.tracks
+        WHERE album_id IN temp.kept_albums GROUP BY album_id
+      UNION ALL SELECT min(track_id) FROM (
+        SELECT artist_id, id AS track_id FROM live.tracks
+        UNION ALL SELECT artist_id, track_id FROM live.track_credits
+        UNION ALL SELECT albums.artist_id, tracks.id FROM live.albums
+          JOIN live.tracks ON album_id = albums.id
+        UNION ALL SELECT album_credits.artist_id, tracks.id FROM live.album_credits
+          JOIN live.tracks USING (album_id))
+        WHERE artist_id IN temp.kept_artists GROUP BY artist_id`);
+    keep("albums", "album_id", "live.tracks WHERE id IN temp.kept_tracks");
+    keep("artists", "artist_id", "live.tracks WHERE id IN temp.kept_tracks");
+    keep("artists", "artist_id", "live.albums WHERE id IN temp.kept_albums");
+    for (const [table, rows] of Object.entries(KOAN_INDEX).toReversed()) {
+      if (table.endsWith("_credits"))
+        keep("artists", "artist_id", `live.${table} WHERE ${rows}`);
+      db.exec(
+        `INSERT INTO main.${table} SELECT * FROM live.${table} WHERE ${rows}`,
+      );
+    }
+    db.exec(`UPDATE main.local_files SET mtime = NULL;
+      DELETE FROM main.sqlite_sequence;
+      INSERT INTO main.sqlite_sequence SELECT * FROM live.sqlite_sequence;
+      INSERT INTO main.library_changes (kind, uid) VALUES ('upgrade', '')`);
+    // Last, so that no trigger runs on what is copied.
+    create("type <> 'table'");
+    const version = db.prepare("PRAGMA live.user_version").get();
+    db.exec(`PRAGMA main.user_version = ${Number(version?.user_version)}`);
+    db.exec("COMMIT");
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Copies the part of koan's directory that it cannot make again: what people put in
+ * its database, its keys and its settings, whose files exist only once something has
+ * been set. The covers beside them are fetched again, and are most of its size.
  */
 export async function copyKoan(from: string, to: string) {
-  await copyLive(join(from, "koan.db"), join(to, "koan.db"));
+  await copyLive(join(from, "koan.db"), join(to, "koan.db"), copyLibrary);
   cpSync(join(from, "auth"), join(to, "auth"), { recursive: true });
   for (const file of ["config.toml", "config.local.toml"])
     if (existsSync(join(from, file)))
@@ -269,10 +398,15 @@ function sealingSecret(file: Buffer) {
   if (secret.length === 32 || isEd25519(secret)) return secret;
 }
 
-/** What koan's database holds to know its sealing secret by, once koan has put it there. */
+/**
+ * What koan's database holds to know its sealing secret by, once koan has put it there.
+ * Throws if a row refers to one that `copyLibrary` left out.
+ */
 function koanVerifier(path: string) {
   const db = new DatabaseSync(path, { readOnly: true });
   try {
+    if (db.prepare("PRAGMA foreign_key_check").get())
+      throw new Error("koan's copy refers to rows it does not hold");
     const table =
       "SELECT 1 FROM sqlite_schema WHERE name = 'koan_auth_sealing'";
     if (!db.prepare(table).get()) return;

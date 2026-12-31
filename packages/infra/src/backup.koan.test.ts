@@ -11,6 +11,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -79,10 +80,25 @@ const verifierOf = (sealing: Buffer | string) =>
 
 type Auth = { "server.key"?: string; "ed25519.pem"?: string };
 
+/** The tables of koan's that its copy reads by name, with only the columns it reads. */
+const LIBRARY = `
+  CREATE TABLE IF NOT EXISTS artists (id INTEGER PRIMARY KEY, name TEXT);
+  CREATE TABLE IF NOT EXISTS albums (id INTEGER PRIMARY KEY, artist_id INTEGER REFERENCES artists(id));
+  CREATE TABLE IF NOT EXISTS tracks (id INTEGER PRIMARY KEY,
+    album_id INTEGER REFERENCES albums(id), artist_id INTEGER REFERENCES artists(id));
+  CREATE TABLE IF NOT EXISTS local_files (path TEXT PRIMARY KEY, track_id INTEGER REFERENCES tracks(id), mtime INTEGER);
+  CREATE TABLE IF NOT EXISTS remote_entries (track_id INTEGER REFERENCES tracks(id));
+  CREATE TABLE IF NOT EXISTS track_credits (track_id INTEGER REFERENCES tracks(id), artist_id INTEGER REFERENCES artists(id));
+  CREATE TABLE IF NOT EXISTS album_credits (album_id INTEGER REFERENCES albums(id), artist_id INTEGER REFERENCES artists(id));
+  CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, kind TEXT, subject_id INTEGER, start_track_id INTEGER);
+  CREATE TABLE IF NOT EXISTS library_changes (seq INTEGER PRIMARY KEY, kind TEXT, uid TEXT);
+  CREATE TABLE IF NOT EXISTS play_history (id INTEGER PRIMARY KEY AUTOINCREMENT, track_id INTEGER REFERENCES tracks(id));
+`;
+
 /** Writes koan's state, with the verifier given or, for null, its table empty. */
 const write = (dir: string, auth: Auth, verifier?: string | null) => {
   const db = new DatabaseSync(join(dir, "koan.db"));
-  db.exec(`CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY);
+  db.exec(`${LIBRARY} CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY);
     INSERT OR IGNORE INTO users VALUES (1)`);
   if (verifier !== undefined)
     db.exec(`CREATE TABLE IF NOT EXISTS koan_auth_sealing
@@ -287,5 +303,85 @@ it("copies server.key as private as it was", async () => {
   expect(mode("auth/server.key")).toBe(0o600);
   expect(readFileSync(join(to, "auth", "server.key"))).toEqual(
     readFileSync(join(from, "auth", "server.key")),
+  );
+});
+
+it("copies koan's database in use, its keys and settings, and nothing else", async () => {
+  write(from, { "ed25519.pem": pem });
+  writeFileSync(join(from, "config.local.toml"), "settings");
+  mkdirSync(join(from, "covers"));
+  writeFileSync(join(from, "covers", "1.jpg"), "cover");
+  const db = new DatabaseSync(join(from, "koan.db"));
+  try {
+    db.exec("PRAGMA journal_mode = WAL; DELETE FROM users");
+    await copyKoan(from, to);
+    expect(() => validateKoan(pack(to))).toThrow("no users");
+    // Still in the write-ahead log, which a copy of the file would miss.
+    db.exec("INSERT INTO users VALUES (1)");
+    await copyKoan(from, to);
+    validateKoan(pack(to));
+    expect(readdirSync(to).toSorted()).toEqual([
+      "auth",
+      "config.local.toml",
+      "koan.db",
+    ]);
+    rmSync(join(to, "auth", "ed25519.pem"));
+    expect(() => validateKoan(pack(to))).toThrow("ed25519.pem");
+
+    // Stopped, with its log gone, and a setting changed since.
+    db.close();
+    writeFileSync(join(from, "config.toml"), "setting");
+    rmSync(to, { recursive: true });
+    mkdirSync(to);
+    await copyKoan(from, to);
+    validateKoan(pack(to));
+    expect(readdirSync(to)).toContain("config.toml");
+  } finally {
+    if (db.isOpen) db.close();
+  }
+});
+
+it("copies the music that something refers to, and a table it does not know", async () => {
+  write(from, { "ed25519.pem": pem });
+  const db = new DatabaseSync(join(from, "koan.db"));
+  db.exec(`PRAGMA user_version = 41;
+    INSERT INTO artists (id) VALUES (1), (2), (3);
+    INSERT INTO albums VALUES (10, 1), (20, 2), (30, 3);
+    INSERT INTO tracks VALUES (100, 10, 1), (101, 10, 1), (200, 20, 2), (300, 30, 3);
+    INSERT INTO local_files SELECT id, id, 5 FROM tracks;
+    CREATE TABLE notes (track_id INTEGER REFERENCES tracks(id), text TEXT);
+    INSERT INTO notes VALUES (101, 'written by someone'), (NULL, 'about nothing');
+    INSERT INTO shares VALUES ('a', 'artist', 2, NULL);
+    CREATE TABLE scan_cache (path TEXT, track_id INTEGER REFERENCES tracks(id));
+    INSERT INTO scan_cache VALUES ('300', 300);
+    CREATE TRIGGER noted AFTER INSERT ON notes BEGIN DELETE FROM users; END`);
+  db.close();
+  await copyKoan(from, to);
+  const copy = new DatabaseSync(join(to, "koan.db"));
+  const all = (sql: string) =>
+    copy
+      .prepare(sql)
+      .all()
+      .map((row) => Object.values(row));
+  expect(all("SELECT * FROM tracks")).toEqual([
+    [101, 10, 1],
+    [200, 20, 2],
+  ]);
+  expect(all("SELECT * FROM local_files")).toEqual([
+    ["101", 101, null],
+    ["200", 200, null],
+  ]);
+  expect(all("SELECT id FROM artists")).toEqual([[1], [2]]);
+  expect(all("SELECT text FROM notes")).toHaveLength(2);
+  expect(all("SELECT * FROM scan_cache")).toEqual([]);
+  expect(all("SELECT name FROM sqlite_schema WHERE type = 'trigger'")).toEqual([
+    ["noted"],
+  ]);
+  expect(all("PRAGMA user_version")).toEqual([[41]]);
+  expect(() => validateKoan(pack(to))).not.toThrow();
+  copy.exec("PRAGMA foreign_keys = OFF; DELETE FROM tracks WHERE id = 101");
+  copy.close();
+  expect(() => validateKoan(pack(to))).toThrow(
+    "koan's copy refers to rows it does not hold",
   );
 });
