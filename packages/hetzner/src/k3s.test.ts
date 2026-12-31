@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import { K3sConfSchema } from "./k3s.schemas.ts";
 import {
+  certificateAuthority,
   createK3s,
   createK3sAgent,
   gatewayNodeIp,
@@ -34,6 +35,18 @@ users:
     client-certificate-data: ZGVmYXVsdAo=default
     client-key-data: a2V5Cg==
 `;
+
+describe("certificateAuthority", () => {
+  it("finds the cluster's own certificate and no client's", () => {
+    expect(certificateAuthority(RAW)).toBe("LS0tCmRlZmF1bHQK");
+  });
+
+  it("fails rather than leave nothing to compare", () => {
+    expect(() => certificateAuthority("kind: Config")).toThrow(
+      /no certificate authority/,
+    );
+  });
+});
 
 describe("renderKubeconfig", () => {
   const rendered = renderKubeconfig(RAW, "gateway.example.ts.net", "jaritanet");
@@ -111,6 +124,7 @@ it("reads the kubeconfig without printing it, whatever makes it read again", asy
     createK3s(
       {
         host: pulumi.output("192.0.2.1"),
+        hostKey: "ssh-ed25519 AAAA",
         privateKey: pulumi.output("test"),
         user: "root",
       },
@@ -146,6 +160,7 @@ describe("the agents' secrets", () => {
     await pulumi.runtime.runInPulumiStack(async () => {
       const connection = {
         host: pulumi.output("192.0.2.1"),
+        hostKey: "ssh-ed25519 AAAA",
         privateKey: pulumi.output("test"),
         user: "root",
       };

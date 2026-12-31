@@ -1,0 +1,7 @@
+# The SSH host keys that deploys and `mise run netbird:state` accept, one key to a
+# line: the server's name in the stack, the key's type and the key. A deploy uses
+# the first line with a server's name; ssh accepts any of them.
+#
+# How to read a key, and what to do when one changes: docs/recovery.md, "Host keys".
+sympathy ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDDjhzW0nW8I/JWSEiQrSLh7VHTbmNFxVWkStkalXfN5
+kratt ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGocn3TVihZnfTl1UpK0wTWMG9ETBrmUIwwH7514zt5+

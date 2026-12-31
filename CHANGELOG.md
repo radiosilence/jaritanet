@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Deploys and `mise run netbird:state` connect only to a server that proves the host
+  key listed in `packages/infra/known_hosts`. They had accepted whatever answered at
+  the address, which could have collected the secrets a deploy sends.
 - Read the cluster's kubeconfig without printing it. A remote command's output goes to
   the deploy's log unless its logging is off. This does not read it again: it holds from
   the next time something does. A read whose connection breaks after the output still

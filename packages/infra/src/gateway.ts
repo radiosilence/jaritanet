@@ -118,6 +118,7 @@ export function createGateway(
 
   const connection = {
     host: server.ipv4Address,
+    hostKey: gateway.hostKey,
     privateKey: sshKey.privateKeyOpenssh,
     user: "root",
   };
@@ -126,12 +127,15 @@ export function createGateway(
   createNetworkHardening("gateway", connection, server);
   createAppArmorStackingWorkaround("gateway", connection, server);
   createJournalLimit("gateway", connection, server);
-  if (gateway.hysteria?.hop) {
-    createUdpPortHop("gateway", connection, server, {
+  createUdpPortHop(
+    "gateway",
+    connection,
+    server,
+    gateway.hysteria?.hop && {
       ...gateway.hysteria.hop,
       port: gateway.hysteria.port,
-    });
-  }
+    },
+  );
 
   createAutomaticPatching(
     "gateway",
@@ -145,10 +149,9 @@ export function createGateway(
     metricsDir: TEXTFILE_DIR,
   });
 
-  const adminSsh = adminSshKey
-    ? [createAdminSshAccess("gateway", connection, server, adminSshKey)]
-    : [];
-  createKeyOnlySsh("gateway", connection, server, adminSsh);
+  createKeyOnlySsh("gateway", connection, server, [
+    createAdminSshAccess("gateway", connection, server, adminSshKey),
+  ]);
 
   const apiHost = server.ipv4Address;
   const k3s = createK3s(connection, server, gateway.k3s, apiHost, clusterName);

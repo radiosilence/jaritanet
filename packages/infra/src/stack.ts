@@ -29,6 +29,7 @@ import {
   TraefikConfSchema,
   ZonesConfSchema,
 } from "./schemas.ts";
+import { hostKey } from "./host-keys.ts";
 import { CLOUD_NODE } from "./nodes.ts";
 import { secrets } from "./secrets.ts";
 import { VERSIONS } from "./versions.ts";
@@ -163,6 +164,7 @@ export const gateway = GatewayConfSchema.parse({
   // client profile had to change. CAX (ARM) was the plan until it turned out to
   // be unavailable in every location.
   name: "sympathy",
+  hostKey: hostKey("sympathy"),
   country: "DE",
   location: "nbg1",
   serverType: "cx33",
@@ -246,6 +248,7 @@ export const entryNodes = z.array(EntryNodeConfSchema).parse([
   {
     name: "kratt",
     host: "185.194.53.190",
+    hostKey: hostKey("kratt"),
     ipv6: "2a04:6f00:4::71",
     country: "EE",
     installed: "2026-11-30",

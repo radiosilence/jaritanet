@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import type { SshConnection } from "@jaritanet/hetzner";
-import * as command from "@pulumi/command";
+import { createHostCommand, type SshConnection } from "@jaritanet/remote";
 import * as k8s from "@pulumi/kubernetes";
 import type * as pulumi from "@pulumi/pulumi";
 import { MEDIA_NODE } from "./nodes.ts";
@@ -30,15 +29,15 @@ export function stageNetbird(
     script("install-routing"),
     script("retire-tailscale"),
   ].join("\n");
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-netbird-client`,
     {
       connection,
+      server,
       create: install,
-      update: install,
       triggers: [server.id],
     },
-    { dependsOn: [ready], replaceWith: [server] },
+    { dependsOn: [ready] },
   );
 }
 

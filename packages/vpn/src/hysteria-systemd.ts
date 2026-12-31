@@ -1,5 +1,8 @@
-import { remotePreamble } from "@jaritanet/remote";
-import * as command from "@pulumi/command";
+import {
+  createHostCommand,
+  remotePreamble,
+  type SshConnection,
+} from "@jaritanet/remote";
 import * as pulumi from "@pulumi/pulumi";
 import * as random from "@pulumi/random";
 import * as tls from "@pulumi/tls";
@@ -7,7 +10,7 @@ import type * as z from "zod";
 import type { HysteriaConfSchema } from "./hysteria.schemas.ts";
 import type { VpnUser } from "./users.ts";
 import { type Hosts, hysteriaAcl } from "./destinations.ts";
-import { resourcePrefix, type SshConnection, type SystemdOpts } from "./ssh.ts";
+import { resourcePrefix, type SystemdOpts } from "./ssh.ts";
 
 /**
  * Provisions Hysteria2 (QUIC/UDP) on the gateway VPS.
@@ -27,7 +30,7 @@ export function createHysteriaSystemd(
   hysteria: z.infer<typeof HysteriaConfSchema>,
   users: VpnUser[],
   hosts: Hosts,
-  { name = "", dependsOn = [], replaceWith = [] }: SystemdOpts = {},
+  { name = "", server }: SystemdOpts,
 ) {
   const p = resourcePrefix(name);
   const admins = users.filter((u) => u.role === "admin");
@@ -75,23 +78,25 @@ export function createHysteriaSystemd(
   // systemd instance per alt port; the port is recoverable from the name.
   const altInstances = hysteria.altPorts.map((port) => `alt-${port}`);
 
-  const install = new command.remote.Command(
+  const install = createHostCommand(
     `${p}hysteria-install`,
     {
       connection,
+      server,
       create: pulumi.interpolate`${remotePreamble}
 # Official installer: binary + hysteria-server.service systemd unit.
 bash -c "$(curl -fsSL https://get.hy2.sh/)"
 mkdir -p /etc/hysteria`,
       triggers: ["hysteria-v1"],
     },
-    { dependsOn, replaceWith },
+    { dependsOn: [server] },
   );
 
-  const config = new command.remote.Command(
+  const config = createHostCommand(
     `${p}hysteria-config`,
     {
       connection,
+      server,
       create: pulumi.interpolate`${remotePreamble}
 (
 umask 077
@@ -160,7 +165,7 @@ done`,
         hysteria.altPorts.join(),
       ],
     },
-    { dependsOn: [install], replaceWith },
+    { dependsOn: [install] },
   );
 
   return {

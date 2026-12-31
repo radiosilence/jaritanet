@@ -36,7 +36,6 @@ import {
   siteHostnames,
   type VpnUser,
 } from "@jaritanet/vpn";
-import * as command from "@pulumi/command";
 import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
 import { warnUnlessCleanMain } from "./checkout.ts";
@@ -80,6 +79,7 @@ import { createGateway } from "./gateway.ts";
 import { protectIrreplaceable } from "./protect.ts";
 import { createR2 } from "./r2.ts";
 import type { Route } from "@jaritanet/k8s";
+import { createHostCommand } from "@jaritanet/remote";
 import {
   createServices,
   type EstateContext,
@@ -225,6 +225,7 @@ export default async function () {
     "provider",
     { clusterIdentifier: gw.server.id, kubeconfig, namespace: NAMESPACE },
     {
+      dependsOn: [gw.k3s.verified],
       customTimeouts: {
         create: "5m",
         delete: "5m",
@@ -429,10 +430,11 @@ export default async function () {
   // restart its clients. A restarting client drops its tunnels until it has
   // logged in again; one left alone keeps them while the server is away.
   const ingress = xray
-    ? new command.remote.Command(
+    ? createHostCommand(
         "gateway-ingress-ready",
         {
           connection: gw.connection,
+          server: gw.server,
           create: `set -eu
 # Probe only the local TLS handoff. ACME and public DNS may not exist yet.
 for i in $(seq 1 120); do
@@ -444,10 +446,7 @@ done
 echo "Gateway HTTPS did not answer on loopback" >&2
 exit 1`,
         },
-        {
-          dependsOn: [netbird, ...transportDeps],
-          replaceWith: [gw.server],
-        },
+        { dependsOn: [netbird, ...transportDeps] },
       )
     : netbird;
   stageNetbird(gatewayConf.name, gw.connection, gw.server, ingress, false);

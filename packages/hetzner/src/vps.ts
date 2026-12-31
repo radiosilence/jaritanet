@@ -1,15 +1,12 @@
-import { remotePreamble } from "@jaritanet/remote";
+import {
+  createHostCommand,
+  remotePreamble,
+  type SshConnection,
+} from "@jaritanet/remote";
 import * as command from "@pulumi/command";
 import type * as hcloud from "@pulumi/hcloud";
 import * as pulumi from "@pulumi/pulumi";
 import { createHash } from "node:crypto";
-
-/** SSH connection to a box: a Hetzner VPS made here, or one provisioned elsewhere. */
-export type SshConnection = {
-  host: pulumi.Output<string>;
-  privateKey: pulumi.Output<string>;
-  user: string;
-};
 
 /** An inbound hcloud firewall rule open to the whole internet (v4 + v6). */
 export const inboundRule = (
@@ -28,21 +25,9 @@ export const inboundRule = (
  * Triggers for a command that configures a server, alongside whatever else it
  * depends on.
  *
- * `dependsOn` only orders; it does not make a replaced server re-run anything.
- * A command triggered solely by its own config keeps its recorded success when
- * the box underneath it is rebuilt, so the new box comes up unconfigured while
- * the stack reports no drift — the worst shape a failure can take, because
- * nothing asks to be fixed. The 26.04 rebuild landed exactly there: patching
- * re-ran only because its token happened to change in the same update, and the
- * admin key and the network sysctls were never installed at all. A server's id
- * changes on replacement, so including it ties the command to the box it
- * actually configured.
- *
- * The other commands that configure a box (k3s, the NetBird client, the `-systemd`
- * transports, the VPN entry label) are tied to it with the `replaceWith`
- * resource option instead, which has the same effect on a rebuild. The three
- * commands here keep the id trigger because moving them would change their
- * triggers and re-run them on the next deploy, for no change in behaviour.
+ * `createHostCommand` ties every command to its server's id already. The commands
+ * here also have the id among their triggers, and keep it because removing it
+ * would run each of them again on the live servers.
  */
 const serverTriggers = (
   server: pulumi.CustomResource,
@@ -68,12 +53,15 @@ const serverTriggers = (
  * deploy out of the box it is deploying to, with no way back in. `sshd -t` runs
  * before anything is reloaded and the drop-in is removed if it fails, so a bad
  * config fails this command rather than the daemon.
+ *
+ * A new key overwrites the old one, and without a key the access is removed. A box
+ * that leaves the stack keeps the file, since a host command has no `delete`.
  */
 export function createAdminSshAccess(
   name: string,
   connection: SshConnection,
   server: pulumi.CustomResource,
-  publicKey: string,
+  publicKey?: string,
 ) {
   const dropIn = "/etc/ssh/sshd_config.d/60-jaritanet-admin.conf";
   const keyFile = "/etc/ssh/admin_authorized_keys";
@@ -84,11 +72,13 @@ export function createAdminSshAccess(
   // ssh.service unconditionally would fight ssh.socket for the port.
   const reload = `systemctl is-active --quiet ssh.service && systemctl reload ssh.service || true`;
 
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-admin-ssh`,
     {
       connection,
-      create: `set -euo pipefail
+      server,
+      create: publicKey
+        ? `set -euo pipefail
 install -m 0600 -o root -g root /dev/null ${keyFile}
 cat > ${keyFile} << 'KEY_EOF'
 ${publicKey}
@@ -118,19 +108,14 @@ case "$resolved" in
     exit 1
     ;;
 esac
+${reload}`
+        : `set -euo pipefail
+rm -f ${dropIn} ${keyFile}
+sshd -t
 ${reload}`,
-      delete: `rm -f ${dropIn} ${keyFile}
-${reload}`,
-      triggers: serverTriggers(server, publicKey, "admin-ssh-v2"),
+      triggers: serverTriggers(server, publicKey ?? "none", "admin-ssh-v2"),
     },
-    {
-      dependsOn: [server],
-      // A trigger change replaces this resource, and the default order is
-      // create-then-delete: the new key would be written and then the old
-      // resource's delete would remove both files, leaving no key at all.
-      // Rotating the key has to delete first.
-      deleteBeforeReplace: true,
-    },
+    { dependsOn: [server] },
   );
 }
 
@@ -197,10 +182,11 @@ export function createAutomaticPatching(
       16,
     ) %
       50);
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-automatic-patching`,
     {
       connection,
+      server,
       // The preamble earns its place here in particular: `pro attach` shells
       // out to apt, and this command depends only on the server, so on a
       // freshly created box it races cloud-init and the dpkg lock both. Under
@@ -337,10 +323,11 @@ export function createNetworkTuning(
   connection: SshConnection,
   server: pulumi.CustomResource,
 ) {
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-network-tuning`,
     {
       connection,
+      server,
       create: `set -euo pipefail
 cat > /etc/sysctl.d/99-network-tuning.conf << 'EOF'
 net.core.default_qdisc = fq
@@ -377,10 +364,11 @@ export function createNetworkHardening(
   connection: SshConnection,
   server: pulumi.CustomResource,
 ) {
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-network-hardening`,
     {
       connection,
+      server,
       create: `set -euo pipefail
 cat > /etc/sysctl.d/99-no-mptcp.conf << 'EOF'
 net.mptcp.enabled = 0
@@ -417,10 +405,11 @@ export function createAppArmorStackingWorkaround(
   connection: SshConnection,
   server: pulumi.CustomResource,
 ) {
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-apparmor-stacking`,
     {
       connection,
+      server,
       create: `set -euo pipefail
 cat > /etc/sysctl.d/99-apparmor-unconfined.conf << 'EOF'
 -kernel.apparmor_restrict_unprivileged_unconfined = 0
@@ -737,10 +726,11 @@ export function createMainlineKernel(
   server: hcloud.Server,
   trial?: KernelTrial,
 ) {
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-mainline-kernel`,
     {
       connection,
+      server,
       create: `${remotePreamble}
 
 command -v gpg >/dev/null || {
@@ -828,10 +818,11 @@ export function createJournalLimit(
   connection: SshConnection,
   server: pulumi.CustomResource,
 ) {
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-journal-limit`,
     {
       connection,
+      server,
       create: `set -euo pipefail
 mkdir -p /etc/systemd/journald.conf.d
 cat > /etc/systemd/journald.conf.d/50-size.conf << 'EOF'
@@ -855,17 +846,20 @@ journalctl --vacuum-size=1G >/dev/null`,
  * server resource: it proves the key works before anything else runs, and
  * because it is keyed on the address and `installed`, a new box at a new
  * address, or a reinstall declared by a new `installed`, replaces it and
- * re-runs everything tied to it, as a replaced hcloud server does.
+ * re-runs everything tied to it, as a replaced hcloud server does. Not a host
+ * command for that reason: an edit to its script would replace it too.
  */
 export function createExistingBox(
   name: string,
   host: string,
+  hostKey: string,
   privateKey: pulumi.Output<string>,
   installed?: string,
   dependsOn: pulumi.Resource[] = [],
 ) {
   const connection: SshConnection = {
     host: pulumi.output(host),
+    hostKey,
     privateKey,
     user: "root",
   };
@@ -919,10 +913,11 @@ export function createKeyOnlySsh(
   dependsOn: pulumi.Resource[] = [],
 ) {
   const dropIn = "/etc/ssh/sshd_config.d/10-jaritanet-key-only.conf";
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-key-only-ssh`,
     {
       connection,
+      server,
       create: `set -euo pipefail
 # sshd reads only *.conf, so it never reads the copy.
 rm -f ${dropIn}.before
@@ -990,10 +985,11 @@ export function createHostFirewall(
   ];
   const trusted = open.cluster?.trusted ?? [];
   const routed = open.cluster ? "allow" : "deny";
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-host-firewall`,
     {
       connection,
+      server,
       create: `${remotePreamble}
 command -v ufw >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y ufw
 ufw --force reset >/dev/null
@@ -1043,15 +1039,17 @@ ufw status | grep -q '^Status: active'`,
  * unsolicited inbound UDP. The firewall sees the redirected port, which it
  * already admits.
  *
- * Deleting the resource takes it all away again.
+ * Without a `hop` it takes all of that away again.
  */
 export function createUdpPortHop(
   name: string,
   connection: SshConnection,
   server: pulumi.CustomResource,
-  hop: { from: number; to: number; port: number },
+  hop?: { from: number; to: number; port: number },
 ) {
-  const rules = `table inet jaritanet_hop
+  const rules =
+    hop &&
+    `table inet jaritanet_hop
 delete table inet jaritanet_hop
 table inet jaritanet_hop {
   chain prerouting {
@@ -1059,11 +1057,13 @@ table inet jaritanet_hop {
     iifname != { "lo", "wt0" } fib daddr type local udp dport ${hop.from}-${hop.to} redirect to :${hop.port}
   }
 }`;
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-udp-port-hop`,
     {
       connection,
-      create: `${remotePreamble}
+      server,
+      create: hop
+        ? `${remotePreamble}
 command -v nft >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nftables
 cat > /etc/sysctl.d/99-jaritanet-udp-port-hop.conf << 'EOF'
 net.ipv4.ip_local_reserved_ports = ${hop.from}-${hop.to}
@@ -1092,21 +1092,22 @@ EOF
 systemctl daemon-reload
 systemctl enable jaritanet-udp-port-hop.service
 systemctl restart jaritanet-udp-port-hop.service
-nft list chain inet jaritanet_hop prerouting | grep -q "redirect to :${hop.port}"`,
-      delete: `set -euo pipefail
+nft list chain inet jaritanet_hop prerouting | grep -q "redirect to :${hop.port}"`
+        : `set -euo pipefail
 systemctl disable --now jaritanet-udp-port-hop.service 2>/dev/null || true
 nft delete table inet jaritanet_hop 2>/dev/null || true
-rm -f /etc/systemd/system/jaritanet-udp-port-hop.service /etc/jaritanet/udp-port-hop.nft /etc/sysctl.d/99-jaritanet-udp-port-hop.conf
+reserved=/etc/sysctl.d/99-jaritanet-udp-port-hop.conf
+range=$(sed -n 's/^net.ipv4.ip_local_reserved_ports = //p' "$reserved" 2>/dev/null || true)
+rm -f /etc/systemd/system/jaritanet-udp-port-hop.service /etc/jaritanet/udp-port-hop.nft "$reserved"
 systemctl daemon-reload
 # Only this range out of the reservation, which other things may share.
-sysctl -n net.ipv4.ip_local_reserved_ports | tr ',' '\n' \
-  | grep -vx "${hop.from}-${hop.to}" | paste -sd, - \
-  > /proc/sys/net/ipv4/ip_local_reserved_ports || true`,
-      triggers: serverTriggers(server, rules, "udp-port-hop-v2"),
+if [ -n "$range" ]; then
+  sysctl -n net.ipv4.ip_local_reserved_ports | tr ',' '\n' \
+    | grep -vx "$range" | paste -sd, - \
+    > /proc/sys/net/ipv4/ip_local_reserved_ports || true
+fi`,
+      triggers: serverTriggers(server, rules ?? "none", "udp-port-hop-v2"),
     },
-    // Create-before-delete would run the old resource's delete after the new
-    // one's create, and that delete removes the same table, unit and sysctl
-    // file the new one has just installed.
-    { dependsOn: [server], deleteBeforeReplace: true },
+    { dependsOn: [server] },
   );
 }

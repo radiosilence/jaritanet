@@ -1,11 +1,15 @@
-import { remotePreamble } from "@jaritanet/remote";
+import {
+  createHostCommand,
+  remotePreamble,
+  type SshConnection,
+} from "@jaritanet/remote";
 import * as command from "@pulumi/command";
 import * as pulumi from "@pulumi/pulumi";
 import * as random from "@pulumi/random";
 import type * as z from "zod";
 import type { XrayConfSchema } from "./xray.schemas.ts";
 import type { VpnUser } from "./users.ts";
-import { resourcePrefix, type SshConnection, type SystemdOpts } from "./ssh.ts";
+import { resourcePrefix, type SystemdOpts } from "./ssh.ts";
 import type { Hosts } from "./destinations.ts";
 import { xrayEgress } from "./xray.ts";
 import { XRAY_VERSION } from "./versions.ts";
@@ -33,7 +37,7 @@ export function createXraySystemd(
   xray: z.infer<typeof XrayConfSchema>,
   users: VpnUser[],
   hosts: Hosts,
-  { name = "", dependsOn = [], replaceWith = [] }: SystemdOpts = {},
+  { name = "", server }: SystemdOpts,
 ) {
   const p = resourcePrefix(name);
   const shortId = new random.RandomId(`${p}xray-short-id`, { byteLength: 8 });
@@ -66,10 +70,11 @@ export function createXraySystemd(
   const outbounds = egress.apply((e) => JSON.stringify(e.outbounds));
   const routing = egress.apply((e) => JSON.stringify(e.routing));
 
-  const install = new command.remote.Command(
+  const install = createHostCommand(
     `${p}xray-install`,
     {
       connection,
+      server,
       create: pulumi.interpolate`${remotePreamble}
 export DEBIAN_FRONTEND=noninteractive
 XRAY_VERSION=${XRAY_VERSION}
@@ -87,7 +92,7 @@ if [ ! -f /usr/local/etc/xray/private.key ]; then
 fi`,
       triggers: [`v${XRAY_VERSION}`],
     },
-    { dependsOn, replaceWith },
+    { dependsOn: [server] },
   );
 
   // Read back the minted public key so clients can be configured.
@@ -103,10 +108,11 @@ fi`,
 
   // Render config.json on the box, injecting the private key from disk so
   // it stays off the wire and out of Pulumi state.
-  const config = new command.remote.Command(
+  const config = createHostCommand(
     `${p}xray-config`,
     {
       connection,
+      server,
       create: pulumi.interpolate`${remotePreamble}
 PRIV=$(cat /usr/local/etc/xray/private.key)
 cat > /usr/local/etc/xray/config.json << XRAY_EOF
@@ -155,7 +161,7 @@ systemctl restart xray`,
         publicKey.stdout,
       ],
     },
-    { dependsOn: [publicKey], replaceWith },
+    { dependsOn: [publicKey] },
   );
 
   return {

@@ -1,11 +1,14 @@
 import { createGatewayAddress } from "./gateway-address.ts";
-import { remotePreamble } from "@jaritanet/remote";
+import {
+  createHostCommand,
+  remotePreamble,
+  type SshConnection,
+} from "@jaritanet/remote";
 import * as command from "@pulumi/command";
 import type * as hcloud from "@pulumi/hcloud";
 import * as pulumi from "@pulumi/pulumi";
 import type * as z from "zod";
 import type { K3sConfSchema } from "./k3s.schemas.ts";
-import type { SshConnection } from "./vps.ts";
 
 export function gatewayNodeIp(address: string) {
   return `NODE_IP="${address}"
@@ -77,10 +80,11 @@ export function createK3s(
   // first starts and only then: k3s refuses every start after the one that
   // meets a different agent token (docs/recovery.md, "The cluster's two
   // tokens"). It has a drop-in to itself so that nothing else rewrites it.
-  const nodeConfig = new command.remote.Command(
+  const nodeConfig = createHostCommand(
     "k3s-node-config",
     {
       connection,
+      server,
       create: pulumi.interpolate`set -euo pipefail
 ${gatewayNodeIp(k3s.gatewayAddress)}
 mkdir -p /etc/rancher/k3s
@@ -147,16 +151,14 @@ fi`,
         "image-gc-v1",
       ],
     },
-    // replaceWith re-runs this on a rebuilt box. A new box usually has a new
-    // address, but nothing guarantees it, and the install below has no trigger
-    // that moves with the machine at all.
-    { dependsOn: [server, hostAddress], replaceWith: [server] },
+    { dependsOn: [server, hostAddress] },
   );
 
-  const install = new command.remote.Command(
+  const install = createHostCommand(
     "k3s-install",
     {
       connection,
+      server,
       create: pulumi.interpolate`${remotePreamble}
 # Cluster DNS upstream. Without this k3s points kubelet — and so coredns —
 # at the host's /etc/resolv.conf, which on Ubuntu is systemd-resolved's stub
@@ -202,7 +204,6 @@ k3s kubectl get --raw /readyz >/dev/null`,
     },
     {
       dependsOn: [server, nodeConfig],
-      replaceWith: [server],
       // Whatever the vendor script prints while running as root. Pulumi
       // persists every resource output to state and none of it is worth
       // storing in the clear.
@@ -245,13 +246,32 @@ k3s kubectl get --raw /readyz >/dev/null`,
     },
   );
 
+  // The read keeps the connection it was made over, so its host key may never have
+  // been checked. The certificate authority alone, since k3s renews the client
+  // certificate beside it. On stdin, because a failed command's error quotes its
+  // script.
+  const verified = new command.remote.Command(
+    "k3s-kubeconfig-check",
+    {
+      connection,
+      stdin: read.stdout.apply(certificateAuthority),
+      create: `set -euo pipefail
+ca=$(cat)
+if [ -z "$ca" ] || ! grep -qF -- "certificate-authority-data: $ca" /etc/rancher/k3s/k3s.yaml; then
+  echo "the kubeconfig in the state has another certificate authority than this server's k3s.yaml" >&2
+  exit 1
+fi`,
+    },
+    { dependsOn: [read] },
+  );
+
   const kubeconfig = pulumi
     .all([read.stdout, pulumi.output(apiHost)])
     .apply(([cfg, host]) =>
       pulumi.secret(renderKubeconfig(cfg, host, clusterName)),
     );
 
-  return { install, kubeconfig };
+  return { install, kubeconfig, verified };
 }
 
 /**
@@ -278,8 +298,11 @@ export function readK3sAgentToken(
     },
     {
       dependsOn: [install],
-      replaceWith: [server],
       additionalSecretOutputs: ["stdout"],
+      // As for the kubeconfig: a new connection waits for the next read, and any
+      // other edit replaces the command, so that the read is over that connection.
+      ignoreChanges: ["connection"],
+      replaceOnChanges: ["*"],
     },
   ).stdout.apply((t) => t.trim());
 }
@@ -323,10 +346,11 @@ export function createK3sAgent(
   taints: string[],
   dependsOn: pulumi.Resource[] = [],
 ) {
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-k3s-agent`,
     {
       connection,
+      server,
       // On stdin, because a command that fails quotes its whole script in the
       // error, a secret one included, and CI's logs are public.
       stdin: pulumi.secret(
@@ -380,8 +404,15 @@ done`,
       // k3s applies them only at registration.
       triggers: [pulumi.output(join.url), "agent-v1"],
     },
-    { dependsOn: [server, ...dependsOn], replaceWith: [server] },
+    { dependsOn: [server, ...dependsOn] },
   );
+}
+
+/** The cluster's CA certificate in a kubeconfig, base64 as it stands there. */
+export function certificateAuthority(kubeconfig: string) {
+  const ca = /^\s*certificate-authority-data: (\S+)$/m.exec(kubeconfig)?.[1];
+  if (!ca) throw new Error("the kubeconfig names no certificate authority");
+  return ca;
 }
 
 /**
