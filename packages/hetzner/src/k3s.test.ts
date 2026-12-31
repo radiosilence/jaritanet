@@ -1,10 +1,12 @@
 import * as command from "@pulumi/command";
+import * as hcloud from "@pulumi/hcloud";
 import * as pulumi from "@pulumi/pulumi";
 import { describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import { K3sConfSchema } from "./k3s.schemas.ts";
 import {
   certificateAuthority,
+  createK3s,
   createK3sAgent,
   gatewayNodeIp,
   readK3sAgentToken,
@@ -102,6 +104,42 @@ describe("gatewayNodeIp", () => {
         { stdio: "pipe" },
       ),
     ).toThrow(/absent from jnet0/);
+  });
+});
+
+it("reads the kubeconfig without printing it, whatever makes it read again", async () => {
+  await pulumi.runtime.setMocks({
+    call: (args) => args.inputs,
+    newResource: ({ inputs, name }) => ({
+      id: name,
+      state: { ...inputs, stdout: RAW },
+    }),
+  });
+  const reads: pulumi.ResourceTransformationArgs[] = [];
+  await pulumi.runtime.runInPulumiStack(async () => {
+    pulumi.runtime.registerStackTransformation((resource) => {
+      if (resource.name === "k3s-kubeconfig") reads.push(resource);
+      return undefined;
+    });
+    createK3s(
+      {
+        host: pulumi.output("192.0.2.1"),
+        hostKey: "ssh-ed25519 AAAA",
+        privateKey: pulumi.output("test"),
+        user: "root",
+      },
+      new hcloud.Server("server", { serverType: "test" }),
+      K3sConfSchema.parse({ gatewayAddress: "10.99.0.1" }),
+      "192.0.2.1",
+    );
+  });
+
+  expect(reads).toHaveLength(1);
+  expect(reads[0]?.props).toMatchObject({ logging: "none" });
+  // An update would take the ignored arguments from the state.
+  expect(reads[0]?.opts).toMatchObject({
+    ignoreChanges: ["connection", "logging"],
+    replaceOnChanges: ["create"],
   });
 });
 

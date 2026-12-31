@@ -5,12 +5,18 @@
 - Deploys and `mise run netbird:state` connect only to a server that proves the host
   key listed in `packages/infra/known_hosts`. They had accepted whatever answered at
   the address, which could have collected the secrets a deploy sends.
+- Read the cluster's kubeconfig without printing it. A remote command's output goes to
+  the deploy's log unless its logging is off. This does not read it again: it holds from
+  the next time something does.
+- Describe what to do after k3s is uninstalled or its server is rebuilt from Hetzner's
+  console. None of the commands that set k3s up run again by themselves.
 - Refuse SSH passwords on sympathy, as on kratt. Nothing in the stack said so, and
   Hetzner's console can give root a password at any time. The command failed on Ubuntu
   26.04, whose OpenSSH prints `PermitRootLogin` by another name. When it fails it now
   puts back the file it replaced, and it no longer hides a failed reload.
 - Describe closing the Kubernetes API in an emergency, and the ways into sympathy
-  through Hetzner.
+  through Hetzner. The commands leave the public rule alone unless the one that admits
+  kratt and lady is in place, and do not depend on a service that sympathy runs.
 - Expire Pulumi's copies of past states after 14 days, and write one copy per deploy
   instead of two. They had reached 950 MB of the 10 GB that R2 gives away. Run
   `mise run pulumi:bootstrap` once to set the expiry on the existing bucket.

@@ -86,12 +86,8 @@ a new server replaces it. New certificate authorities or a new `apiHost` update 
 place. The kubeconfig is read by a command of its own, triggered by the server and
 not by the installer, so editing the install command does not touch the provider.
 
-A new cluster on the same server, such as after an uninstall of k3s, therefore looks
-unchanged to Pulumi. Bump the kubeconfig command's tag and deploy with
-[`deleteUnreachable`](../README.md#deploying): with the tag alone the deploy fails, or
-without `--refresh` succeeds and leaves the cluster empty. A rebuild from Hetzner's
-console keeps the server's id too, and then none of the commands that set the box up
-run again.
+[A new cluster on the same server](recovery.md#a-new-cluster-on-the-same-server)
+therefore looks unchanged to Pulumi.
 
 ### Upgrades
 
