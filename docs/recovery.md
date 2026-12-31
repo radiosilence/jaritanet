@@ -201,8 +201,11 @@ answer.
 
 1. Bump the tag of `k3s-kubeconfig` in `packages/hetzner/src/k3s.ts` and merge it. CI's
    deploy of it fails and changes nothing.
-2. From a clean, current `main`, run those commands again in the deploy that drops the
-   old cluster's resources from the state:
+2. After a rebuild, run `systemctl stop k3s-agent netbird` on kratt and lady. NetBird's
+   store went with the disk, and [no peer may connect](#netbird) until it is restored.
+3. From a clean, current `main`, run the set-up commands again in the deploy that drops
+   the old cluster's resources from the state. It leaves out kratt's join, and fails at
+   the end on what is pinned to lady:
 
    ```sh
    command=urn:pulumi:main::jaritanet::command:remote:Command
@@ -211,19 +214,28 @@ answer.
      --replace "${command}::k3s-node-config" \
      --replace "${command}::k3s-install" \
      --replace "${command}::k3s-agent-token" \
-     --replace "${command}::kratt-k3s-agent"
+     --exclude "${command}::kratt-k3s-agent" --exclude-dependents
    ```
 
-   After a rebuild, add every other command that configures sympathy, which
+   After a rebuild, replace every other command that configures sympathy too, which
    `mise run pulumi -- stack -s main --show-urns` lists.
-3. On lady, put the token from `/var/lib/rancher/k3s/server/agent-token` on sympathy
+4. Restore the data. An uninstall takes only [the MCP gateway's Postgres](#the-mcp-gateway),
+   whose volume is in k3s's own directory. A rebuild takes everything on sympathy:
+   restore [NetBird](#netbird) first, run `systemctl start netbird` on kratt and lady,
+   and then restore [the rest](#backups).
+5. Save the new [server token](#the-clusters-two-tokens).
+6. On lady, put the token from `/var/lib/rancher/k3s/server/agent-token` on sympathy
    into `/etc/systemd/system/k3s-agent.service.env`, and restart `k3s-agent`.
+7. Once lady is Ready, re-run CI's deploy, which refuses to start before that. It joins
+   kratt, whose token has changed, and finishes what waited for either node.
 
-All of step 2 belongs in one deploy. With the new tag but not
+All of step 3 belongs in one deploy. With the new tag but not
 `PULUMI_K8S_DELETE_UNREACHABLE` it fails, or without `--refresh` reports success and
 leaves the cluster empty. Never set that variable while the old cluster still runs: its
-resources would leave the state and stay in the cluster. This was tried on a throwaway
-server with one set-up command and no agents.
+resources would leave the state and stay in the cluster.
+
+Steps 3 and 7 were tried after an uninstall on a throwaway server, with a stand-in for
+kratt's join. The rest has not been tried.
 
 ## Backups
 
