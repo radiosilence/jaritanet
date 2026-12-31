@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Identify the Kubernetes provider by the server it runs on. New certificate authorities
+  for the cluster would have replaced the provider and with it everything in the
+  cluster, volumes included. They now update it in place.
 - Agree a post-quantum key between every two NetBird clients that support it, so
   mesh traffic recorded today cannot be decrypted by a later quantum computer. Only
   clients with a setting of their own did, which the servers' script turns on.

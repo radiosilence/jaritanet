@@ -79,12 +79,12 @@ its NetBird address as `node-ip` and so needs it before k3s starts.
 
 ### The kubeconfig
 
-Pulumi replaces a Kubernetes provider whose configuration changed, and every
-resource made through it goes too: Cilium, the Services, the volumes. The
-kubeconfig is therefore read by a command of its own, triggered by the server and
-not by the installer, so editing the install command cannot look like a new
-cluster. Two changes still replace the provider, and in both the credentials have
-moved: a new server, and a new `apiHost`.
+Pulumi replaces a Kubernetes provider when it takes a change in its configuration
+for another cluster, and every resource made through it goes too: Cilium, the
+Services, the volumes. The provider's `clusterIdentifier` is the server's id, so only
+a new server replaces it. New certificate authorities or a new `apiHost` update it in
+place. The kubeconfig is read by a command of its own, triggered by the server and
+not by the installer, so editing the install command does not touch the provider.
 
 ### Upgrades
 
