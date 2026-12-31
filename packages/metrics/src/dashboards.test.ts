@@ -35,13 +35,19 @@ describe("dashboardFiles", () => {
    * `sdb` is whichever external was enumerated second this boot. A panel keyed
    * on it graphs a different disk after a replug and raises nothing — so where
    * a mountpoint exists it is used, and where one does not the panel says so.
+   * A graph names its series in the legend, and a table its rows in a column.
    */
   it("admits it when a panel is keyed on a kernel device name", () => {
-    const disks = dashboards.find((d) => d.uid === "jaritanet-disks");
-    for (const panel of disks.panels) {
-      const byDevice = panel.targets.some((t: { legendFormat: string }) =>
-        t.legendFormat.includes("{{device}}"),
-      );
+    const keyedOnDevice = dashboards
+      .filter((d) => ["jaritanet-disks", "jaritanet-disk-io"].includes(d.uid))
+      .flatMap((d) => d.panels);
+    for (const panel of keyedOnDevice) {
+      const byDevice =
+        panel.type === "table"
+          ? panel.transformations[0].options.include.names.includes("device")
+          : panel.targets.some((t: { legendFormat: string }) =>
+              t.legendFormat.includes("{{device}}"),
+            );
       if (byDevice)
         expect(panel.description, panel.title).toMatch(/enumeration/);
     }
@@ -58,6 +64,30 @@ describe("dashboardFiles", () => {
     for (const panel of filesystem) {
       for (const target of panel.targets) {
         expect(target.legendFormat, panel.title).toContain("{{mountpoint}}");
+      }
+    }
+  });
+
+  /**
+   * A field left out of `columns` is dropped without a word, and one that no
+   * query returns leaves its heading missing.
+   */
+  it("shows the value of every query a table makes", () => {
+    const tables = panels.filter((p) => p.type === "table");
+    expect(tables.length).toBeGreaterThan(0);
+    for (const table of tables) {
+      if (table.targets.length === 1) continue;
+      const [filter, , organize] = table.transformations;
+      const values = filter.options.include.names.filter((name: string) =>
+        name.startsWith("Value"),
+      );
+      expect(values, table.title).toEqual(
+        table.targets.map((t: { refId: string }) => `Value #${t.refId}`),
+      );
+      for (const { displayName } of table.options.sortBy) {
+        expect(Object.values(organize.options.renameByName)).toContain(
+          displayName,
+        );
       }
     }
   });
@@ -131,6 +161,68 @@ describe("the overview's triage row", () => {
     expect(summed.length).toBeGreaterThan(0);
     for (const target of summed) {
       expect(target.expr).toContain('container!=""');
+    }
+  });
+});
+
+/**
+ * Every number here names an app, so what is checked is the ways one can be
+ * blamed for IO it did not do, or a panel can ignore the pickers above it.
+ */
+describe("disk IO by app", () => {
+  const diskIo = JSON.parse(dashboardFiles()["jaritanet-disk-io.json"]);
+  const exprs: string[] = diskIo.panels.flatMap(
+    (p: { targets: { expr: string }[] }) => p.targets.map((t) => t.expr),
+  );
+  const selectors = exprs.flatMap(
+    (expr) => expr.match(/container_fs_\w+\{[^}]*\}/g) ?? [],
+  );
+
+  it("opens on lady's hard drives", () => {
+    const current = Object.fromEntries(
+      diskIo.templating.list.map(
+        (v: { name: string; current: { value: unknown } }) => [
+          v.name,
+          v.current.value,
+        ],
+      ),
+    );
+    expect(current).toEqual({ node: "lady", disk: ["sda", "sdb"] });
+  });
+
+  /** cAdvisor's `device` is a path and node-exporter's is a bare name. */
+  it("follows the pickers in every query, in each exporter's own spelling", () => {
+    for (const expr of exprs) expect(expr).toContain('node="$node"');
+    expect(selectors.length).toBeGreaterThan(0);
+    for (const selector of selectors) {
+      expect(selector).toContain('device=~"/dev/$disk"');
+    }
+    for (const expr of exprs.filter((e) => e.includes("node_disk_"))) {
+      expect(expr).toContain('device=~"$disk"');
+    }
+  });
+
+  /**
+   * cAdvisor repeats a container's IO on its pod's cgroup and on every slice
+   * above that. A query takes the containers or the root, never what is between.
+   */
+  it("counts containers or the whole disk, and no cgroup between them", () => {
+    for (const selector of selectors) {
+      expect(selector).toMatch(/container!=""|container="\w+"|id="\/"/);
+    }
+  });
+
+  /**
+   * An app's operations are counted before the kernel merges them and a disk's
+   * after, so the difference between the two is not an amount of anything.
+   */
+  it("subtracts the apps from the disk in bytes only", () => {
+    const subtractions = exprs.filter((expr) => expr.includes(" - "));
+    expect(subtractions.length).toBeGreaterThan(0);
+    for (const expr of subtractions) {
+      for (const [metric] of expr.matchAll(/container_fs_\w+/g)) {
+        expect(metric).toMatch(/_bytes_total$/);
+      }
     }
   });
 });
