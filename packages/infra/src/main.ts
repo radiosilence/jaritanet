@@ -97,6 +97,9 @@ export default async function () {
   // fetched again.
   const koanPictures = createBucket("koan-pictures");
   const ditherBucket = createBucket("jaritanet-dither");
+  // A Mac's restic repository. Its password is not known here, and nothing in the
+  // cluster uses the bucket.
+  const agentBackups = createBucket("agent-backups");
 
   // sing-box nodes for the edges. The gateway and the entry nodes are prepended
   // once their transports are known, so the gateway leads the picker.
@@ -767,6 +770,11 @@ exit 1`,
     // What kōan's apps are given with metamuse's address, in their settings:
     //   pulumi stack output metamuseKey --show-secrets
     metamuseKey,
+    // What restic on the Mac signs in to R2 with. The id is half of the credential.
+    agentBackupBucket: agentBackups.bucket,
+    agentBackupEndpoint: agentBackups.endpoint,
+    agentBackupAccessKeyId: pulumi.secret(agentBackups.accessKeyId),
+    agentBackupSecretAccessKey: agentBackups.secretAccessKey,
     // Per-user credentials and share URLs are delivered as individual sing-box
     // profiles (see createProfileServer), so only the shared, non-secret
     // REALITY params are surfaced as stack outputs.
