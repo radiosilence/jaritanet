@@ -106,6 +106,14 @@ export function createMetrics(
     operator: "Exists",
   }));
 
+  // The pod on a node that is down cannot finish terminating and counts as
+  // unavailable all the while, so a limit no higher than the number of such nodes
+  // would hold the update back everywhere.
+  const updateStrategy = {
+    type: "RollingUpdate",
+    rollingUpdate: { maxUnavailable: conf.nodesDown + 1, maxSurge: 0 },
+  };
+
   // --- Storage -------------------------------------------------------------
   // Recreate, not RollingUpdate: two replicas cannot share one data directory,
   // and the replacement would sit Pending on a volume the outgoing pod holds.
@@ -230,6 +238,7 @@ export function createMetrics(
       metadata: { name: NODE_EXPORTER, namespace },
       spec: {
         selector: { matchLabels: { app: NODE_EXPORTER } },
+        updateStrategy,
         template: {
           metadata: { labels: { app: NODE_EXPORTER } },
           spec: {
@@ -369,6 +378,7 @@ export function createMetrics(
       metadata: { name: VMAGENT, namespace },
       spec: {
         selector: { matchLabels: { app: VMAGENT } },
+        updateStrategy,
         template: {
           metadata: {
             labels: { app: VMAGENT },

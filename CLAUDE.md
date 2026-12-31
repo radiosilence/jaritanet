@@ -131,7 +131,8 @@ The cluster:
   need NetBird, coredns or an agent.
 - A workload on the host network, or with a host port, needs `maxSurge: 0`.
 - A DaemonSet names the taints it tolerates. `operator: Exists` alone makes every
-  deploy wait for a node that is down.
+  deploy wait for a node that is down. One that spans nodes needs a `maxUnavailable`
+  above the number of satellites, or its update stops at a dead one.
 - Pin a pod that holds a secret or state with `nodeByName`, never by label.
 - NetworkPolicies are enforced. Every new caller of a service needs admitting, and
   Hydra's callers are listed in `hydraCallers` in `services.ts`.

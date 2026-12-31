@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { setTimeout } from "node:timers/promises";
 import * as pulumi from "@pulumi/pulumi";
 import * as z from "zod";
 
@@ -51,6 +52,38 @@ const getNodes = (kubeconfig: string): unknown =>
   );
 
 /**
+ * What stands in a deploy's way, and the satellites that are down. Asks again
+ * while something does, since a node that is restarting is back within a minute or
+ * two. An answer it cannot read counts as none.
+ */
+export async function askForNodes(
+  list: () => unknown,
+  satellites: string[],
+  { attempts, pause }: { attempts: number; pause: number },
+) {
+  for (let left = attempts - 1; ; left--) {
+    let answer: { problem?: string; satellites: string[] };
+    try {
+      const down = nodesDown(list(), satellites);
+      answer = {
+        problem: down.core.length
+          ? `Core nodes not Ready: ${down.core.join(", ")}.`
+          : undefined,
+        satellites: down.satellites,
+      };
+    } catch (error) {
+      answer = {
+        problem: `The cluster did not list its nodes: ${error}`,
+        satellites: [],
+      };
+    }
+    if (!answer.problem || left <= 0) return answer;
+    // oxlint-disable-next-line no-await-in-loop -- each attempt waits for the last
+    await setTimeout(pause);
+  }
+}
+
+/**
  * Stops a deploy while a core node is down, before it changes anything.
  *
  * A DaemonSet expects no pod on a node that is down, so none of them reports a
@@ -59,40 +92,36 @@ const getNodes = (kubeconfig: string): unknown =>
  * It runs in the preview that `pulumi up` starts with. A cluster that this
  * deploy is about to make has no kubeconfig yet there, so it is not asked, and
  * its first node, which has no network until Cilium is installed, stops nothing.
+ * If that first deploy ends between the two, the next one finds the kubeconfig and
+ * a node that is not Ready, and is refused.
  *
- * With CORE_NODES_DOWN=warn it only warns: for a pull request's plan, and for a
- * deploy that is itself the repair.
+ * With CORE_NODES_DOWN=warn it asks once and only warns: for a pull request's plan,
+ * and for a deploy that is itself the repair, such as that second one.
  */
 export function requireCoreNodes(
   kubeconfig: pulumi.Output<string>,
   satellites: string[],
 ) {
   if (!pulumi.runtime.isDryRun()) return;
+  const warnOnly = process.env.CORE_NODES_DOWN === "warn";
 
-  const refuse = (message: string) => {
-    if (process.env.CORE_NODES_DOWN !== "warn") {
-      throw new pulumi.RunError(
-        `${message} To deploy a repair, see docs/recovery.md, "A core node is down".`,
-      );
-    }
-    pulumi.log.warn(message);
-  };
-
-  kubeconfig.apply((config) => {
-    let nodes: unknown;
-    try {
-      nodes = getNodes(config);
-    } catch (error) {
-      return refuse(`The cluster did not list its nodes: ${error}`);
-    }
-    const down = nodesDown(nodes, satellites);
-    if (down.satellites.length) {
+  kubeconfig.apply(async (config) => {
+    const { problem, satellites: away } = await askForNodes(
+      () => getNodes(config),
+      satellites,
+      { attempts: warnOnly ? 1 : 5, pause: 20_000 },
+    );
+    if (away.length) {
       pulumi.log.warn(
-        `Satellite nodes not Ready: ${down.satellites.join(", ")}. The deploy goes on without them.`,
+        `Satellite nodes not Ready: ${away.join(", ")}. The deploy goes on without them.`,
       );
     }
-    if (down.core.length) {
-      refuse(`Core nodes not Ready: ${down.core.join(", ")}.`);
+    if (problem && warnOnly) {
+      pulumi.log.warn(problem);
+    } else if (problem) {
+      throw new pulumi.RunError(
+        `${problem} To deploy a repair, see docs/recovery.md, "A core node is down".`,
+      );
     }
   });
 }

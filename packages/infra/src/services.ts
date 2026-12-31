@@ -106,6 +106,8 @@ export type EstateContext = {
   dnsTarget: pulumi.Output<string>;
   /** The taint on nodes that run only the VPN. */
   reservedTaint: string;
+  /** The nodes a deploy goes on without; see `requireCoreNodes`. */
+  satellites: string[];
   /** IngressRoute is a CRD the Traefik chart brings; routes wait on it. */
   traefik?: pulumi.Resource;
   /**
@@ -1005,6 +1007,7 @@ export function createServices(ctx: EstateContext) {
     const metricsConf = {
       storageNode: "sympathy",
       nodeTaints: [ctx.reservedTaint],
+      nodesDown: ctx.satellites.length,
       vmsingle: {
         // Order of 10k series across both nodes with cAdvisor included, at a
         // 30s scrape, is single-digit GB a year on VictoriaMetrics'

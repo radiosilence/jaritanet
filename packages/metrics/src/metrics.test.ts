@@ -11,6 +11,9 @@ const DaemonSet = z.object({
     annotations: z.record(z.string(), z.string()).default({}),
   }),
   spec: z.object({
+    updateStrategy: z.object({
+      rollingUpdate: z.object({ maxUnavailable: z.number() }),
+    }),
     template: z.object({
       spec: z.object({
         tolerations: z.array(
@@ -36,6 +39,7 @@ beforeAll(async () => {
     createMetrics(new k8s.Provider("test", { kubeconfig: "test" }), "test", {
       storageNode: "gateway",
       nodeTaints: ["reserved"],
+      nodesDown: 2,
     });
   });
   await vi.waitFor(() => expect(Object.keys(daemonSets)).toHaveLength(2));
@@ -87,6 +91,13 @@ describe.each(["metrics-node-exporter", "metrics-vmagent"])("%s", (name) => {
       ({ effect }) => effect === "NoExecute",
     );
     expect(evicting).toEqual([]);
+  });
+
+  /** `rollingUpdate` in Kubernetes takes one from the limit for each of them. */
+  it("still updates the other nodes while as many as allowed are down", () => {
+    const { maxUnavailable } =
+      daemonSets[name].spec.updateStrategy.rollingUpdate;
+    expect(maxUnavailable - 2).toBe(1);
   });
 
   it("makes a deploy wait for the pod of every Ready node", () => {

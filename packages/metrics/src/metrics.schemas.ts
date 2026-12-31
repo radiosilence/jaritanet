@@ -69,6 +69,11 @@ export const MetricsConfSchema = z.strictObject({
    */
   nodeTaints: z.array(z.string()).default([]),
   /**
+   * How many nodes can be down together without stopping an update of the
+   * collectors on the others.
+   */
+  nodesDown: z.number().int().nonnegative().default(0),
+  /**
    * Which machine holds the metrics store and Grafana's state.
    *
    * One value for both, because they are one failure domain: a dashboard whose

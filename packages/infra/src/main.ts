@@ -211,10 +211,10 @@ export default async function () {
   // @jaritanet/hetzner reads it off the box keyed on the server, not on the
   // installer that happens to run alongside it.
   const kubeconfig = gw.k3s.kubeconfig;
-  requireCoreNodes(
-    kubeconfig,
-    entryNodes.filter((node) => node.satellite).map((node) => node.name),
-  );
+  const satellites = entryNodes
+    .filter((node) => node.satellite)
+    .map((node) => node.name);
+  requireCoreNodes(kubeconfig, satellites);
 
   const provider = new k8s.Provider(
     "provider",
@@ -381,13 +381,19 @@ export default async function () {
   //
   // All DaemonSets selecting the entry label, so which node carries an entry is
   // a property of the node — see transportDeps for the ordering they need.
-  createUnbound(provider, nsName, entryPlacement, transportDeps);
-
   const gatewayKeys: EntryKeys = { node: gatewayConf.name, keyPrefix: "" };
   const entryNodeKeys = (node: { name: string }): EntryKeys => ({
     node: node.name,
     keyPrefix: `${node.name}-`,
   });
+
+  createUnbound(
+    provider,
+    nsName,
+    [gatewayKeys, ...entryNodes.map(entryNodeKeys)],
+    entryPlacement,
+    transportDeps,
+  );
 
   // The transports' parameters, from their pods. One Xray per entry
   // node, each presenting its own identity.
@@ -649,6 +655,7 @@ exit 1`,
     hostnames: hostnames,
     dnsTarget: gw.vpsIp,
     reservedTaint: VPN_RESERVED_TAINT,
+    satellites,
     traefik: traefikRelease,
     credentialRotation: gatewayConf.credentialRotation,
     exits,
