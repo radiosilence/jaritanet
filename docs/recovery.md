@@ -226,8 +226,9 @@ answer.
 5. Save the new [server token](#the-clusters-two-tokens).
 6. On lady, put the token from `/var/lib/rancher/k3s/server/agent-token` on sympathy
    into `/etc/systemd/system/k3s-agent.service.env`, and restart `k3s-agent`.
-7. Once lady is Ready, re-run CI's deploy, which refuses to start before that. It joins
-   kratt, whose token has changed, and finishes what waited for either node.
+7. Merge nothing that deploys until lady is Ready, then re-run the deploy in CI. Before
+   lady has joined, nothing refuses it. The deploy joins kratt, whose token has changed,
+   and finishes what waited for either node.
 
 All of step 3 belongs in one deploy. With the new tag but not
 `PULUMI_K8S_DELETE_UNREACHABLE` it fails, or without `--refresh` reports success and
