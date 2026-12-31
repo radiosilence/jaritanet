@@ -20,12 +20,7 @@ export type EntryKeys = { node: string; keyPrefix: string };
  * for, once that node carries the label.
  */
 export const entryNodeScheduling = (entry: EntryPlacement, node: string) => ({
-  ...entryScheduling(entry),
+  nodeSelector: { [entry.label]: "true" },
+  tolerations: [{ key: entry.taint, operator: "Exists", effect: "NoSchedule" }],
   affinity: nodeByName(node),
-});
-
-/** The scheduling fields of a pod that runs on every entry node. */
-export const entryScheduling = ({ label, taint }: EntryPlacement) => ({
-  nodeSelector: { [label]: "true" },
-  tolerations: [{ key: taint, operator: "Exists", effect: "NoSchedule" }],
 });

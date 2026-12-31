@@ -5,6 +5,11 @@
 - Deploys and `mise run netbird:state` connect only to a server that proves the host
   key listed in `packages/infra/known_hosts`. They had accepted whatever answered at
   the address, which could have collected the secrets a deploy sends.
+- Deploy while a satellite node is down, and stop at once, naming the node, while a
+  core one is. The metrics DaemonSets wanted a pod on kratt while it was off, so every
+  deploy waited ten minutes for it and failed. A node is core unless `stack.ts` marks
+  it as a satellite. Each VPN entry's resolver has a DaemonSet of its own, so an
+  entry that is off does not hold back the others' update.
 - Add a Grafana dashboard that shows which app is making a node's disks busy, opening
   on lady's hard drives. The others showed only that a disk was busy.
 - Describe restoring the MCP gateway once it and Hydra each have a Postgres user. The

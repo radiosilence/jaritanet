@@ -158,6 +158,11 @@ export const EntryNodeConfSchema = z
           "www.baidu.com",
         ],
       }),
+    /**
+     * Whether a deploy goes on while the node is down. Any other node is core,
+     * and stops one: see `requireCoreNodes`.
+     */
+    satellite: z.boolean().default(false),
     /** A website the node serves itself, for `reality.dest` to name. */
     site: EntrySiteConfSchema.optional(),
     zone: Hostname.default("radiosilence.dev"),
