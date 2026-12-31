@@ -40,6 +40,7 @@ import * as command from "@pulumi/command";
 import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
 import { warnUnlessCleanMain } from "./checkout.ts";
+import { requireCoreNodes } from "./core-nodes.ts";
 import { secrets } from "./secrets.ts";
 import {
   ADMIN_SSH_KEY,
@@ -210,6 +211,10 @@ export default async function () {
   // @jaritanet/hetzner reads it off the box keyed on the server, not on the
   // installer that happens to run alongside it.
   const kubeconfig = gw.k3s.kubeconfig;
+  requireCoreNodes(
+    kubeconfig,
+    entryNodes.filter((node) => node.satellite).map((node) => node.name),
+  );
 
   const provider = new k8s.Provider(
     "provider",
@@ -643,6 +648,7 @@ exit 1`,
     zones,
     hostnames: hostnames,
     dnsTarget: gw.vpsIp,
+    reservedTaint: VPN_RESERVED_TAINT,
     traefik: traefikRelease,
     credentialRotation: gatewayConf.credentialRotation,
     exits,

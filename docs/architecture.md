@@ -396,6 +396,30 @@ replacing a server.
 While the gateway is down, the pods on an entry node keep serving and nothing new
 can be scheduled there.
 
+### Core and satellite nodes
+
+A node is core unless its entry in `entryNodes` says `satellite: true`, as kratt's
+does. A deploy stops in its preview, naming the node, while a core node is not Ready
+(`packages/infra/src/core-nodes.ts`). For a satellite it only warns.
+
+Kubernetes wants no pod of a DaemonSet on a node that is down, provided the pods do
+not tolerate the taints it then carries, so a deploy does not wait for one. Give a
+DaemonSet the taints it needs by name, since `operator: Exists` without a key covers
+those too. The pod on the dead node stays bound to it, and carries on when the node
+returns. If a deploy changed its template meanwhile, it is replaced then. A pod that
+fails on a Ready node still fails the deploy, on a satellite too.
+
+Two changes still fail while a satellite is down:
+
+- One to its host, such as a script that every node gets, because the deploy makes it
+  over SSH. Skipping it would also skip the steps that bring a reinstalled box back.
+- One to Cilium, a patch from the updater included. Its agents have to tolerate a
+  node that is not Ready, since they make it Ready, and Helm waits for all of them.
+
+Return the node and run the deploy again. If it is gone for good, remove it from the
+cluster and from `stack.ts`. The k3s upgrade Plan takes one agent at a time, so an
+agent that is down can also hold up the others' upgrades, without failing a deploy.
+
 ### Edges
 
 `edges` adds standalone entries outside the cluster, with the transports as systemd

@@ -130,6 +130,8 @@ The cluster:
 - The gateway has to start with no mesh and no other node, so nothing in its boot may
   need NetBird, coredns or an agent.
 - A workload on the host network, or with a host port, needs `maxSurge: 0`.
+- A DaemonSet names the taints it tolerates. `operator: Exists` alone makes every
+  deploy wait for a node that is down.
 - Pin a pod that holds a secret or state with `nodeByName`, never by label.
 - NetworkPolicies are enforced. Every new caller of a service needs admitting, and
   Hydra's callers are listed in `hydraCallers` in `services.ts`.

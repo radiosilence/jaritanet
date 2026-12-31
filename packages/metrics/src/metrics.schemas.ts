@@ -64,6 +64,11 @@ export const MetricsConfSchema = z.strictObject({
     })
     .prefault({}),
   /**
+   * The taints a healthy node here may carry, by key. A node with any other is
+   * not collected from.
+   */
+  nodeTaints: z.array(z.string()).default([]),
+  /**
    * Which machine holds the metrics store and Grafana's state.
    *
    * One value for both, because they are one failure domain: a dashboard whose
