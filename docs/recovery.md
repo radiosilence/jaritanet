@@ -40,7 +40,7 @@ or NetBird. Each needs a login to Hetzner's console, or `env.HCLOUD_TOKEN` from 
 | Change the firewall | `set_rules` | sshd running, since it only lets connections through |
 | Web console | `request_console` | A root password. Hetzner sets none on a server created with an SSH key, and neither does this repository, so reset it first |
 | Reset the root password | `reset_password` | Linux running with the QEMU guest agent, which has not been checked. The password works at the web console only, since SSH refuses passwords |
-| Rescue mode | `enable_rescue`, then `reset` | A reboot, so everything on the server is down meanwhile. It works when Linux does not boot. Log in at the web console with the password it shows, or over SSH if the firewall lets port 22 through, and mount the disk |
+| Rescue mode | `enable_rescue`, then `reboot` | A restart, so everything on the server is down meanwhile. It works when Linux does not boot. Use `reset` only if Linux does not respond to `reboot`: it cuts the power, and sympathy holds the databases. Log in at the web console with the password it shows, or over SSH if the firewall lets port 22 through, and mount the disk |
 
 ## Closing the Kubernetes API
 
@@ -53,19 +53,47 @@ inbound rule "k3s API server". Replace "Any IPv4" and "Any IPv6" with kratt's
 `185.194.53.190/32` and lady's public address, and save. Do not delete the rule: Cilium
 on both nodes reaches the API through it.
 
-The same from a machine on lady's network, with the VPN off so that `$IP` is lady's
-address:
+The same in bash or zsh, from a machine on lady's network with the VPN off, so that
+`$IP` is lady's address:
 
 ```sh
 export HCLOUD_TOKEN=$(op read op://JARITANET/pulumi/env/HCLOUD_TOKEN)
 FW=$(hcloud firewall list -o noheader -o columns=name | grep '^gateway-')
-IP=$(curl -4 -s https://ip.blit.cc | jq -r .ip)
-echo "$FW $IP"
-hcloud firewall add-rule "$FW" --direction in --protocol tcp --port 6443 \
-  --source-ips 185.194.53.190/32 --source-ips "$IP/32" --description emergency
-hcloud firewall delete-rule "$FW" --direction in --protocol tcp --port 6443 \
-  --source-ips 0.0.0.0/0 --source-ips ::/0 --description "k3s API server"
+IP=$(curl -4 -fsS -m 10 https://checkip.amazonaws.com)
+echo "firewall '$FW', lady '$IP'"
 ```
+
+Go on only if that shows one firewall and lady's address, which
+`ssh jc@100.74.66.121 curl -4 -fsS https://checkip.amazonaws.com` prints from lady
+herself. A wrong one cuts her off. `ip.blit.cc` runs on sympathy, so do not rely on it
+here. The public rule goes only once the new one is in place:
+
+```sh
+[[ $FW =~ ^gateway-[0-9a-z]+$ && $IP =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] &&
+  hcloud firewall add-rule "$FW" --direction in --protocol tcp --port 6443 \
+    --source-ips 185.194.53.190/32 --source-ips "$IP/32" --description emergency &&
+  hcloud firewall delete-rule "$FW" --direction in --protocol tcp --port 6443 \
+    --source-ips 0.0.0.0/0 --source-ips ::/0 --description "k3s API server" &&
+  echo "public rule removed" || echo "STOPPED: 6443 is still public"
+```
+
+Either way, check that the port is closed. `delete-rule` fails if the live rule differs
+from the one named in any way; remove that one in the console.
+
+```sh
+hcloud firewall describe "$FW"
+```
+
+The only sources it lists for port 6443 should be kratt's address and lady's. Then, from
+another network, such as a phone's, with the VPN off:
+
+```sh
+curl -k -m 5 https://46.224.208.89:6443/ping
+```
+
+It should time out. Any answer, `pong` included, means that the port is open. Open one
+of the websites from there too, since a network that cannot reach sympathy at all also
+times out.
 
 Hetzner keeps connections that are already open. If someone may be in, run
 `systemctl restart k3s` on sympathy as well, which cuts them and leaves pods running.
@@ -89,11 +117,12 @@ reopen it, unless it is given
 `--exclude 'urn:pulumi:main::jaritanet::hcloud:index/firewall:Firewall::gateway'`.
 
 To patch k3s meanwhile, change the version in the upgrade Plans on sympathy, and put
-the same one in `versions.ts` before CI deploys again:
+the same one in `versions.ts` before CI deploys again. Keep the leading `v`: without it
+the upgrade's image does not exist, and sympathy stays cordoned.
 
 ```sh
 k3s kubectl -n system-upgrade patch plan k3s-server k3s-agent --type merge \
-  -p '{"spec":{"version":"<version>+k3s1"}}'
+  -p '{"spec":{"version":"v<version>+k3s1"}}'
 ```
 
 To undo it, put "Any IPv4" and "Any IPv6" back as the rule's sources, then re-run the
