@@ -36,7 +36,6 @@ import {
   siteHostnames,
   type VpnUser,
 } from "@jaritanet/vpn";
-import * as command from "@pulumi/command";
 import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
 import { warnUnlessCleanMain } from "./checkout.ts";
@@ -79,6 +78,7 @@ import { createGateway } from "./gateway.ts";
 import { protectIrreplaceable } from "./protect.ts";
 import { createR2 } from "./r2.ts";
 import type { Route } from "@jaritanet/k8s";
+import { createHostCommand } from "@jaritanet/remote";
 import {
   createServices,
   type EstateContext,
@@ -215,6 +215,7 @@ export default async function () {
     "provider",
     { kubeconfig, namespace: NAMESPACE },
     {
+      dependsOn: [gw.k3s.verified],
       customTimeouts: {
         create: "5m",
         delete: "5m",
@@ -413,7 +414,7 @@ export default async function () {
   // restart its clients. A restarting client drops its tunnels until it has
   // logged in again; one left alone keeps them while the server is away.
   const ingress = xray
-    ? new command.remote.Command(
+    ? createHostCommand(
         "gateway-ingress-ready",
         {
           connection: gw.connection,

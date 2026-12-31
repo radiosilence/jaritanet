@@ -14,8 +14,8 @@ import {
   SERVICE_CIDR,
   type K3sConfSchema,
 } from "@jaritanet/hetzner";
+import { createHostCommand } from "@jaritanet/remote";
 import { stageNetbird } from "./netbird-host.ts";
-import * as command from "@pulumi/command";
 import type * as pulumi from "@pulumi/pulumi";
 import * as random from "@pulumi/random";
 import type * as tls from "@pulumi/tls";
@@ -45,6 +45,7 @@ export function createEntryNode(
   const { connection, server } = createExistingBox(
     name,
     node.host,
+    node.hostKey,
     opts.gatewaySshKey.privateKeyOpenssh,
     node.installed,
     opts.dependsOn,
@@ -67,12 +68,15 @@ export function createEntryNode(
   createAppArmorStackingWorkaround(name, connection, server);
   createJournalLimit(name, connection, server);
   // The firewall needs no opening for the range: it sees the redirected port.
-  if (opts.hysteria.hop) {
-    createUdpPortHop(name, connection, server, {
+  createUdpPortHop(
+    name,
+    connection,
+    server,
+    opts.hysteria.hop && {
       ...opts.hysteria.hop,
       port: opts.hysteria.ports[0],
-    });
-  }
+    },
+  );
   // No Ubuntu Pro: the box may be Debian, and a seat is not worth spending on
   // a machine this stack does not own.
   createAutomaticPatching(name, connection, server);
@@ -84,7 +88,7 @@ export function createEntryNode(
   // transports, which hold :443 and the hy2 ports the DaemonSets need. Stopped
   // and disabled before the node joins, so the pods never meet them; on a box
   // that never was an edge there is nothing to stop.
-  const retire = new command.remote.Command(
+  const retire = createHostCommand(
     `${name}-retire-systemd-transports`,
     {
       connection,

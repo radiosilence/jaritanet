@@ -29,6 +29,52 @@ things. SSH is for when k3s does not start.
 A box that does not come up on a new kernel can be started on the previous one
 from Hetzner's console: the GRUB menu waits five seconds.
 
+## Host keys
+
+Deploys and `mise run netbird:state` connect to a server only when it proves a key
+that `packages/infra/known_hosts` lists for it. A deploy uses the first line with the
+server's name, and `ssh` accepts any of them. A server with no line stops the program
+before it changes anything. One that shows another key stops it with
+`host key mismatch` before a command reaches the server.
+
+To read a key, run this on the server and put what it prints after the server's name
+and a space:
+
+```sh
+cat /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+Read it over a connection that is already trusted: SSH from a machine that knew the
+server before, or the provider's console. A key fetched from the network, as
+`ssh-keyscan` does, proves nothing until its fingerprint matches the one cloud-init
+prints on the console when a new server first boots:
+
+```sh
+ssh-keyscan -t ed25519 <address> | ssh-keygen -lf -
+```
+
+What to do when a key changes:
+
+- **sympathy is replaced.** The deploy makes the new server and stops at its first
+  connection. Read the new key from Hetzner's console, replace the line and deploy
+  again, which carries on from there.
+- **An entry node is reinstalled.** Replace its line and change `installed` in the
+  same deploy.
+- **A key is replaced by another of its type.** Deploys stop from the moment sshd
+  loads the new key until the line is replaced. The deploy after that only
+  reconnects: no script runs on the server again.
+- **A server moves to another type of key**, such as a post-quantum one. Let the
+  server hold both, and add the new line under the old one. Move it to the top once
+  Pulumi's command provider supports the type, and deploy. Then remove the old line,
+  and after it the old key. The provider takes Ed25519 and ECDSA keys, and no RSA.
+- **A new Hetzner edge** has no key until it exists. Copy another server's line under
+  its name, and continue as for sympathy once the deploy has made it and stopped.
+
+`k3s-kubeconfig` and `k3s-agent-token`, two reads on sympathy, do not pin the key. A
+changed kubeconfig replaces the Kubernetes provider and everything made through it.
+`k3s-kubeconfig-check` compares its certificate authority with the server's over a
+pinned connection before the provider is used.
+
 ## A deploy that died
 
 Never cancel a running deploy. CI writes the state once, when the deploy ends. A

@@ -1,15 +1,12 @@
-import { remotePreamble } from "@jaritanet/remote";
+import {
+  createHostCommand,
+  remotePreamble,
+  type SshConnection,
+} from "@jaritanet/remote";
 import * as command from "@pulumi/command";
 import type * as hcloud from "@pulumi/hcloud";
 import * as pulumi from "@pulumi/pulumi";
 import { createHash } from "node:crypto";
-
-/** SSH connection to a box: a Hetzner VPS made here, or one provisioned elsewhere. */
-export type SshConnection = {
-  host: pulumi.Output<string>;
-  privateKey: pulumi.Output<string>;
-  user: string;
-};
 
 /** An inbound hcloud firewall rule open to the whole internet (v4 + v6). */
 export const inboundRule = (
@@ -68,6 +65,9 @@ const serverTriggers = (
  * deploy out of the box it is deploying to, with no way back in. `sshd -t` runs
  * before anything is reloaded and the drop-in is removed if it fails, so a bad
  * config fails this command rather than the daemon.
+ *
+ * A new key overwrites the old one. A box that leaves the stack keeps the file,
+ * since a host command has no `delete`.
  */
 export function createAdminSshAccess(
   name: string,
@@ -84,7 +84,7 @@ export function createAdminSshAccess(
   // ssh.service unconditionally would fight ssh.socket for the port.
   const reload = `systemctl is-active --quiet ssh.service && systemctl reload ssh.service || true`;
 
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-admin-ssh`,
     {
       connection,
@@ -119,18 +119,9 @@ case "$resolved" in
     ;;
 esac
 ${reload}`,
-      delete: `rm -f ${dropIn} ${keyFile}
-${reload}`,
       triggers: serverTriggers(server, publicKey, "admin-ssh-v2"),
     },
-    {
-      dependsOn: [server],
-      // A trigger change replaces this resource, and the default order is
-      // create-then-delete: the new key would be written and then the old
-      // resource's delete would remove both files, leaving no key at all.
-      // Rotating the key has to delete first.
-      deleteBeforeReplace: true,
-    },
+    { dependsOn: [server] },
   );
 }
 
@@ -197,7 +188,7 @@ export function createAutomaticPatching(
       16,
     ) %
       50);
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-automatic-patching`,
     {
       connection,
@@ -337,7 +328,7 @@ export function createNetworkTuning(
   connection: SshConnection,
   server: pulumi.CustomResource,
 ) {
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-network-tuning`,
     {
       connection,
@@ -377,7 +368,7 @@ export function createNetworkHardening(
   connection: SshConnection,
   server: pulumi.CustomResource,
 ) {
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-network-hardening`,
     {
       connection,
@@ -417,7 +408,7 @@ export function createAppArmorStackingWorkaround(
   connection: SshConnection,
   server: pulumi.CustomResource,
 ) {
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-apparmor-stacking`,
     {
       connection,
@@ -737,7 +728,7 @@ export function createMainlineKernel(
   server: hcloud.Server,
   trial?: KernelTrial,
 ) {
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-mainline-kernel`,
     {
       connection,
@@ -828,7 +819,7 @@ export function createJournalLimit(
   connection: SshConnection,
   server: pulumi.CustomResource,
 ) {
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-journal-limit`,
     {
       connection,
@@ -855,17 +846,20 @@ journalctl --vacuum-size=1G >/dev/null`,
  * server resource: it proves the key works before anything else runs, and
  * because it is keyed on the address and `installed`, a new box at a new
  * address, or a reinstall declared by a new `installed`, replaces it and
- * re-runs everything tied to it, as a replaced hcloud server does.
+ * re-runs everything tied to it, as a replaced hcloud server does. Not a host
+ * command for that reason: an edit to its script would replace it too.
  */
 export function createExistingBox(
   name: string,
   host: string,
+  hostKey: string,
   privateKey: pulumi.Output<string>,
   installed?: string,
   dependsOn: pulumi.Resource[] = [],
 ) {
   const connection: SshConnection = {
     host: pulumi.output(host),
+    hostKey,
     privateKey,
     user: "root",
   };
@@ -914,7 +908,7 @@ export function createKeyOnlySsh(
   server: pulumi.CustomResource,
 ) {
   const dropIn = "/etc/ssh/sshd_config.d/10-jaritanet-key-only.conf";
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-key-only-ssh`,
     {
       connection,
@@ -981,7 +975,7 @@ export function createHostFirewall(
   ];
   const trusted = open.cluster?.trusted ?? [];
   const routed = open.cluster ? "allow" : "deny";
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-host-firewall`,
     {
       connection,
@@ -1034,15 +1028,17 @@ ufw status | grep -q '^Status: active'`,
  * unsolicited inbound UDP. The firewall sees the redirected port, which it
  * already admits.
  *
- * Deleting the resource takes it all away again.
+ * Without a `hop` it takes all of that away again.
  */
 export function createUdpPortHop(
   name: string,
   connection: SshConnection,
   server: pulumi.CustomResource,
-  hop: { from: number; to: number; port: number },
+  hop?: { from: number; to: number; port: number },
 ) {
-  const rules = `table inet jaritanet_hop
+  const rules =
+    hop &&
+    `table inet jaritanet_hop
 delete table inet jaritanet_hop
 table inet jaritanet_hop {
   chain prerouting {
@@ -1050,11 +1046,12 @@ table inet jaritanet_hop {
     iifname != { "lo", "wt0" } fib daddr type local udp dport ${hop.from}-${hop.to} redirect to :${hop.port}
   }
 }`;
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-udp-port-hop`,
     {
       connection,
-      create: `${remotePreamble}
+      create: hop
+        ? `${remotePreamble}
 command -v nft >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nftables
 cat > /etc/sysctl.d/99-jaritanet-udp-port-hop.conf << 'EOF'
 net.ipv4.ip_local_reserved_ports = ${hop.from}-${hop.to}
@@ -1083,21 +1080,22 @@ EOF
 systemctl daemon-reload
 systemctl enable jaritanet-udp-port-hop.service
 systemctl restart jaritanet-udp-port-hop.service
-nft list chain inet jaritanet_hop prerouting | grep -q "redirect to :${hop.port}"`,
-      delete: `set -euo pipefail
+nft list chain inet jaritanet_hop prerouting | grep -q "redirect to :${hop.port}"`
+        : `set -euo pipefail
 systemctl disable --now jaritanet-udp-port-hop.service 2>/dev/null || true
 nft delete table inet jaritanet_hop 2>/dev/null || true
-rm -f /etc/systemd/system/jaritanet-udp-port-hop.service /etc/jaritanet/udp-port-hop.nft /etc/sysctl.d/99-jaritanet-udp-port-hop.conf
+reserved=/etc/sysctl.d/99-jaritanet-udp-port-hop.conf
+range=$(sed -n 's/^net.ipv4.ip_local_reserved_ports = //p' "$reserved" 2>/dev/null || true)
+rm -f /etc/systemd/system/jaritanet-udp-port-hop.service /etc/jaritanet/udp-port-hop.nft "$reserved"
 systemctl daemon-reload
 # Only this range out of the reservation, which other things may share.
-sysctl -n net.ipv4.ip_local_reserved_ports | tr ',' '\n' \
-  | grep -vx "${hop.from}-${hop.to}" | paste -sd, - \
-  > /proc/sys/net/ipv4/ip_local_reserved_ports || true`,
-      triggers: serverTriggers(server, rules, "udp-port-hop-v2"),
+if [ -n "$range" ]; then
+  sysctl -n net.ipv4.ip_local_reserved_ports | tr ',' '\n' \
+    | grep -vx "$range" | paste -sd, - \
+    > /proc/sys/net/ipv4/ip_local_reserved_ports || true
+fi`,
+      triggers: serverTriggers(server, rules ?? "none", "udp-port-hop-v2"),
     },
-    // Create-before-delete would run the old resource's delete after the new
-    // one's create, and that delete removes the same table, unit and sysctl
-    // file the new one has just installed.
-    { dependsOn: [server], deleteBeforeReplace: true },
+    { dependsOn: [server] },
   );
 }

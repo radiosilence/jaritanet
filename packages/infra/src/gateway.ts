@@ -117,6 +117,7 @@ export function createGateway(
 
   const connection = {
     host: server.ipv4Address,
+    hostKey: gateway.hostKey,
     privateKey: sshKey.privateKeyOpenssh,
     user: "root",
   };
@@ -125,12 +126,15 @@ export function createGateway(
   createNetworkHardening("gateway", connection, server);
   createAppArmorStackingWorkaround("gateway", connection, server);
   createJournalLimit("gateway", connection, server);
-  if (gateway.hysteria?.hop) {
-    createUdpPortHop("gateway", connection, server, {
+  createUdpPortHop(
+    "gateway",
+    connection,
+    server,
+    gateway.hysteria?.hop && {
       ...gateway.hysteria.hop,
       port: gateway.hysteria.port,
-    });
-  }
+    },
+  );
 
   createAutomaticPatching(
     "gateway",

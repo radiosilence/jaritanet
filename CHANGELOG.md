@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Deploys and `mise run netbird:state` connect only to a server that proves the host
+  key listed in `packages/infra/known_hosts`. They had accepted whatever answered at
+  the address, which could have collected the secrets a deploy sends.
 - Add a Grafana dashboard that shows which app is making a node's disks busy, opening
   on lady's hard drives. The others showed only that a disk was busy.
 - Describe restoring the MCP gateway once it and Hydra each have a Postgres user. The

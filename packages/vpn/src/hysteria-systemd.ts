@@ -1,5 +1,8 @@
-import { remotePreamble } from "@jaritanet/remote";
-import * as command from "@pulumi/command";
+import {
+  createHostCommand,
+  remotePreamble,
+  type SshConnection,
+} from "@jaritanet/remote";
 import * as pulumi from "@pulumi/pulumi";
 import * as random from "@pulumi/random";
 import * as tls from "@pulumi/tls";
@@ -7,7 +10,7 @@ import type * as z from "zod";
 import type { HysteriaConfSchema } from "./hysteria.schemas.ts";
 import type { VpnUser } from "./users.ts";
 import { type Hosts, hysteriaAcl } from "./destinations.ts";
-import { resourcePrefix, type SshConnection, type SystemdOpts } from "./ssh.ts";
+import { resourcePrefix, type SystemdOpts } from "./ssh.ts";
 
 /**
  * Provisions Hysteria2 (QUIC/UDP) on the gateway VPS.
@@ -75,7 +78,7 @@ export function createHysteriaSystemd(
   // systemd instance per alt port; the port is recoverable from the name.
   const altInstances = hysteria.altPorts.map((port) => `alt-${port}`);
 
-  const install = new command.remote.Command(
+  const install = createHostCommand(
     `${p}hysteria-install`,
     {
       connection,
@@ -88,7 +91,7 @@ mkdir -p /etc/hysteria`,
     { dependsOn, replaceWith },
   );
 
-  const config = new command.remote.Command(
+  const config = createHostCommand(
     `${p}hysteria-config`,
     {
       connection,

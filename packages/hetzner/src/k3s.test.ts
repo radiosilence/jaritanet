@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { gatewayNodeIp, renderKubeconfig } from "./k3s.ts";
+import {
+  certificateAuthority,
+  gatewayNodeIp,
+  renderKubeconfig,
+} from "./k3s.ts";
 
 // Shape and ordering as k3s writes it, with the base64 truncated. The `default`
 // on the `client-certificate-data` line is the accident the anchors exist for.
@@ -24,6 +28,18 @@ users:
     client-certificate-data: ZGVmYXVsdAo=default
     client-key-data: a2V5Cg==
 `;
+
+describe("certificateAuthority", () => {
+  it("finds the cluster's own certificate and no client's", () => {
+    expect(certificateAuthority(RAW)).toBe("LS0tCmRlZmF1bHQK");
+  });
+
+  it("fails rather than leave nothing to compare", () => {
+    expect(() => certificateAuthority("kind: Config")).toThrow(
+      /no certificate authority/,
+    );
+  });
+});
 
 describe("renderKubeconfig", () => {
   const rendered = renderKubeconfig(RAW, "gateway.example.ts.net", "jaritanet");

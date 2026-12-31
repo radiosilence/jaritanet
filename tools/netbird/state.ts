@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { options, validateSnapshot } from "../../apps/backup/backup.ts";
+import { sshHostKeyOptions } from "../../packages/infra/src/host-keys.ts";
 
 const usage =
   "Usage: mise run netbird:state backup HOST | check OBJECT | restore HOST OBJECT";
@@ -18,7 +19,12 @@ if (process.env.OP_SERVICE_ACCOUNT_TOKEN)
 const remote = (command: string, input?: Buffer) =>
   execFileSync(
     "ssh",
-    ["root@" + host, "bash -euc '" + command.replaceAll("'", "'\\''") + "'"],
+    [
+      // NetBird's server runs on the gateway, by whatever address HOST gives.
+      ...sshHostKeyOptions("sympathy"),
+      "root@" + host,
+      "bash -euc '" + command.replaceAll("'", "'\\''") + "'",
+    ],
     { ...options, input, stdio: ["pipe", "inherit", "inherit"] },
   );
 

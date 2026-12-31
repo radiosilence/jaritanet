@@ -105,6 +105,9 @@ Deploying:
 - The text of a `command.remote.Command` is an input. Editing it, or a script it
   embeds, runs it again on the host, and `k3s-node-config` and `k3s-install` restart
   k3s on the only server.
+- Make a command that changes a host with `createHostCommand`. A new host key then
+  runs nothing again, and it takes no `delete` script, which Pulumi would run with the
+  host key in the state, one that a reinstalled box no longer has.
 - A command that configures a box needs `replaceWith: [server]` or the server's id as
   a trigger. `dependsOn` alone leaves a rebuilt box unconfigured while the stack
   reports no drift.

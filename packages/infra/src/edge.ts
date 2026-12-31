@@ -34,7 +34,7 @@ export function createEdge(
   const udpPorts = [edge.hysteria.port, ...edge.hysteria.altPorts];
 
   const { addresses, connection, server, vpsIp } = edge.host
-    ? existingBox(name, edge.host, edge.ipv6, udpPorts, gatewaySshKey)
+    ? existingBox(edge, edge.host, udpPorts, gatewaySshKey)
     : hetznerBox(edge, udpPorts);
 
   createNetworkTuning(name, connection, server);
@@ -121,6 +121,7 @@ function hetznerBox(edge: z.infer<typeof EdgeConfSchema>, udpPorts: number[]) {
 
   const connection = {
     host: server.ipv4Address,
+    hostKey: edge.hostKey,
     privateKey: sshKey.privateKeyOpenssh,
     user: "root",
   };
@@ -144,15 +145,15 @@ function hetznerBox(edge: z.infer<typeof EdgeConfSchema>, udpPorts: number[]) {
  * would give as a host firewall, and password login is turned off.
  */
 function existingBox(
-  name: string,
+  { hostKey, ipv6, name }: z.infer<typeof EdgeConfSchema>,
   host: string,
-  ipv6: string | undefined,
   udpPorts: number[],
   gatewaySshKey: tls.PrivateKey,
 ) {
   const { connection, server } = createExistingBox(
     name,
     host,
+    hostKey,
     gatewaySshKey.privateKeyOpenssh,
   );
   createKeyOnlySsh(name, connection, server);

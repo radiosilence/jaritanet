@@ -18,7 +18,6 @@ export {
   notifyProfileUrls,
   type SingboxNode,
 } from "./singbox.ts";
-export type { SshConnection } from "./ssh.ts";
 export { UPSTREAM_ROOTS, createUnbound } from "./unbound.ts";
 export { VERSIONS as VPN_VERSIONS } from "./versions.ts";
 export { parseVpnUsers, type VpnUser } from "./users.ts";

@@ -1,11 +1,15 @@
-import { remotePreamble } from "@jaritanet/remote";
+import {
+  createHostCommand,
+  remotePreamble,
+  type SshConnection,
+} from "@jaritanet/remote";
 import * as command from "@pulumi/command";
 import * as pulumi from "@pulumi/pulumi";
 import * as random from "@pulumi/random";
 import type * as z from "zod";
 import type { XrayConfSchema } from "./xray.schemas.ts";
 import type { VpnUser } from "./users.ts";
-import { resourcePrefix, type SshConnection, type SystemdOpts } from "./ssh.ts";
+import { resourcePrefix, type SystemdOpts } from "./ssh.ts";
 import type { Hosts } from "./destinations.ts";
 import { xrayEgress } from "./xray.ts";
 import { XRAY_VERSION } from "./versions.ts";
@@ -66,7 +70,7 @@ export function createXraySystemd(
   const outbounds = egress.apply((e) => JSON.stringify(e.outbounds));
   const routing = egress.apply((e) => JSON.stringify(e.routing));
 
-  const install = new command.remote.Command(
+  const install = createHostCommand(
     `${p}xray-install`,
     {
       connection,
@@ -103,7 +107,7 @@ fi`,
 
   // Render config.json on the box, injecting the private key from disk so
   // it stays off the wire and out of Pulumi state.
-  const config = new command.remote.Command(
+  const config = createHostCommand(
     `${p}xray-config`,
     {
       connection,

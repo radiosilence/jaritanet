@@ -373,7 +373,8 @@ in `packages/infra/src/stack.ts` declares them and `entry-node.ts` sets them up.
 1. Put the gateway's public key (`gateway-ssh-key` in Pulumi state) in root's
    `authorized_keys`, usually through the provider's order form. The box runs
    Ubuntu or Debian.
-2. Add it to `entryNodes`, and follow
+2. Read its [host key](recovery.md#host-keys) into `packages/infra/known_hosts`.
+3. Add it to `entryNodes`, and follow
    [adding a server](netbird.md#adding-or-replacing-a-server). The agent joins only
    once the box is enrolled in NetBird, so enrol it when the client is installed,
    and deploy again if the join timed out.
@@ -387,7 +388,8 @@ The taint `jaritanet.radiosilence.dev/vpn-only` keeps other workloads off it.
 certificate by HTTP-01, so that no Cloudflare token is on the box and serving it
 does not depend on the gateway. Without one, `dest` is an external site.
 
-To rebuild it, reinstall the box, put the key back and change `installed`: the
+To rebuild it, reinstall the box, put the key back, replace its
+[host key](recovery.md#host-keys) and change `installed`: the
 deploy cannot otherwise tell that the machine is new. A Debian release upgrade is
 done the same way. Pulumi holds the node's password, without which k3s would refuse
 the rebuilt box its old name. Its NetBird address changes, so follow the steps for
@@ -512,6 +514,9 @@ socket by the port before the redirect.
 Trust is pinned where we control the client. REALITY uses the key in the profile,
 Hysteria2's certificate is pinned in the profile, and unbound and `apps/auth` trust
 only [the roots their upstream uses](recovery.md#upstream-certificate-authorities).
+A deploy connects only to a server that proves its
+[pinned host key](recovery.md#host-keys), since it installs software as root and sends
+the secrets that go with it.
 
 SSH is open to the internet, by key only. Putting it behind the mesh could remove
 the way in when the mesh, or the cluster that runs its server, is what broke. The

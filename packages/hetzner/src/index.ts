@@ -17,5 +17,4 @@ export {
   createUdpPortHop,
   inboundRule,
   type KernelTrial,
-  type SshConnection,
 } from "./vps.ts";

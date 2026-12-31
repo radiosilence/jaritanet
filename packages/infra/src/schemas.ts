@@ -84,6 +84,8 @@ export const GatewayConfSchema = z.object({
    * what it lists.
    */
   credentialRotation: z.string().default("1"),
+  /** The one host key a deploy accepts from the box; see host-keys.ts. */
+  hostKey: z.string(),
   /** Where the box is, as a flag on its entry in the picker. */
   country: CountryCode.optional(),
   hysteria: HysteriaConfSchema.optional(),
@@ -127,6 +129,8 @@ export const EntryNodeConfSchema = z
   .object({
     country: CountryCode,
     host: z.ipv4(),
+    /** The one host key a deploy accepts from the box; see host-keys.ts. */
+    hostKey: z.string(),
     /** The box's IPv6 address, null when it has none; see `Hosts`. */
     ipv6: z.ipv6().nullable(),
     /**
@@ -191,6 +195,8 @@ export const EdgeConfSchema = z.object({
    * gateway's public key before the deploy that adds it.
    */
   host: z.ipv4().optional(),
+  /** The one host key a deploy accepts from the box; see host-keys.ts. */
+  hostKey: z.string(),
   /** That box's IPv6 address, if it has one; see `Hosts`. */
   ipv6: z.ipv6().optional(),
   image: z.string().default("ubuntu-26.04"),

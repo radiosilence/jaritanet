@@ -1,11 +1,14 @@
 import { createGatewayAddress } from "./gateway-address.ts";
-import { remotePreamble } from "@jaritanet/remote";
+import {
+  createHostCommand,
+  remotePreamble,
+  type SshConnection,
+} from "@jaritanet/remote";
 import * as command from "@pulumi/command";
 import type * as hcloud from "@pulumi/hcloud";
 import * as pulumi from "@pulumi/pulumi";
 import type * as z from "zod";
 import type { K3sConfSchema } from "./k3s.schemas.ts";
-import type { SshConnection } from "./vps.ts";
 
 export function gatewayNodeIp(address: string) {
   return `NODE_IP="${address}"
@@ -77,7 +80,7 @@ export function createK3s(
   // first starts and only then: k3s refuses every start after the one that
   // meets a different agent token (docs/recovery.md, "The cluster's two
   // tokens"). It has a drop-in to itself so that nothing else rewrites it.
-  const nodeConfig = new command.remote.Command(
+  const nodeConfig = createHostCommand(
     "k3s-node-config",
     {
       connection,
@@ -153,7 +156,7 @@ fi`,
     { dependsOn: [server, hostAddress], replaceWith: [server] },
   );
 
-  const install = new command.remote.Command(
+  const install = createHostCommand(
     "k3s-install",
     {
       connection,
@@ -223,10 +226,13 @@ k3s kubectl get --raw /readyz >/dev/null`,
   // CA survives any number of reinstalls on the same box. Anything that rotates
   // it out of band — an uninstall, `k3s certificate rotate-ca` — is a bump of
   // the tag, and the cascade that follows is then the real thing.
+  //
+  // It does not pin the host key, because a changed kubeconfig replaces the
+  // provider. What it read is compared below, over a connection that does.
   const read = new command.remote.Command(
     "k3s-kubeconfig",
     {
-      connection,
+      connection: withoutHostKey(connection),
       create: "cat /etc/rancher/k3s/k3s.yaml",
       triggers: [server.id, "kubeconfig-v1"],
     },
@@ -238,13 +244,30 @@ k3s kubectl get --raw /readyz >/dev/null`,
     },
   );
 
+  // The certificate authority alone, since k3s renews the client certificate
+  // beside it. On stdin, because a failed command's error quotes its script.
+  const verified = new command.remote.Command(
+    "k3s-kubeconfig-check",
+    {
+      connection,
+      stdin: read.stdout.apply(certificateAuthority),
+      create: `set -euo pipefail
+ca=$(cat)
+if [ -z "$ca" ] || ! grep -qF -- "certificate-authority-data: $ca" /etc/rancher/k3s/k3s.yaml; then
+  echo "the kubeconfig in the state is for another cluster than this server's" >&2
+  exit 1
+fi`,
+    },
+    { dependsOn: [read] },
+  );
+
   const kubeconfig = pulumi
     .all([read.stdout, pulumi.output(apiHost)])
     .apply(([cfg, host]) =>
       pulumi.secret(renderKubeconfig(cfg, host, clusterName)),
     );
 
-  return { install, kubeconfig };
+  return { install, kubeconfig, verified };
 }
 
 /**
@@ -261,7 +284,7 @@ export function readK3sAgentToken(
   return new command.remote.Command(
     "k3s-agent-token",
     {
-      connection,
+      connection: withoutHostKey(connection),
       create: "cat /var/lib/rancher/k3s/server/agent-token",
       triggers: [server.id, "agent-token-v1"],
     },
@@ -312,7 +335,7 @@ export function createK3sAgent(
   taints: string[],
   dependsOn: pulumi.Resource[] = [],
 ) {
-  return new command.remote.Command(
+  return createHostCommand(
     `${name}-k3s-agent`,
     {
       connection,
@@ -365,6 +388,20 @@ done`),
     },
     { dependsOn: [server, ...dependsOn], replaceWith: [server] },
   );
+}
+
+/** For the two reads that do not pin the host key; docs/recovery.md, "Host keys". */
+const withoutHostKey = ({ host, privateKey, user }: SshConnection) => ({
+  host,
+  privateKey,
+  user,
+});
+
+/** The cluster's CA certificate in a kubeconfig, base64 as it stands there. */
+export function certificateAuthority(kubeconfig: string) {
+  const ca = /^\s*certificate-authority-data: (\S+)$/m.exec(kubeconfig)?.[1];
+  if (!ca) throw new Error("the kubeconfig names no certificate authority");
+  return ca;
 }
 
 /**

@@ -1,7 +1,9 @@
-import { remotePreamble } from "@jaritanet/remote";
-import * as command from "@pulumi/command";
+import {
+  createHostCommand,
+  remotePreamble,
+  type SshConnection,
+} from "@jaritanet/remote";
 import type * as hcloud from "@pulumi/hcloud";
-import type { SshConnection } from "./vps.ts";
 
 // Replace adds a second /32 when the address changes. Remove only addresses
 // in the node range on this interface, after the new address is in place.
@@ -30,7 +32,7 @@ export function createGatewayAddress(
   server: hcloud.Server,
   address: string,
 ) {
-  return new command.remote.Command(
+  return createHostCommand(
     "gateway-node-address",
     {
       connection,
