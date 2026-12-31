@@ -2,12 +2,15 @@
 #MISE description="Make or repair what Pulumi needs before it can run: the state bucket and its token, the 1Password vault, CI's service account, and the GitHub environments"
 #
 # Each step looks before it makes anything, so a second run changes nothing and
-# a run that stopped partway finishes the job.
+# a run that stopped partway finishes the job. The exception is the bucket's
+# expiry: every run replaces all of the bucket's lifecycle rules, so one added by
+# hand is lost.
 #
 # - The JARITANET vault, and in it the `pulumi` item `mise run pulumi` reads.
 # - `PULUMI_CONFIG_PASSPHRASE`, generated once and never replaced: the secrets
 #   in the state cannot be read without it.
-# - The R2 bucket named by the backend URL in `packages/infra/Pulumi.yaml`.
+# - The R2 bucket named by the backend URL in `packages/infra/Pulumi.yaml`, and
+#   its expiry of the copies Pulumi keeps of past states, after 14 days.
 # - An account API token that can read and write that bucket's objects and
 #   nothing else, kept as the S3 credentials R2 derives from it: the token's
 #   id, and the SHA-256 of its value.
@@ -100,6 +103,16 @@ if ! jq -e --arg b "$bucket" '(.buckets? // .) | any(.[]; .name == $b)' <<<"$buc
   say "creating the $bucket bucket"
   cf r2 buckets create --name "$bucket" --location-hint weur >/dev/null
 fi
+# Every update adds a full copy of the state, which nothing else removes. Pulumi
+# runs without these copies, but not without the rest of `.pulumi/`: the state is
+# in `stacks/`. So each prefix names the project and ends in a slash. This replaces
+# all the bucket's rules, so it restates the one R2 gives a new bucket.
+say "setting $bucket's expiry"
+cf r2 buckets lifecycle replace "$bucket" --force --rules '[
+  {"id": "expire-history-at-14-days", "enabled": true, "conditions": {"prefix": ".pulumi/history/jaritanet/"}, "deleteObjectsTransition": {"condition": {"type": "Age", "maxAge": 1209600}}},
+  {"id": "expire-backups-at-14-days", "enabled": true, "conditions": {"prefix": ".pulumi/backups/jaritanet/"}, "deleteObjectsTransition": {"condition": {"type": "Age", "maxAge": 1209600}}},
+  {"id": "abort-multipart-uploads-at-7-days", "enabled": true, "conditions": {"prefix": ""}, "abortMultipartUploadsTransition": {"condition": {"type": "Age", "maxAge": 604800}}}
+]' >/dev/null
 
 tokens='[]'
 for ((page = 1; ; page++)); do

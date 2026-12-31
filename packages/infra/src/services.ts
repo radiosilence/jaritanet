@@ -250,8 +250,9 @@ export function createServices(ctx: EstateContext) {
         { name: "KOAN_PICTURES__ENDPOINT", value: pictures.endpoint },
         { name: "KOAN_PICTURES__REGION", value: pictures.region },
         { name: "KOAN_PICTURES__BUCKET", value: pictures.bucket },
-        // Of the 10 GB R2 gives away, shared with dïther and the backups.
-        { name: "KOAN_PICTURES__MAX_BYTES", value: "5000000000" },
+        // Of the 10 GB R2 gives away, which every bucket shares. koan drops
+        // pictures only as it stores a new one, so a lower limit takes time.
+        { name: "KOAN_PICTURES__MAX_BYTES", value: "1000000000" },
         fromKey("KOAN_PICTURES__KEY_ID", "key-id"),
         fromKey("KOAN_PICTURES__SECRET", "secret"),
       ];
