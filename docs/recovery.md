@@ -200,6 +200,19 @@ back [with it](#koan) before koan starts:
 | dïther | `/var/lib/dither/state/dither.db` on sympathy |
 | séanced | `/var/lib/slsk/data/slsk.db` on lady |
 
+### Agent data from a Mac
+
+`agent-backups` is a [restic](https://restic.net) repository written from a Mac, not by
+the cluster. The stack makes the bucket and a key for its objects, and gives them as the
+outputs `agentBackupBucket`, `agentBackupEndpoint`, `agentBackupAccessKeyId` and
+`agentBackupSecretAccessKey`. The repository's password is only in 1Password, and
+without it no backup there can be read.
+
+The bucket has no lock, so whoever holds the key can delete the backups. R2 counts a
+lock's days from an object's upload, and restic keeps using the packs it uploaded
+first, so a lock would expire on the data that every later snapshot needs. Meanwhile
+restic would spend up to 15 minutes retrying each locked file it tried to prune.
+
 ## NetBird
 
 ```sh
