@@ -556,6 +556,8 @@ SSH is open to the internet, by key only. Putting it behind the mesh could remov
 the way in when the mesh, or the cluster that runs its server, is what broke. The
 administrator's key has a file of its own, apart from the one Pulumi signs in with,
 so a mistake in it cannot lock the deploy out (`createAdminSshAccess`).
+`createKeyOnlySsh` refuses passwords on sympathy and kratt whatever their images and
+providers set, and runs after that key is in place.
 
 MPTCP is off on every node, since Go daemons accept it by default and nothing uses
 it. A unit that loads something at boot, before the network, needs
