@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Agree a post-quantum key between every two NetBird clients that support it, so
+  mesh traffic recorded today cannot be decrypted by a later quantum computer. Only
+  clients with a setting of their own did, which the servers' script turns on.
 - Add a Grafana dashboard that shows which app is making a node's disks busy, opening
   on lady's hard drives. The others showed only that a disk was busy.
 - Describe restoring the MCP gateway once it and Hydra each have a Postgres user. The

@@ -47,6 +47,27 @@ and store it with `mise run secret env.NB_PAT`.
   cluster, and never masquerade one. A routed network bypasses the policies
   between peers, and Cilium identifies pods by their source address.
 
+## Post-quantum key exchange
+
+WireGuard's own key exchange would fall to a quantum computer, and traffic recorded
+today with it. `pq_mlkem_mode` in `settings.ts` makes every client that supports it
+mix in a key agreed with ML-KEM. NetBird calls the option experimental.
+
+- The account's mode is a minimum. It overrides a client's own setting when that is
+  lower, and cannot turn off what a client turned on itself, as the servers do when
+  they enrol (`install-netbird.sh`).
+- `permissive` connects to a client without ML-KEM as before. Between two that have
+  it, nothing passes until the key is agreed, so a failed exchange cuts that pair
+  off rather than falling back.
+- Changing the mode restarts each client whose own mode it changes, and with it
+  every connection that client has over the mesh.
+
+On a server or a computer, `netbird status -d` says `Quantum resistance: true` for
+each protected peer and gives the reason for the others.
+
+To turn it off, set the value to `off` and apply. Deleting the line keeps whatever is
+live, since undeclared settings are left alone.
+
 ## Adding or replacing a server
 
 1. Add its name to `account.ts` before it enrols: to `Jaritanet servers` and
@@ -96,6 +117,12 @@ does not use the mesh, so repair NetBird with one, or
 [restore its state](recovery.md#netbird), then run `netbird:account up`. Until
 the account's job passes, every push to `main` repeats the work since the last
 green run.
+
+If the [post-quantum exchange](#post-quantum-key-exchange) cut clients off, the
+dashboard does not need the mesh: set Settings → Clients → Post-Quantum Key Exchange
+to Off, then `pq_mlkem_mode` to `off` before the next run of `main`. Servers keep
+the mode they enrolled with. On each, by public SSH or Tailscale, run `netbird down`
+and then `netbird up --enable-pq-mlkem=false`.
 
 If a rule cut something off, correct it in the dashboard, then in `account.ts`
 before the next run of `main`. If a killed run left the project locked, wait until
