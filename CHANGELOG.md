@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Tell the two hard drives apart on the Storage dashboard. Its panels used a label
+  that node-exporter does not have, so both drives had the same name and their errors
+  were added together.
 - Add a Grafana dashboard that shows which app is making a node's disks busy, opening
   on lady's hard drives. The others showed only that a disk was busy.
 - Describe restoring the MCP gateway once it and Hydra each have a Postgres user. The
