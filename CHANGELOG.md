@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Give an agent's installer its join token and node password on standard input, and
+  read the join token without printing it. A remote command's output goes to the
+  deploy's log, and one that fails quotes its whole script there.
 - Deploy while a satellite node is down, and stop at once, naming the node, while a
   core one is. The metrics DaemonSets wanted a pod on kratt while it was off, so every
   deploy waited ten minutes for it and failed. A node is core unless `stack.ts` marks

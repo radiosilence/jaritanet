@@ -251,7 +251,9 @@ k3s kubectl get --raw /readyz >/dev/null`,
  * The token an agent joins the cluster with, read off the server.
  *
  * createK3s mints it on the box, apart from the server token, which can also
- * join a server and is never read. Secret, so it is encrypted in state.
+ * join a server and is never read. Secret, so it is encrypted in state. It is
+ * read once: after changing it on the box, have it read again with
+ * `pulumi up --replace` and this command's URN.
  */
 export function readK3sAgentToken(
   connection: SshConnection,
@@ -263,7 +265,9 @@ export function readK3sAgentToken(
     {
       connection,
       create: "cat /var/lib/rancher/k3s/server/agent-token",
-      triggers: [server.id, "agent-token-v1"],
+      // A secret output is encrypted in state, and still printed as it is read.
+      logging: "none",
+      triggers: [server.id, "agent-token-v2"],
     },
     {
       dependsOn: [install],
@@ -316,11 +320,17 @@ export function createK3sAgent(
     `${name}-k3s-agent`,
     {
       connection,
-      create: pulumi.secret(pulumi.interpolate`${remotePreamble}
+      // On stdin, because a command that fails quotes its whole script in the
+      // error, a secret one included, and CI's logs are public.
+      stdin: pulumi.secret(
+        pulumi.interpolate`${join.token}\n${join.nodePassword}\n`,
+      ),
+      create: pulumi.interpolate`IFS= read -r token && IFS= read -r node_password || exit 1
+${remotePreamble}
 mkdir -p /etc/rancher/k3s
 printf 'nameserver 1.1.1.1\nnameserver 1.0.0.1\n' > /etc/rancher/k3s/resolv.conf
-(umask 077 && printf '%s\n' '${join.token}' > /etc/rancher/k3s/agent-token)
-(umask 077 && mkdir -p /etc/rancher/node && printf '%s\n' '${join.nodePassword}' > /etc/rancher/node/password)
+(umask 077 && printf '%s\n' "$token" > /etc/rancher/k3s/agent-token)
+(umask 077 && mkdir -p /etc/rancher/node && printf '%s\n' "$node_password" > /etc/rancher/node/password)
 cat > /etc/rancher/k3s/config.yaml << EOF
 node-name: "${name}"
 resolv-conf: /etc/rancher/k3s/resolv.conf
@@ -357,7 +367,7 @@ registered
 mkdir -p /opt/cni/bin
 for plugin in /var/lib/rancher/k3s/data/cni/*; do
   ln -sfn "$plugin" "/opt/cni/bin/$(basename "$plugin")"
-done`),
+done`,
       // Not the version: once joined, the agent Plan upgrades the node, as it
       // does seeded ones, and a re-run here would race it. Not the taints:
       // k3s applies them only at registration.
