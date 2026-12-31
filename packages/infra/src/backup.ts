@@ -106,7 +106,7 @@ export function createBackup(
         jobTemplate: {
           spec: {
             backoffLimit: 1,
-            activeDeadlineSeconds: 900,
+            activeDeadlineSeconds: 1200,
             ttlSecondsAfterFinished: 7 * 24 * 3600,
             template: {
               metadata: { labels },

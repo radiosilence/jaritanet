@@ -214,25 +214,27 @@ k3s kubectl get --raw /readyz >/dev/null`,
   );
 
   // A read of its own, triggered on the machine rather than on the installer's
-  // command line. Pulumi replaces a provider whose configuration changed, and
-  // every resource created through it goes with it — Cilium, Services,
-  // IngressRoutes, PersistentVolumes. Taking the kubeconfig from the
-  // installer's stdout put every edit to the install command on that path,
-  // however unrelated, so an ordinary flag change was indistinguishable from a
-  // cluster rebuild and only visible to someone reading the preview closely.
+  // command line. Everything in the cluster is created through a provider that
+  // takes this kubeconfig, so an edit to the install command must not look like
+  // new credentials.
   //
   // The server is the trigger because a new server is what mints new
   // credentials: the installer preserves /var/lib/rancher/k3s, so the cluster
   // CA survives any number of reinstalls on the same box. Anything that rotates
-  // it out of band — an uninstall, `k3s certificate rotate-ca` — is a bump of
-  // the tag, and the cascade that follows is then the real thing.
+  // it out of band, such as `k3s certificate rotate-ca`, is a bump of the tag.
+  // The provider's `clusterIdentifier` makes that an update in place.
   //
-  // It does not pin the host key, because a changed kubeconfig replaces the
-  // provider. What it read is compared below, over a connection that does.
+  // It does not pin the host key, so that this read, and the provider that takes
+  // it, stay as the state has them. What it read is compared below, over a
+  // connection that does.
   const read = new command.remote.Command(
     "k3s-kubeconfig",
     {
-      connection: withoutHostKey(connection),
+      connection: {
+        host: connection.host,
+        privateKey: connection.privateKey,
+        user: connection.user,
+      },
       create: "cat /etc/rancher/k3s/k3s.yaml",
       triggers: [server.id, "kubeconfig-v1"],
     },
@@ -254,7 +256,7 @@ k3s kubectl get --raw /readyz >/dev/null`,
       create: `set -euo pipefail
 ca=$(cat)
 if [ -z "$ca" ] || ! grep -qF -- "certificate-authority-data: $ca" /etc/rancher/k3s/k3s.yaml; then
-  echo "the kubeconfig in the state is for another cluster than this server's" >&2
+  echo "the kubeconfig in the state has another certificate authority than this server's k3s.yaml" >&2
   exit 1
 fi`,
     },
@@ -274,7 +276,9 @@ fi`,
  * The token an agent joins the cluster with, read off the server.
  *
  * createK3s mints it on the box, apart from the server token, which can also
- * join a server and is never read. Secret, so it is encrypted in state.
+ * join a server and is never read. Secret, so it is encrypted in state. It is
+ * read once: after changing it on the box, have it read again with
+ * `pulumi up --replace` and this command's URN.
  */
 export function readK3sAgentToken(
   connection: SshConnection,
@@ -284,9 +288,11 @@ export function readK3sAgentToken(
   return new command.remote.Command(
     "k3s-agent-token",
     {
-      connection: withoutHostKey(connection),
+      connection,
       create: "cat /var/lib/rancher/k3s/server/agent-token",
-      triggers: [server.id, "agent-token-v1"],
+      // A secret output is encrypted in state, and still printed as it is read.
+      logging: "none",
+      triggers: [server.id, "agent-token-v2"],
     },
     {
       dependsOn: [install],
@@ -339,11 +345,17 @@ export function createK3sAgent(
     `${name}-k3s-agent`,
     {
       connection,
-      create: pulumi.secret(pulumi.interpolate`${remotePreamble}
+      // On stdin, because a command that fails quotes its whole script in the
+      // error, a secret one included, and CI's logs are public.
+      stdin: pulumi.secret(
+        pulumi.interpolate`${join.token}\n${join.nodePassword}\n`,
+      ),
+      create: pulumi.interpolate`IFS= read -r token && IFS= read -r node_password || exit 1
+${remotePreamble}
 mkdir -p /etc/rancher/k3s
 printf 'nameserver 1.1.1.1\nnameserver 1.0.0.1\n' > /etc/rancher/k3s/resolv.conf
-(umask 077 && printf '%s\n' '${join.token}' > /etc/rancher/k3s/agent-token)
-(umask 077 && mkdir -p /etc/rancher/node && printf '%s\n' '${join.nodePassword}' > /etc/rancher/node/password)
+(umask 077 && printf '%s\n' "$token" > /etc/rancher/k3s/agent-token)
+(umask 077 && mkdir -p /etc/rancher/node && printf '%s\n' "$node_password" > /etc/rancher/node/password)
 cat > /etc/rancher/k3s/config.yaml << EOF
 node-name: "${name}"
 resolv-conf: /etc/rancher/k3s/resolv.conf
@@ -380,7 +392,7 @@ registered
 mkdir -p /opt/cni/bin
 for plugin in /var/lib/rancher/k3s/data/cni/*; do
   ln -sfn "$plugin" "/opt/cni/bin/$(basename "$plugin")"
-done`),
+done`,
       // Not the version: once joined, the agent Plan upgrades the node, as it
       // does seeded ones, and a re-run here would race it. Not the taints:
       // k3s applies them only at registration.
@@ -389,13 +401,6 @@ done`),
     { dependsOn: [server, ...dependsOn], replaceWith: [server] },
   );
 }
-
-/** For the two reads that do not pin the host key; docs/recovery.md, "Host keys". */
-const withoutHostKey = ({ host, privateKey, user }: SshConnection) => ({
-  host,
-  privateKey,
-  user,
-});
 
 /** The cluster's CA certificate in a kubeconfig, base64 as it stands there. */
 export function certificateAuthority(kubeconfig: string) {

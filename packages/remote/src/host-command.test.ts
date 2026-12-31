@@ -2,7 +2,7 @@ import * as pulumi from "@pulumi/pulumi";
 import { expect, it } from "vitest";
 import { createHostCommand } from "./host-command.ts";
 
-it("replaces the command when its script changes, since an update runs nothing", async () => {
+it("replaces the command when its script or input changes, since an update runs neither", async () => {
   await pulumi.runtime.setMocks({
     call: (args) => args.inputs,
     newResource: ({ inputs, name }) => ({ id: name, state: inputs }),
@@ -30,6 +30,9 @@ it("replaces the command when its script changes, since an update runs nothing",
       ],
     },
   );
-  expect(options.replaceOnChanges).toContain("create");
-  expect(props).toMatchObject({ create: "apt-get update", update: "true" });
+  expect(options.replaceOnChanges).toEqual(["create", "stdin"]);
+  expect(props).toMatchObject({
+    create: "apt-get update",
+    update: "cat >/dev/null",
+  });
 });

@@ -18,6 +18,9 @@ export const Accounts = z.tuple([
       // itself. Peers enrolled with a setup key never expire.
       peer_login_expiration_enabled: z.literal(true).catch(true),
       peer_login_expiration: z.literal(THIRTY_DAYS).catch(THIRTY_DAYS),
+      // Traffic recorded today stays secret from a quantum computer built later.
+      // Permissive, because strict cuts off a client without ML-KEM.
+      pq_mlkem_mode: z.literal("permissive").catch("permissive"),
     }),
   }),
 ]);

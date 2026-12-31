@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vitest";
+import * as command from "@pulumi/command";
+import * as pulumi from "@pulumi/pulumi";
+import { describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
+import { K3sConfSchema } from "./k3s.schemas.ts";
 import {
   certificateAuthority,
+  createK3sAgent,
   gatewayNodeIp,
+  readK3sAgentToken,
   renderKubeconfig,
 } from "./k3s.ts";
 
@@ -97,5 +102,53 @@ describe("gatewayNodeIp", () => {
         { stdio: "pipe" },
       ),
     ).toThrow(/absent from jnet0/);
+  });
+});
+
+describe("the agents' secrets", () => {
+  const token = "K10-test-token";
+  const nodePassword = "test-node-password";
+
+  it("stay out of what a deploy prints", async () => {
+    const resources: pulumi.runtime.MockResourceArgs[] = [];
+    await pulumi.runtime.setMocks({
+      call: (args) => args.inputs,
+      newResource: (args) => {
+        resources.push(args);
+        return { id: args.name, state: { ...args.inputs, stdout: token } };
+      },
+    });
+    await pulumi.runtime.runInPulumiStack(async () => {
+      const connection = {
+        host: pulumi.output("192.0.2.1"),
+        hostKey: "ssh-ed25519 AAAA",
+        privateKey: pulumi.output("test"),
+        user: "root",
+      };
+      const server = new command.local.Command("server", { create: "true" });
+      createK3sAgent(
+        "test",
+        connection,
+        server,
+        K3sConfSchema.parse({ gatewayAddress: "10.99.0.1" }),
+        {
+          nodePassword,
+          token: readK3sAgentToken(connection, server, server),
+          url: "https://192.0.2.1:6443",
+        },
+        [],
+      );
+    });
+
+    const inputs = (name: string) =>
+      resources.find((resource) => resource.name === name)?.inputs;
+    await vi.waitFor(() => expect(inputs("test-k3s-agent")).toBeDefined());
+    expect(inputs("k3s-agent-token")).toMatchObject({ logging: "none" });
+
+    const { stdin, ...printable } = inputs("test-k3s-agent");
+    // The envelope Pulumi puts a secret in.
+    expect(stdin).toMatchObject({ value: `${token}\n${nodePassword}\n` });
+    expect(JSON.stringify(printable)).not.toContain(token);
+    expect(JSON.stringify(printable)).not.toContain(nodePassword);
   });
 });

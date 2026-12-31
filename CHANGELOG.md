@@ -5,6 +5,26 @@
 - Deploys and `mise run netbird:state` connect only to a server that proves the host
   key listed in `packages/infra/known_hosts`. They had accepted whatever answered at
   the address, which could have collected the secrets a deploy sends.
+- Make a private R2 bucket, `agent-backups`, and a key that reaches only it, for restic
+  to back up agent data from a Mac. The stack's `agentBackup*` outputs hold what it
+  signs in with.
+- Identify the Kubernetes provider by the server it runs on. New certificate authorities
+  for the cluster would have replaced the provider and with it everything in the
+  cluster, volumes included. They now update it in place.
+- Give an agent's installer its join token and node password on standard input, and
+  read the join token without printing it. A remote command's output goes to the
+  deploy's log, and one that fails quotes its whole script there.
+- Agree a post-quantum key between every two NetBird clients that support it, so
+  mesh traffic recorded today cannot be decrypted by a later quantum computer. Only
+  clients with a setting of their own did, which the servers' script turns on.
+- Accept a koan backup that has `auth/server.key`, which the next koan keeps its
+  secrets in, and refuse one whose key is missing, damaged or not the one its database
+  was sealed under. The check wanted the Ed25519 key, which a new server does not have.
+- Copy a service again before reporting that its backup failed the check, since koan can
+  be given new keys between its database being copied and its keys.
+- Tell the two hard drives apart on the Storage dashboard. Its panels used a label
+  that node-exporter does not have, so both drives had the same name and their errors
+  were added together.
 - Deploy while a satellite node is down, and stop at once, naming the node, while a
   core one is. The metrics DaemonSets wanted a pod on kratt while it was off, so every
   deploy waited ten minutes for it and failed. A node is core unless `stack.ts` marks

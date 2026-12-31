@@ -115,9 +115,12 @@ Deploying:
   for cloud-init and the dpkg lock.
 - `packages/infra/src/protect.ts` lists what a deploy refuses to replace or delete.
   Remove a line in one deploy and make the change in the next.
+- The Kubernetes provider's `clusterIdentifier` is the server's id. Changing it replaces
+  the provider and everything made through it, and without it so do new certificate
+  authorities.
 - Do not take the kubeconfig from the installer's output, or add the installer to its
-  triggers. A changed kubeconfig replaces the Kubernetes provider and everything made
-  through it. Its `dependsOn` on the installer stays, since a new box needs it.
+  triggers, so that an edit to the installer leaves the provider alone. Its `dependsOn`
+  on the installer stays, since a new box needs it.
 - Changing `sshKeys`, `userData`, the image or the location replaces the gateway, and
   with it the address every client dials.
 - The script `notifyProfileUrls` pipes to node has to stay self-contained: it has no

@@ -166,16 +166,16 @@ describe("the commands a deploy runs over SSH", () => {
   const named = (test: (command: z.infer<typeof Command>) => boolean) =>
     [...commands].flatMap(([name, c]) => (test(c) ? [name] : [])).toSorted();
 
-  it("pin their own server's key, but for two reads on the gateway", () => {
-    expect(named((c) => !c.connection.hostKey)).toEqual([
-      "k3s-agent-token",
-      "k3s-kubeconfig",
-    ]);
+  it("pin their own server's key, but for one read on the gateway", () => {
+    expect(named((c) => !c.connection.hostKey)).toEqual(["k3s-kubeconfig"]);
     for (const [server, prefix] of [
       ["node", /^node-/],
       ["edge", /^edge-/],
       ["box", /^box-/],
-      ["gateway", /^(gateway-|k3s-(node|install|kubeconfig-check))/],
+      [
+        "gateway",
+        /^(gateway-|k3s-(agent-token|node|install|kubeconfig-check))/,
+      ],
     ] as const) {
       const keys = [...commands]
         .filter(([name]) => prefix.test(name))
@@ -186,12 +186,14 @@ describe("the commands a deploy runs over SSH", () => {
 
   it("run nothing when only the key changes, but for reads and checks", () => {
     const rerun = named(
-      (c) => c.connection.hostKey !== undefined && c.update !== "true",
+      (c) =>
+        c.connection.hostKey !== undefined && c.update !== "cat >/dev/null",
     );
     expect(rerun).toEqual([
       "box-box",
       "box-xray-public-key",
       "edge-xray-public-key",
+      "k3s-agent-token",
       "k3s-kubeconfig-check",
       "node-box",
     ]);
