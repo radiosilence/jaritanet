@@ -91,6 +91,7 @@ const LIBRARY = `
   CREATE TABLE IF NOT EXISTS track_credits (track_id INTEGER REFERENCES tracks(id), artist_id INTEGER REFERENCES artists(id));
   CREATE TABLE IF NOT EXISTS album_credits (album_id INTEGER REFERENCES albums(id), artist_id INTEGER REFERENCES artists(id));
   CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, kind TEXT, subject_id INTEGER, start_track_id INTEGER);
+  CREATE TABLE IF NOT EXISTS remote_servers (url TEXT, library_version INTEGER, library_cursor TEXT, gathered_cursor TEXT);
   CREATE TABLE IF NOT EXISTS library_changes (seq INTEGER PRIMARY KEY, kind TEXT, uid TEXT);
   CREATE TABLE IF NOT EXISTS play_history (id INTEGER PRIMARY KEY AUTOINCREMENT, track_id INTEGER REFERENCES tracks(id));
 `;

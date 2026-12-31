@@ -102,7 +102,7 @@ async function copyLive(
  * here nor in `KOAN_INDEX` is copied whole, so a new one is backed up until someone
  * finds that it can be left out.
  */
-const KOAN_DERIVED = new Set([
+export const KOAN_DERIVED = new Set([
   "album_info",
   "art_evictions",
   "artist_info",
@@ -120,7 +120,7 @@ const KOAN_DERIVED = new Set([
 ]);
 
 /** koan's index of the music, and the rows of it that a copy keeps. */
-const KOAN_INDEX = {
+export const KOAN_INDEX = {
   artists: "id IN temp.kept_artists",
   albums: "id IN temp.kept_albums",
   tracks: "id IN temp.kept_tracks",
@@ -140,7 +140,12 @@ const KOAN_INDEX = {
  * with no track, and its favourite with it, so each one named keeps a track.
  *
  * A file whose time has not changed is not read again, and the search index is
- * filled as files are read, so the files' times are left out.
+ * filled as files are read, so the files' times are left out. So is how far koan had
+ * read another server's library, or it would ask only for what changed since.
+ *
+ * The covers koan keeps outlive a restore, filed by the number of an album, which a
+ * scan may now give to another. koan drops them when the count of its evictions is not
+ * the one they were kept at, so the copy's is put out of the server's reach.
  */
 function copyLibrary(from: URL, to: string) {
   const db = new DatabaseSync(to, { enableForeignKeyConstraints: false });
@@ -210,6 +215,10 @@ function copyLibrary(from: URL, to: string) {
     db.exec(`UPDATE main.local_files SET mtime = NULL;
       DELETE FROM main.sqlite_sequence;
       INSERT INTO main.sqlite_sequence SELECT * FROM live.sqlite_sequence;
+      UPDATE main.sqlite_sequence SET seq = seq + 1000000000
+        WHERE name = 'art_evictions';
+      UPDATE main.remote_servers
+        SET library_version = NULL, library_cursor = NULL, gathered_cursor = NULL;
       INSERT INTO main.library_changes (kind, uid) VALUES ('upgrade', '')`);
     // Last, so that no trigger runs on what is copied.
     create("type <> 'table'");

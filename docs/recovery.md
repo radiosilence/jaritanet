@@ -330,14 +330,19 @@ the rest of the library around them. A file that is gone takes its plays and its
 in playlists with it, as on the live server, but koan removes nothing when much of the
 library is missing.
 
+Leave the `covers` directory where it is. koan files covers by an album's number, so it
+drops them all when it starts on a copy and makes them again. It cannot tell the second
+time the same copy is restored, so then delete what is in `covers` first.
+
 After a restore everyone signs in again, except with an API key or an app password.
 Tracks that nothing named get new identifiers, so the apps fetch the library's index
 again, and koan looks up pictures and notes on artists and albums again over the
 following days.
 
 `packages/infra/src/backup.koan.core.test.ts` restores a copy of made-up data into the
-koan that is deployed and scans it. When it fails on a new koan, that koan recognises
-files another way: until `apps/backup` follows, its copies may not restore.
+koan that is deployed and starts it. It also fails, saying what to decide, when a new
+koan has a table or a column of the index that the copy does not know of. Until
+`apps/backup` follows, copies of that koan may not restore in full.
 
 For a trial restore anywhere else, leave out `auth`, whose key makes tokens that the real
 server accepts, and run `koan auth regenerate-keys` before the first start. koan may not
