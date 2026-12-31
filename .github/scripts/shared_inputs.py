@@ -16,7 +16,7 @@ for the change between two commits:
   they reach `ts` alone. A change to the lockfile's settings or format reaches
   both.
 - mise.toml: a tool a domain's jobs install (node, aube and age for `ts`; node, aube,
-  pulumi, op and jq for `deploy`; rust for `rust`; node, rust and Tailwind for
+  pulumi, op, jq and kubectl for `deploy`; rust for `rust`; node, rust and Tailwind for
   `styles`),
   or anything outside [tools] and [tasks], such as [env], which every job reads.
 - Tasks: one a domain's jobs run, or one those tasks depend on. A task is an
@@ -36,7 +36,7 @@ import sys
 import tomllib
 
 TS_TOOLS = {"node", "aube", "age"}
-DEPLOY_TOOLS = {"node", "aube", "pulumi", "op", "jq"}
+DEPLOY_TOOLS = {"node", "aube", "pulumi", "op", "jq", "kubectl"}
 RUST_TOOLS = {"rust"}
 STYLES_TOOLS = {"node", "rust", "github:tailwindlabs/tailwindcss"}
 TS_TASKS = {"auth", "lint", "fmt:check", "typecheck", "test"}

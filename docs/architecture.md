@@ -232,9 +232,10 @@ same holds for Traefik.
 
 They run on nodes labelled `jaritanet.radiosilence.dev/vpn-entry`. The key is one
 binding, `VPN_ENTRY_LABEL`, because a selector that matches nothing schedules
-nothing while the cluster reports itself healthy. Xray and Hysteria2 are also one
-DaemonSet and one Secret per entry, pinned by node name, so no entry can read
-another's credentials. A deploy finishes the gateway's before it starts the others.
+nothing while the cluster reports itself healthy. Each is one DaemonSet per entry,
+pinned by node name. Xray and Hysteria2 have a Secret per entry too, so no entry can
+read another's credentials. A deploy finishes the gateway's before it starts the
+others.
 
 If a transport looks healthy and behaves wrongly, check which process owns the
 port: a pod that lost the race for it can still report `Running`.
@@ -395,6 +396,37 @@ replacing a server.
 
 While the gateway is down, the pods on an entry node keep serving and nothing new
 can be scheduled there.
+
+### Core and satellite nodes
+
+A node is core unless its entry in `entryNodes` says `satellite: true`, as kratt's
+does. A deploy stops in its preview, naming the node, when a core node is not Ready
+(`packages/infra/src/core-nodes.ts`). It asks again for a minute or two first, in
+case the node is restarting. For a satellite it only warns.
+
+Kubernetes wants no pod of a DaemonSet on a node that is down, provided the pods do
+not tolerate the taints it then carries, so a deploy does not wait for one. Give a
+DaemonSet the taints it needs by name, since `operator: Exists` without a key covers
+those too. The pod on the dead node stays bound to it, and carries on when the node
+returns. A pod that fails on a Ready node still fails the deploy, on a satellite too.
+
+A changed template deletes the pod on the dead node, but it stays Terminating until
+the node returns, and it is replaced then. Until then it uses up one of the
+DaemonSet's `maxUnavailable`, and with none left no other node is updated either. So
+the metrics DaemonSets, which run on every node, allow one more than there are
+satellites, and with every node up they update that many at once. The transports
+have a DaemonSet per entry instead, so that two entries never restart together.
+
+Two changes still fail while a satellite is down:
+
+- One to its host, such as a script that every node gets, because the deploy makes it
+  over SSH. Skipping it would also skip the steps that bring a reinstalled box back.
+- One to Cilium, a patch from the updater included. Its agents have to tolerate a
+  node that is not Ready, since they make it Ready, and Helm waits for all of them.
+
+Return the node and run the deploy again. If it is gone for good, remove it from the
+cluster and from `stack.ts`. The k3s upgrade Plan takes one agent at a time, so an
+agent that is down can also hold up the others' upgrades, without failing a deploy.
 
 ### Edges
 
