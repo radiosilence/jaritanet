@@ -5,6 +5,11 @@
 - Agree a post-quantum key between every two NetBird clients that support it, so
   mesh traffic recorded today cannot be decrypted by a later quantum computer. Only
   clients with a setting of their own did, which the servers' script turns on.
+- Accept a koan backup that has `auth/server.key`, which the next koan keeps its
+  secrets in, and refuse one whose key is missing, damaged or not the one its database
+  was sealed under. The check wanted the Ed25519 key, which a new server does not have.
+- Copy a service again before reporting that its backup failed the check, since koan can
+  be given new keys between its database being copied and its keys.
 - Tell the two hard drives apart on the Storage dashboard. Its panels used a label
   that node-exporter does not have, so both drives had the same name and their errors
   were added together.
