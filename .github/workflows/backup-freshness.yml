@@ -16,7 +16,7 @@ jobs:
     # Set by `mise run backups:setup`, after everything the check reads and before
     # the stack can start making backups.
     if: vars.BACKUP_ENDPOINT != ''
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     environment: backups
     steps:
