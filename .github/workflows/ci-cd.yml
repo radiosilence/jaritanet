@@ -56,7 +56,7 @@ jobs:
 
   changes:
     name: Changes
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -248,7 +248,7 @@ jobs:
   # its own and one failing does not hide the others.
   ts:
     name: TypeScript (${{ matrix.name }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     needs: changes
     if: needs.changes.outputs.ts == 'true'
@@ -269,7 +269,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Environment
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           # What these jobs run on. Naming them is also what lets
           # shared_inputs.py tell a Rust or Pulumi bump in mise.toml from one
@@ -284,7 +284,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install Dependencies
-        uses: endevco/aube-action@c0d7e61d732be4362538a371e6d9a910d2cb5be8 # v1.1.2
+        uses: endevco/aube-action@1163e15099a3458e752bc61a9efa80c97939acb8 # v1.2.2
         with:
           version: 2.11.0
           node-version: auto
@@ -306,7 +306,7 @@ jobs:
   # Cargo.lock names, so it needs rust as well as node and Tailwind.
   styles:
     name: Stylesheet (auth)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     needs: changes
     if: needs.changes.outputs.styles == 'true'
@@ -317,7 +317,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Environment
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install_args: node rust github:tailwindlabs/tailwindcss
 
@@ -341,7 +341,7 @@ jobs:
   # setting, and on forks being refused here.
   preview:
     name: Pulumi Preview
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     needs: changes
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.changes.outputs.deploy == 'true'
@@ -354,7 +354,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Environment
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install_args: node aube pulumi op jq kubectl
 
@@ -364,7 +364,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install Dependencies
-        uses: endevco/aube-action@c0d7e61d732be4362538a371e6d9a910d2cb5be8 # v1.1.2
+        uses: endevco/aube-action@1163e15099a3458e752bc61a9efa80c97939acb8 # v1.2.2
         with:
           version: 2.11.0
           node-version: auto
@@ -384,7 +384,7 @@ jobs:
   # point; `binary` pins the toolchain that ships.
   rust:
     name: Rust (${{ matrix.app }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     needs: changes
     if: needs.changes.outputs.rust != '[]'
@@ -397,7 +397,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Environment
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install_args: rust
 
@@ -419,7 +419,7 @@ jobs:
 
       - name: Install askama-analyzer
         if: matrix.app == 'auth'
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install_args: github:radiosilence/askama-analyzer
 
@@ -453,7 +453,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends musl-tools
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
           targets: ${{ matrix.target }}
@@ -488,7 +488,7 @@ jobs:
   # emulated for arm64, and the registry cache keeps that layer.
   image:
     name: Image (${{ matrix.app }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     needs: [changes, binary]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.images != '[]' && (needs.binary.result == 'success' || needs.binary.result == 'skipped') }}
@@ -563,13 +563,13 @@ jobs:
   # it takes seconds.
   actionlint:
     name: Actionlint
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install_args: actionlint shellcheck yq
       - name: Lint the workflows
@@ -579,7 +579,7 @@ jobs:
   # does not touch and pass; anything failed or cancelled fails it.
   checks:
     name: Checks
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     needs: [changes, actionlint, ts, styles, preview, rust, binary, image]
     if: always()
@@ -612,7 +612,7 @@ jobs:
   # that would replace what `packages/infra/src/protect.ts` lists stops there.
   deploy:
     name: Deploy
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     environment: production
     needs: [changes, checks]
@@ -651,7 +651,7 @@ jobs:
 
       - name: Setup Environment
         if: steps.current.outputs.deploy == 'true'
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install_args: node aube pulumi op jq kubectl
 
@@ -663,7 +663,7 @@ jobs:
 
       - name: Install Dependencies
         if: steps.current.outputs.deploy == 'true'
-        uses: endevco/aube-action@c0d7e61d732be4362538a371e6d9a910d2cb5be8 # v1.1.2
+        uses: endevco/aube-action@1163e15099a3458e752bc61a9efa80c97939acb8 # v1.2.2
         with:
           version: 2.11.0
           node-version: auto
@@ -707,7 +707,7 @@ jobs:
   # repeating the work since, the deploy included.
   netbird:
     name: NetBird Account
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     needs: [checks, deploy]
     if: ${{ !cancelled() && needs.checks.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
@@ -723,7 +723,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Environment
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install_args: node aube pulumi op jq kubectl
 
@@ -733,7 +733,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install Dependencies
-        uses: endevco/aube-action@c0d7e61d732be4362538a371e6d9a910d2cb5be8 # v1.1.2
+        uses: endevco/aube-action@1163e15099a3458e752bc61a9efa80c97939acb8 # v1.2.2
         with:
           version: 2.11.0
           node-version: auto
@@ -768,7 +768,7 @@ jobs:
   # after a later push's.
   promote:
     name: Promote (${{ matrix.app }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     needs: [changes, checks, image]
     if: ${{ !cancelled() && needs.checks.result == 'success' && needs.image.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
@@ -871,7 +871,7 @@ jobs:
   # not exist: the updater reads these releases and moves the pin.
   release:
     name: Release (${{ matrix.app }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     needs: [changes, promote]
     if: ${{ !cancelled() && needs.promote.result == 'success' && needs.changes.outputs.release == 'true' }}
