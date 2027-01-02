@@ -16,7 +16,7 @@ export const VERSIONS = {
    * Docker Hub account, a weaker supply-chain position accepted knowingly)
    * plus a file capability that lets it bind :443 as nobody.
    */
-  hysteria: "ghcr.io/radiosilence/jaritanet-hysteria:1.0.1",
+  hysteria: "ghcr.io/radiosilence/jaritanet-hysteria:1.0.2",
   ssRust: "ghcr.io/shadowsocks/ssserver-rust:v1.25.0",
   traefik: "docker.io/library/traefik:v3.8.3",
   unbound: "docker.io/klutchell/unbound:v1.26.3",
